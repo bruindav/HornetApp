@@ -1,4 +1,4 @@
-// app-core.js — Fix 283
+// app-core.js — Fix 284
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -294,6 +294,50 @@ function initMap(){
     zoomDelta: 0.5,          // stapgrootte van de +/- knoppen
     wheelPxPerZoomLevel: 120 // scrollwiel/trackpad reageert geleidelijker i.p.v. in sprongen
   }).setView([52.1, 5.3], 8);
+  // Fix 284: Geoman (het teken-/bewerk-gereedschap voor polygonen) toont standaard
+  // Engelse teksten ("Finish", "Cancel", "Remove Last Vertex", "Click to place first
+  // vertex" enz.) — hier volledig naar het Nederlands vertaald.
+  map.pm.setLang('nl', {
+    tooltips: {
+      placeMarker: 'Klik om een punt te plaatsen',
+      firstVertex: 'Klik om het eerste punt te plaatsen',
+      continueLine: 'Klik om door te gaan met tekenen',
+      finishLine: 'Klik op een willekeurig punt om te voltooien',
+      finishPoly: 'Klik op het eerste (rode) punt om de polygoon te sluiten, of gebruik de knop "Voltooien"',
+      finishRect: 'Klik om te voltooien',
+      startCircle: 'Klik om het middelpunt van de cirkel te plaatsen',
+      finishCircle: 'Klik om de cirkel te voltooien',
+      placeCircleMarker: 'Klik om een cirkelmarkering te plaatsen',
+      placeText: 'Klik om tekst te plaatsen',
+    },
+    actions: {
+      finish: 'Voltooien',
+      finishMode: 'Voltooien',
+      cancel: 'Annuleren',
+      removeLastVertex: 'Laatste punt verwijderen',
+      drawingALine: 'Lijn tekenen',
+      editingALayer: 'Laag bewerken',
+      draggingALayer: 'Laag verslepen',
+      removingALayer: 'Laag verwijderen',
+      cuttingALayer: 'Laag knippen',
+      placingAMarker: 'Marker plaatsen',
+      rotatingALayer: 'Laag roteren',
+    },
+    buttonTitles: {
+      drawMarkerButton: 'Marker tekenen',
+      drawPolyButton: 'Polygoon tekenen',
+      drawLineButton: 'Lijn tekenen',
+      drawCircleButton: 'Cirkel tekenen',
+      drawCircleMarkerButton: 'Cirkelmarkering tekenen',
+      editButton: 'Lagen bewerken',
+      dragButton: 'Lagen verslepen',
+      cutButton: 'Lagen knippen',
+      deleteButton: 'Lagen verwijderen',
+      drawRectButton: 'Rechthoek tekenen',
+      rotateButton: 'Lagen roteren',
+      drawTextButton: 'Tekst tekenen',
+    },
+  }, 'en');
   // Fix 253: eigen pane voor het startballetje van zichtlijnen.
   // Fix 266: teruggedraaid naar ONDER de standaard markerPane (600) — het balletje bleek
   // anders klikken/tikken op het potje-icoon zelf te blokkeren.
@@ -498,17 +542,22 @@ function initMap(){
   map.on('moveend zoomend', _saveLastView); // Fix 256: laatste positie/zoom onthouden
 
   // Eerste punt markeren bij starten polygoon tekenen
+  // Fix 284: dit werkte in de praktijk nooit — Geoman bewaart de vertex-markers genest
+  // per ring (workingLayer._markers = [[marker0, marker1, ...]]), dus markers[0] was de
+  // hele ring (een array), niet de eerste marker zelf. markers[0].getElement is dan
+  // undefined en de rode kleur werd nooit toegepast. Nu via _markers[0][0].
   map.on('pm:drawstart', ({ workingLayer }) => {
     if (!workingLayer) return;
     workingLayer.on('pm:vertexadded', (ev) => {
-      // Eerste vertex (index 0) een rode kleur geven
-      const markers = workingLayer._markers || [];
-      if (markers.length === 1 && markers[0]) {
-        const el = markers[0].getElement?.();
+      // Eerste vertex (index 0 van de eerste/enige ring) een rode kleur geven
+      const ring = (workingLayer._markers || [])[0] || [];
+      const firstMarker = ring[0];
+      if (ring.length === 1 && firstMarker) {
+        const el = firstMarker.getElement?.();
         if (el) {
           el.style.background = '#e53e3e';
           el.style.borderColor = '#c53030';
-          el.title = 'Eerste punt — klik hier of dubbelklik om te sluiten';
+          el.title = 'Eerste punt — klik hier of dubbelklik om de polygoon te sluiten';
         }
       }
     });
