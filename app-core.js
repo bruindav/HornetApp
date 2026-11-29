@@ -1,4 +1,4 @@
-// app-core.js — Fix 280
+// app-core.js — Fix 282
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -4210,7 +4210,10 @@ function _swEnsureDom() {
     + 'font-family:inherit;-webkit-tap-highlight-color:transparent';
   el.innerHTML = `
     <div id="sw-header" style="flex:0 0 auto;padding:14px 14px;background:#0aa879;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:8px">
-      <button id="sw-back" style="background:rgba(255,255,255,.2);border:none;color:#fff;padding:9px 14px;border-radius:9px;font-size:15px;font-weight:600;cursor:pointer">‹ Terug</button>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button id="sw-back" style="background:rgba(255,255,255,.2);border:none;color:#fff;padding:9px 14px;border-radius:9px;font-size:15px;font-weight:600;cursor:pointer">‹ Terug</button>
+        <button id="sw-map" title="Bekijk de kaart" style="background:rgba(255,255,255,.2);border:none;color:#fff;padding:9px 11px;border-radius:9px;font-size:17px;cursor:pointer">🗺️</button>
+      </div>
       <div id="sw-progress" style="font-size:13px;opacity:.95;font-weight:700"></div>
       <button id="sw-expert" style="background:rgba(255,255,255,.2);border:none;color:#fff;padding:9px 12px;border-radius:9px;font-size:12px;cursor:pointer">Expert modus →</button>
     </div>
@@ -4218,6 +4221,8 @@ function _swEnsureDom() {
   document.body.appendChild(el);
   el.querySelector('#sw-expert').addEventListener('click', () => { _swSetOverride('expert'); _swHide(); });
   el.querySelector('#sw-back').addEventListener('click', () => _swBack());
+  // Fix 282: kaart-icoon in de header — vanuit elke stap in 1 tik naar de kaart met meldingen.
+  el.querySelector('#sw-map').addEventListener('click', () => { if (_sw && _sw.current !== 'nearby_map') _swGoto('nearby_map'); });
 }
 
 // Fix 211: grote, altijd-zichtbare knop linksonder om terug te keren naar eenvoudige modus.
@@ -4326,6 +4331,12 @@ function _swRender() {
   body.innerHTML = '';
   const backBtn = document.getElementById('sw-back');
   if (backBtn) backBtn.style.visibility = _sw.stack.length ? 'visible' : 'hidden';
+  // Fix 282: kaart-knop verbergen als je al op een kaartscherm staat (zelf-navigatie heeft dan geen zin)
+  const mapBtn = document.getElementById('sw-map');
+  if (mapBtn) {
+    const onMapStep = ['nearby_map', 'location_map', 'gemerkt_direction_map'].includes(_sw.current);
+    mapBtn.style.visibility = onMapStep ? 'hidden' : 'visible';
+  }
   const progEl = document.getElementById('sw-progress');
   if (progEl) {
     if (_sw.current === 'success' || _sw.current === 'pot_flights' || _sw.current === 'nearby_map') {
@@ -5076,7 +5087,10 @@ function _swRenderSuccess(body) {
   wrap.style.cssText = 'flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center';
   wrap.innerHTML = '<div style="font-size:64px">✅</div><div style="font-size:24px;font-weight:800;color:#0f172a">Gelukt! Je melding is opgeslagen.</div>';
   body.appendChild(wrap);
-  body.appendChild(_swBigButton('Nog een melding toevoegen', '➕', () => _swStart(), 'border-color:#0aa879;background:#0aa879;color:#fff'));
+  // Fix 282: naast opnieuw melden, ook een duidelijke weg terug naar het keuzemenu
+  // (van waaruit ook de kaart met meldingen bereikbaar is) en een directe kaart-knop.
+  body.appendChild(_swBigButton('Terug naar het keuzemenu', '➕', () => _swStart(), 'border-color:#0aa879;background:#0aa879;color:#fff'));
+  body.appendChild(_swBigButton('Bekijk de kaart met meldingen', '🗺️', () => { _swStart(); _swGoto('nearby_map'); }));
 }
 
 async function boot(){
