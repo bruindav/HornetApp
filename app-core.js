@@ -1,4 +1,4 @@
-// app-core.js — Fix 282
+// app-core.js — Fix 283
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -830,13 +830,17 @@ const LINES_MAX_SCALE_M = 500; // zichtlijnen/sectoren verbergen zodra de schaal
 // Fix 241: exact dezelfde 'mooi afgeronde' berekening als Leaflet's eigen schaalbalk
 // (L.Control.Scale), zodat "verberg boven 500m" precies overeenkomt met wat je op de
 // schaalbalk zelf ziet staan, i.p.v. een los geschat zoomniveau.
-function _currentScaleMeters(){
-  if(!map) return 0;
-  const bounds = map.getBounds();
+function _currentScaleMeters(){ return _scaleMetersForMap(map); }
+// Fix 283: generieke versie van bovenstaande, bruikbaar voor élke Leaflet-kaart
+// (bijv. de meldingen-kaart in de eenvoudige modus), niet alleen de hoofdkaart —
+// zodat de "verberg zichtlijnen boven 500m"-regel overal hetzelfde werkt.
+function _scaleMetersForMap(targetMap){
+  if(!targetMap) return 0;
+  const bounds = targetMap.getBounds();
   const centerLat = bounds.getCenter().lat;
   const halfWorldMeters = 6378137 * Math.PI * Math.cos(centerLat * Math.PI / 180);
   const dist = halfWorldMeters * (bounds.getNorthEast().lng - bounds.getSouthWest().lng) / 180;
-  const size = map.getSize();
+  const size = targetMap.getSize();
   const maxWidth = 100; // zelfde standaardbreedte als L.control.scale()
   const maxMeters = size.x > 0 ? dist * (maxWidth / size.x) : 0;
   if(maxMeters <= 0) return 0;
@@ -954,8 +958,11 @@ const DOTS = {
 };
 
 // Geeft juist icoon terug op basis van huidig zoomniveau
-function getIconForMarker(meta){
-  const zoom = map?.getZoom() || 14;
+function getIconForMarker(meta, zoomOverride){
+  // Fix 283: optionele zoomOverride — zodat ook een andere kaart dan de hoofdkaart
+  // (bijv. de meldingen-kaart in de eenvoudige modus) hetzelfde zoom-afhankelijke
+  // icoon (vol/klein/stip) kan tonen, gebaseerd op zijn éigen zoomniveau.
+  const zoom = zoomOverride ?? (map?.getZoom() || 14);
   const type = meta?.type || 'pending';
   let icon;
   if(type==='vpin'){
@@ -4379,8 +4386,31 @@ function _swRenderType(body) {
     'border-color:#94a3b8;background:#f8fafc;color:#475569', /*compact=*/true));
 }
 
+// Fix 283: dezelfde 3 kaartlagen (OSM/satelliet/Mapbox) en het laatst gekozen type als
+// in de expert-modus (zie initMap(), Fix 259) — zodat de meldingen-kaart in de
+// eenvoudige modus er niet anders uitziet dan de kaart die je kent uit expert-modus.
+const MAP_MODE_KEY = 'hornetapp_map_mode';
+function _createPreviewTileLayers() {
+  const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© OpenStreetMap-bijdragers'
+  });
+  const satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, attribution: '© Esri — satelliet'
+  });
+  const mapboxLayer = L.tileLayer('https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/256/{z}/{x}/{y}{r}?access_token=' + MAPBOX_TOKEN, {
+    maxZoom: 22, tileSize: 256, attribution: '© <a href="https://www.mapbox.com/about/maps/">Mapbox</a> © OpenStreetMap-bijdragers'
+  });
+  const byMode = { osm: osmLayer, mapbox: mapboxLayer, sat: satLayer };
+  let mode = 'osm';
+  try { const saved = localStorage.getItem(MAP_MODE_KEY); if (saved && byMode[saved]) mode = saved; } catch {}
+  return byMode[mode];
+}
+
 // Fix 212: alleen-bekijken kaart, gecentreerd op de huidige locatie — laat zien wat er
 // in de buurt al gemeld/geplaatst is (waarnemingen, vallen, lokpotten, nesten, vliegrichtingen).
+// Fix 283: gebruikt nu dezelfde kaartlaag, iconen, zichtlijn-balletjes en sector-bogen
+// (met echte hoeken i.p.v. vaste 30°) als de expert-modus, inclusief het verbergen van
+// zichtlijnen/balletjes/bogen boven 500m schaal — dus "zelfde iconen en werkwijze".
 function _swRenderNearbyMap(body) {
   body.appendChild(_swTitle('Wat is hier al bekend?'));
   body.appendChild(_swSubtitle('Waarnemingen, vallen, lokpotten, nesten en vliegrichtingen in de buurt. Tik op een icoon voor details.'));
@@ -4400,33 +4430,88 @@ function _swRenderNearbyMap(body) {
 
   const startCenter = map ? map.getCenter() : L.latLng(52.1, 5.3);
   const nMap = L.map('sw-nearby-map', { zoomControl: true, attributionControl: false }).setView(startCenter, 15);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(nMap);
+  _createPreviewTileLayers().addTo(nMap);
+  // Fix 283: eigen startBallPane, net als de hoofdkaart (Fix 253/266/270) — zodat de
+  // balletjes bij het begin van een zichtlijn ook hier nooit klikken op het icoon eronder
+  // kunnen blokkeren.
+  nMap.createPane('startBallPane');
+  const previewBallPaneEl = nMap.getPane('startBallPane');
+  previewBallPaneEl.style.zIndex = 550;
+  previewBallPaneEl.style.pointerEvents = 'none';
   setTimeout(() => nMap.invalidateSize(), 60);
 
+  // Fix 283: iconen zoom-afhankelijk maken op het éigen zoomniveau van déze kaart
+  // (i.p.v. altijd het zoomniveau van de — hier onzichtbare — hoofdkaart), zodat in- en
+  // uitzoomen hier precies hetzelfde gedrag geeft als in expert-modus.
+  const markerClones = [];
   allMarkers.forEach(m => {
     const meta = m._meta || {};
     if (!markersGroup.hasLayer(m)) return; // respecteer actieve filters
     const ll = m.getLatLng();
-    const clone = L.marker(ll, { icon: getIconForMarker(meta) }).addTo(nMap);
+    const clone = L.marker(ll, { icon: getIconForMarker(meta, nMap.getZoom()) }).addTo(nMap);
     // Fix 218: tik opent het volledige (alleen-lezen) eigenschappen-scherm — zelfde als
     // in expert-modus — zodat je meer ziet dan alleen de datum: aantal, opmerking, foto,
     // eventuele bron (GBIF/waarneming.nl), enz.
     clone.on('click', () => {
       openPropModal({ type: meta.type, init: { ...meta, _latlng: ll }, readOnly: true, onSave: null });
     });
+    markerClones.push({ clone, meta });
   });
+
+  // Fix 283: zelfde regel als op de hoofdkaart (Fix 269/270/272) — het startballetje van
+  // een zichtlijn toont alleen als het bijbehorende lokpot-icoon zelf niet zichtbaar is
+  // (anders staat het balletje overbodig bovenop het icoon).
+  const visiblePotIds = _computeVisiblePotIds();
+  const lineClones = [];
   allLines.forEach(l => {
     const latlngs = l.getLatLngs ? l.getLatLngs() : null;
-    if (latlngs && latlngs.length === 2) L.polyline(latlngs, { color: l._meta?.color || '#ffcc00', weight: 2, opacity: 0.85 }).addTo(nMap);
+    if (!latlngs || latlngs.length !== 2) return;
+    const meta = l._meta || {};
+    const color = meta.color || '#ffcc00';
+    const line = L.polyline(latlngs, { color, weight: _getLineWeight() }).addTo(nMap);
+    const w = _getLineWeight();
+    const r = w * 2 * 3; // zelfde formule als _syncLineStartBall()
+    const ball = L.circleMarker(latlngs[0], {
+      radius: r, color, weight: 0, fillColor: color, fillOpacity: 1, interactive: false, pane: 'startBallPane'
+    });
+    if (!visiblePotIds.has(meta.potId)) ball.addTo(nMap);
+    lineClones.push({ line, ball, meta });
     const sm = l._sector?._meta;
     if (sm) {
-      createSectorLayer({
-        id: 'preview_' + sm.id, pot: sm.pot, distance: sm.distance, color: sm.color || l._meta?.color || '#ffcc00',
+      const sector = createSectorLayer({
+        id: 'preview_' + sm.id, pot: sm.pot, distance: sm.distance, color: sm.color || color,
         bearing: sm.bearing, rInner: sm.rInner, rOuter: sm.rOuter,
-        angleLeft: 30, angleRight: 30, steps: sm.steps || 36
-      }).addTo(nMap);
+        angleLeft: sm.angleLeft, angleRight: sm.angleRight, steps: sm.steps || 36
+      });
+      sector.setStyle({ fillOpacity: _getSectorOpacity() });
+      sector.addTo(nMap);
+      lineClones[lineClones.length - 1].sector = sector;
     }
   });
+
+  // Fix 283: zelfde "verberg boven 500m"-regel als de hoofdkaart (Fix 241/250) — en het
+  // balletje mag alleen terugkomen als het ook origineel zichtbaar hoorde te zijn
+  // (potje-icoon niet zichtbaar).
+  const _ballShouldShow = new Map();
+  lineClones.forEach(({ ball, meta }) => _ballShouldShow.set(ball, !visiblePotIds.has(meta.potId)));
+  const _refreshScale = () => {
+    const showLines = _scaleMetersForMap(nMap) < LINES_MAX_SCALE_M;
+    lineClones.forEach(({ line, ball, sector }) => {
+      line.setStyle({ opacity: showLines ? 1 : 0 });
+      const wantBall = showLines && _ballShouldShow.get(ball);
+      const inB = nMap.hasLayer(ball);
+      if (wantBall && !inB) ball.addTo(nMap);
+      if (!wantBall && inB) nMap.removeLayer(ball);
+      if (sector) sector.setStyle({ fillOpacity: showLines ? _getSectorOpacity() : 0 });
+    });
+  };
+  const _refreshIcons = () => {
+    const z = nMap.getZoom();
+    markerClones.forEach(({ clone, meta }) => clone.setIcon(getIconForMarker(meta, z)));
+  };
+  nMap.on('zoomend moveend', _refreshScale);
+  nMap.on('zoomend', _refreshIcons);
+  _refreshScale();
 
   // Fix 221: voor het demo-account geen GPS gebruiken — anders centreert de kaart op de
   // échte locatie van de tester i.p.v. binnen het toegewezen demo-gebied te blijven.
