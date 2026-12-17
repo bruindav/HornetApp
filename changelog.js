@@ -13,6 +13,11 @@
 
 const CHANGELOG = [
   {
+    version: 'Fix 293', date: '2026-12-17',
+    category: 'Uiterlijk',
+    text: 'Val-icoon heeft nu een roze trippit in de pot; in de help staan de iconen groter en zonder gekleurde rondjes'
+  },
+  {
     version: 'Fix 292', date: '2026-12-17',
     category: 'Algemeen',
     text: 'Sneller laden en vloeiender zoomen: logo als bestand i.p.v. 3x ingebed, icoon-data niet meer dubbel en kaart-iconen worden hergebruikt'
