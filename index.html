@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- index.html — Fix 284 -->
+<!-- index.html — Fix 285 -->
 <html lang="nl">
   <head>
     <meta charset="utf-8" />
@@ -201,6 +201,11 @@
         <!-- Registreren panel -->
         <div id="panel-register" class="hidden">
           <div class="grid">
+            <!-- Fix 285: aanvraaggegevens — alleen om de aanvraag te beoordelen, worden na beoordeling gewist -->
+            <input id="reg-name" type="text" placeholder="Je naam *" autocomplete="name" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
+            <input id="reg-place" type="text" placeholder="Woonplaats *" autocomplete="address-level2" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
+            <textarea id="reg-reason" rows="3" placeholder="Reden van je aanvraag * (bijv. omwonende, imker, vrijwilliger bij een hoornaarteam)" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
+            <p style="margin:0;font-size:12px;color:#64748b;line-height:1.4">Deze gegevens gebruiken we alleen om te beoordelen of je aanvraag valide is. Ze worden niet bewaard: ze worden gewist zodra de beheerder je aanvraag heeft beoordeeld.</p>
             <input id="reg-email" type="email" placeholder="E-mailadres" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
             <input id="reg-pass" type="password" placeholder="Wachtwoord (min. 6 tekens)" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
             <input id="reg-pass2" type="password" placeholder="Wachtwoord herhalen" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
@@ -219,6 +224,20 @@
     <!-- Pending scherm — getoond als rol = pending -->
     <section id="pending-screen" class="hidden" style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f8fafc">
       <div style="text-align:center;max-width:380px;padding:32px;background:#fff;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,.12)">
+        <!-- Fix 285: aanvraagformulier voor nieuwe accounts die nog geen gegevens hebben opgegeven (bijv. Google-login) -->
+        <div id="request-form" class="hidden" style="text-align:left">
+          <h2 style="margin:0 0 8px;color:#1e293b;text-align:center">Toegang aanvragen</h2>
+          <p style="color:#64748b;font-size:13px;line-height:1.5;margin:0 0 14px">Vul onderstaande gegevens in zodat een coördinator kan beoordelen of je aanvraag valide is. Ze worden niet bewaard: ze worden gewist zodra de aanvraag is beoordeeld.</p>
+          <div style="display:grid;gap:10px">
+            <input id="req-name" type="text" placeholder="Je naam *" autocomplete="name" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
+            <input id="req-place" type="text" placeholder="Woonplaats *" autocomplete="address-level2" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
+            <textarea id="req-reason" rows="3" placeholder="Reden van je aanvraag *" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
+            <div id="req-error" class="hidden" style="background:#fee2e2;color:#991b1b;padding:8px 12px;border-radius:6px;font-size:13px"></div>
+            <button id="req-submit" style="padding:10px;background:#0aa879;color:#fff;border:0;border-radius:8px;font-weight:600;cursor:pointer;font-size:14px">Aanvraag versturen</button>
+            <button id="req-logout" style="background:none;border:0;color:#64748b;font-size:13px;cursor:pointer">Uitloggen</button>
+          </div>
+        </div>
+        <div id="pending-info">
         <div style="font-size:48px;margin-bottom:16px">⏳</div>
         <h2 style="margin:0 0 12px;color:#1e293b">Account in afwachting</h2>
         <p style="color:#64748b;line-height:1.6;margin:0 0 20px">
@@ -229,6 +248,7 @@
         <button id="pending-logout" style="padding:10px 24px;border:0;border-radius:8px;background:#0aa879;color:#fff;font-weight:600;cursor:pointer;font-size:14px">
           Uitloggen
         </button>
+        </div>
       </div>
     </section>
 

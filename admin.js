@@ -1,4 +1,4 @@
-// admin.js — Fix 221
+// admin.js — Fix 285
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -16,6 +16,8 @@ const db        = getFirestore(app);
 
 // Helper: naam veilig maken voor gebruik in onclick attribuut
 function _esc(s) { return String(s||'').replace(/'/g, '&#39;'); }
+// Fix 285: volledige HTML-escape voor door gebruikers ingevoerde tekst (aanvraaggegevens)
+function _escHtml(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 const functions = getFunctions(app, 'europe-west4');
 
 // ======================= EmailJS configuratie =======================
@@ -74,6 +76,7 @@ async function _loadZonesAdmin() {
 const ACCEPTED_ROLES = ['volunteer', 'manager', 'admin'];
 
 let _unsubUsers = null;
+let _unsubRequests = null, _requests = {}, _lastUsers = null; // Fix 285
 let _adminUid   = null;
 let _adminRole  = '';
 
@@ -254,12 +257,22 @@ export async function openAdminOverlay(callerRole) {
 function closeAdminOverlay() {
   document.getElementById('admin-overlay')?.classList.remove('open');
   if (_unsubUsers) { _unsubUsers(); _unsubUsers = null; }
+  if (_unsubRequests) { _unsubRequests(); _unsubRequests = null; }
 }
 
 function startListening() {
   if (_unsubUsers) _unsubUsers();
+  // Fix 285: aanvraaggegevens staan in een aparte collectie (alleen beheer kan die lezen)
+  if (_unsubRequests) _unsubRequests();
+  _requests = {};
+  _unsubRequests = onSnapshot(query(collection(db, 'accessRequests')), snap => {
+    _requests = {};
+    snap.docs.forEach(d => { _requests[d.id] = d.data(); });
+    if (_lastUsers) renderTable(_lastUsers.map(u => ({ ...u, requestInfo: _requests[u.uid] })));
+  }, () => { /* geen leesrechten (niet-admin): aanvraaggegevens simpelweg niet tonen */ });
   _unsubUsers = onSnapshot(query(collection(db, 'roles')), snap => {
-    renderTable(snap.docs.map(d => ({ uid: d.id, ...d.data() })));
+    _lastUsers = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+    renderTable(_lastUsers.map(u => ({ ...u, requestInfo: _requests[u.uid] })));
   }, err => {
     setAdminBody(`<p style="color:red;padding:12px">Fout: ${err.code} — ${err.message}</p>`);
   });
@@ -310,6 +323,12 @@ function renderTable(users) {
       rolCell = `
         <td>
           <span style="color:#f59e0b;font-weight:600">⏳ Pending</span>
+          ${u.requestInfo ? `<div style="margin-top:6px;padding:8px;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;font-size:12px;line-height:1.5;color:#78350f">
+            <div><strong>Naam:</strong> ${_escHtml(u.requestInfo.name)}</div>
+            <div><strong>Plaats:</strong> ${_escHtml(u.requestInfo.place)}</div>
+            <div><strong>Reden:</strong> ${_escHtml(u.requestInfo.reason)}</div>
+            <div style="margin-top:4px;color:#92400e;font-size:11px">Wordt gewist na accepteren of weigeren.</div>
+          </div>` : '<div class="adm-muted" style="margin-top:6px">Geen aanvraaggegevens opgegeven</div>'}
           <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
             <button class="adm-btn-accept" onclick="adminOpenAcceptDialog('${u.uid}','${_esc(u.email)}','${_esc(u.displayName)}')">✓ Accepteren</button>
             <button class="adm-btn-reject" onclick="adminRejectUser('${u.uid}','${_esc(u.displayName||u.email)}')">✕ Weigeren</button>
@@ -437,6 +456,8 @@ window.adminOpenAcceptDialog = async (uid, email, currentName) => {
 async function adminConfirmAccept(uid, email, name, role, zones) {
   try {
     await setDoc(doc(db, 'roles', uid), { role, zones, displayName: name }, { merge: true });
+    // Fix 285: aanvraaggegevens (naam/plaats/reden) wissen — worden niet bewaard
+    try { await deleteDoc(doc(db, 'accessRequests', uid)); } catch {}
     await sendWelcomeEmail(email, name, role, zones);
   } catch (e) {
     alert(`Accepteren mislukt: ${e.message}`);
@@ -1504,6 +1525,7 @@ window.adminRejectUser = async (uid, name) => {
     await deleteAuthUser({ uid });
     // Verwijder Firestore roles doc
     await deleteDoc(doc(db, 'roles', uid));
+    try { await deleteDoc(doc(db, 'accessRequests', uid)); } catch {}  // Fix 285
   } catch (e) {
     alert(`Weigeren mislukt: ${e.message}`);
   }

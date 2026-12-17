@@ -13,6 +13,11 @@
 
 const CHANGELOG = [
   {
+    version: 'Fix 285', date: '2026-12-17',
+    category: 'Account',
+    text: 'Bij registreren geef je nu je naam, woonplaats en de reden van je aanvraag op, zodat beheer kan beoordelen of de aanvraag valide is. Deze gegevens worden niet bewaard: ze worden gewist zodra de aanvraag is geaccepteerd of geweigerd'
+  },
+  {
     version: 'Fix 215', date: '2026-07-24',
     category: 'Algemeen',
     text: 'Foto toevoegen kan nu ook bij een normale zichtlijn in expert-modus (was al mogelijk bij iconen en bij "Hoornaar gemerkt"). Foto\'s worden nu ook echt opgeruimd bij verwijderen van een icoon/zichtlijn. Privacybeleid en hulp bijgewerkt'
