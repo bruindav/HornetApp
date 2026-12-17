@@ -13,6 +13,11 @@
 
 const CHANGELOG = [
   {
+    version: 'Fix 288', date: '2026-12-17',
+    category: 'Uiterlijk',
+    text: 'Val-icoon: glazen pot op zijn kant met rode trechterdeksel met gaatjes en twee pootjes, zoals de echte val'
+  },
+  {
     version: 'Fix 287', date: '2026-12-17',
     category: 'Uiterlijk',
     text: 'Lokpot-icoon is beter zichtbaar: een glazen pot met fel rood deksel (ook als rode stip bij uitzoomen)'
