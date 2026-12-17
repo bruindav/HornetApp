@@ -13,6 +13,11 @@
 
 const CHANGELOG = [
   {
+    version: 'Fix 287', date: '2026-12-17',
+    category: 'Uiterlijk',
+    text: 'Lokpot-icoon is beter zichtbaar: een glazen pot met fel rood deksel (ook als rode stip bij uitzoomen)'
+  },
+  {
     version: 'Fix 285', date: '2026-12-17',
     category: 'Account',
     text: 'Bij registreren geef je nu je naam, woonplaats en de reden van je aanvraag op, zodat beheer kan beoordelen of de aanvraag valide is. Deze gegevens worden niet bewaard: ze worden gewist zodra de aanvraag is geaccepteerd of geweigerd'
