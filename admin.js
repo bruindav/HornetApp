@@ -1,4 +1,4 @@
-// admin.js — Fix 285
+// admin.js — Fix 286
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -1519,15 +1519,26 @@ window.adminSetSimpleMode = async (uid, on) => {
 // ======================= Verwijderen =======================
 window.adminRejectUser = async (uid, name) => {
   if (!confirm(`Gebruiker "${name}" weigeren en verwijderen?`)) return;
+  // Fix 286: Auth-account verwijderen via Cloud Function lukt niet altijd (functie niet
+  // bereikbaar → CORS-fout). De aanvraag zelf moet daar niet van afhangen: roles-doc en
+  // aanvraaggegevens worden hoe dan ook gewist.
+  let authDeleted = true;
   try {
-    // Verwijder uit Firebase Auth via Cloud Function
     const deleteAuthUser = httpsCallable(functions, 'deleteAuthUser');
     await deleteAuthUser({ uid });
-    // Verwijder Firestore roles doc
+  } catch (e) {
+    authDeleted = false;
+    console.warn('[admin] deleteAuthUser mislukt', e);
+  }
+  try {
     await deleteDoc(doc(db, 'roles', uid));
     try { await deleteDoc(doc(db, 'accessRequests', uid)); } catch {}  // Fix 285
   } catch (e) {
     alert(`Weigeren mislukt: ${e.message}`);
+    return;
+  }
+  if (!authDeleted) {
+    alert('De aanvraag is geweigerd en de gegevens zijn gewist, maar het inlogaccount zelf kon niet worden verwijderd (Cloud Function "deleteAuthUser" is niet bereikbaar). Verwijder het account eventueel handmatig in Firebase Console → Authentication.');
   }
 };
 
