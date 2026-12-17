@@ -13,6 +13,11 @@
 
 const CHANGELOG = [
   {
+    version: 'Fix 291', date: '2026-12-17',
+    category: 'Uiterlijk',
+    text: 'Alle iconen staan nu op één plek; de nieuwe lokpot en val zie je ook in help, filter, beheer-overzicht en eenvoudige modus'
+  },
+  {
     version: 'Fix 290', date: '2026-12-17',
     category: 'Algemeen',
     text: 'Het versienummer in het zijmenu volgt nu ook automatisch de laatste update'
