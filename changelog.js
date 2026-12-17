@@ -13,6 +13,61 @@
 
 const CHANGELOG = [
   {
+    version: 'Fix 290', date: '2026-12-17',
+    category: 'Algemeen',
+    text: 'Het versienummer in het zijmenu volgt nu ook automatisch de laatste update'
+  },
+  {
+    version: 'Fix 286', date: '2026-12-17',
+    category: 'Beheer',
+    text: 'Een toegangsaanvraag weigeren werkt nu altijd, ook als het verwijderen van het account niet lukt'
+  },
+  {
+    version: 'Fix 284', date: '2026-11-29',
+    category: 'Kaart',
+    text: 'Polygoon tekenen: teksten in het Nederlands en het eerste punt is rood zodat je de polygon kunt sluiten'
+  },
+  {
+    version: 'Fix 283', date: '2026-11-29',
+    category: 'Eenvoudige modus',
+    text: 'De kaart met meldingen in de eenvoudige modus gebruikt dezelfde iconen en werkwijze als de expertkaart'
+  },
+  {
+    version: 'Fix 282', date: '2026-11-29',
+    category: 'Eenvoudige modus',
+    text: 'Kaart met meldingen makkelijk bereikbaar en na een melding eenvoudig terug naar het keuzemenu'
+  },
+  {
+    version: 'Fix 281', date: '2026-10-30',
+    category: 'Algemeen',
+    text: 'Demo direct proberen met #demo achter het adres'
+  },
+  {
+    version: 'Fix 280', date: '2026-10-30',
+    category: 'Algemeen',
+    text: 'Help direct openen met #help achter het adres'
+  },
+  {
+    version: 'Fix 277–279', date: '2026-08-17',
+    category: 'Kaart',
+    text: 'Zoekcirkels: niet meer per ongeluk bewerkbaar na herladen of eigen wijziging, en verwijderen werkt betrouwbaar'
+  },
+  {
+    version: 'Fix 259', date: '2026-08-14',
+    category: 'Kaart',
+    text: 'De gekozen kaartlaag wordt onthouden tussen sessies'
+  },
+  {
+    version: 'Fix 230', date: '2026-08-05',
+    category: 'Help',
+    text: 'Handleiding volledig herzien met inklapbare hoofdstukken'
+  },
+  {
+    version: 'Fix 222', date: '2026-08-04',
+    category: 'Help',
+    text: 'Handleiding-pagina voor Vespa Finder signaalballetjes'
+  },
+  {
     version: 'Fix 289', date: '2026-12-17',
     category: 'Algemeen',
     text: 'Het versienummer onderin de help toont nu automatisch de laatste update (stond vast op een oud nummer)'

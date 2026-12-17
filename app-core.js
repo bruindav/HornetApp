@@ -1,4 +1,4 @@
-// app-core.js — Fix 289
+// app-core.js — Fix 290
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -4117,8 +4117,11 @@ window._requestAccountDeletion = _requestAccountDeletion;
 // Fix 289: versielabel onderin de help altijd gelijk aan de nieuwste changelog-entry
 // (stond vast op "v161"). Dus: bij elke fix een entry bovenaan changelog.js toevoegen.
 (function _setHelpVersion(){
-  const el = document.getElementById('help-version');
-  if (el && typeof CHANGELOG !== 'undefined' && CHANGELOG[0]) el.textContent = CHANGELOG[0].version;
+  if (typeof CHANGELOG === 'undefined' || !CHANGELOG[0]) return;
+  ['help-version','menu-version'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = CHANGELOG[0].version;
+  });
 })();
 
 function openChangelog() {
