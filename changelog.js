@@ -13,6 +13,11 @@
 
 const CHANGELOG = [
   {
+    version: 'Fix 292', date: '2026-12-17',
+    category: 'Algemeen',
+    text: 'Sneller laden en vloeiender zoomen: logo als bestand i.p.v. 3x ingebed, icoon-data niet meer dubbel en kaart-iconen worden hergebruikt'
+  },
+  {
     version: 'Fix 291', date: '2026-12-17',
     category: 'Uiterlijk',
     text: 'Alle iconen staan nu op één plek; de nieuwe lokpot en val zie je ook in help, filter, beheer-overzicht en eenvoudige modus'
