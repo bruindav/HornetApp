@@ -1,4 +1,4 @@
-// firestore.rules — Fix 170
+// firestore.rules — Fix 285
 // Wijziging t.o.v. Fix 54:
 // - config/zones: leesbaar voor iedereen ingelogd, schrijfbaar alleen voor admin
 
@@ -79,6 +79,19 @@ service cloud.firestore {
       allow create: if isSignedIn() && request.auth.uid == uid;
       // Manager mag eigen zones-veld updaten (voor gebied-toewijzing aan zichzelf)
       allow update: if isAdmin() || (isManager() && request.auth.uid == uid);
+      allow delete: if isAdmin();
+    }
+
+    // Fix 285: aanvraaggegevens bij registratie (naam, plaats, reden) — alleen om de aanvraag te
+    // beoordelen. Lezen: beheerder of de aanvrager zelf. Aanmaken: alleen eigen document.
+    // Verwijderen: beheerder (bij accepteren/weigeren). Geen updates.
+    match /accessRequests/{uid} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+      allow create: if isSignedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name','place','reason','email','createdAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 100
+        && request.resource.data.place is string && request.resource.data.place.size() <= 100
+        && request.resource.data.reason is string && request.resource.data.reason.size() <= 500;
       allow delete: if isAdmin();
     }
 

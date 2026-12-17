@@ -1,4 +1,4 @@
-// app-core.js — Fix 284
+// app-core.js — Fix 285
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -5486,14 +5486,35 @@ async function _initUserRole() {
     let snap = await getDoc(ref);
 
     if (!snap.exists()) {
+      // Fix 285: aanvraaggegevens (naam, plaats, reden) uit het registratieformulier.
+      // Ontbreken ze (bijv. Google-login via het Inloggen-tabblad), dan eerst vragen.
+      let reqInfo = null;
+      try { reqInfo = JSON.parse(sessionStorage.getItem('reg_request') || 'null'); } catch {}
+      if (!reqInfo || !reqInfo.name || !reqInfo.place || !reqInfo.reason) {
+        _showRequestForm(email, async (info) => {
+          sessionStorage.setItem('reg_request', JSON.stringify(info));
+          await _initUserRole();
+        });
+        return;
+      }
       // Eerste login — pending aanmaken zodat admin hem kan accepteren
       console.log('[app] nieuw account, pending aanmaken');
+      // Aanvraaggegevens apart bewaren (collectie accessRequests: alleen beheer + jezelf kunnen
+      // dit lezen — roles is leesbaar voor alle ingelogde gebruikers). Tijdelijk: wordt door
+      // beheer gewist bij accepteren/weigeren (niet bewaard).
+      try {
+        await setDoc(doc(_db, 'accessRequests', uid), {
+          name: reqInfo.name, place: reqInfo.place, reason: reqInfo.reason,
+          email: email || '', createdAt: new Date().toISOString(),
+        });
+      } catch (e) { console.warn('[app] aanvraaggegevens opslaan mislukt', e); }
       await setDoc(ref, {
         role:        'pending',
         email:       email || '',
-        displayName: auth.currentUser?.displayName || '',
+        displayName: auth.currentUser?.displayName || reqInfo.name || '',
         createdAt:   new Date().toISOString(),
       });
+      sessionStorage.removeItem('reg_request');
       // Opnieuw ophalen ter verificatie
       snap = await getDoc(ref);
       if (!snap.exists()) {
@@ -5569,10 +5590,40 @@ async function _initUserRole() {
   }
 }
 
+// Fix 285: aanvraagformulier op het wachtscherm voor nieuwe accounts zonder aanvraaggegevens
+function _showRequestForm(email, onSubmit) {
+  document.getElementById('app-shell')?.classList.add('hidden');
+  document.getElementById('login-screen')?.classList.add('hidden');
+  document.getElementById('pending-screen')?.classList.remove('hidden');
+  document.getElementById('pending-info')?.classList.add('hidden');
+  document.getElementById('request-form')?.classList.remove('hidden');
+  const nameEl = document.getElementById('req-name');
+  if (nameEl && !nameEl.value) nameEl.value = auth.currentUser?.displayName || '';
+  const err = document.getElementById('req-error');
+  const btn = document.getElementById('req-submit');
+  if (btn) btn.onclick = async () => {
+    const name   = document.getElementById('req-name')?.value.trim();
+    const place  = document.getElementById('req-place')?.value.trim();
+    const reason = document.getElementById('req-reason')?.value.trim();
+    const fail = (m) => { if (err) { err.textContent = m; err.classList.remove('hidden'); } };
+    if (!name || !place || !reason) return fail('Vul je naam, woonplaats en de reden van je aanvraag in.');
+    if (reason.length < 10) return fail('Geef iets meer toelichting bij de reden van je aanvraag.');
+    err?.classList.add('hidden');
+    btn.disabled = true;
+    try {
+      await onSubmit({ name: name.slice(0, 100), place: place.slice(0, 100), reason: reason.slice(0, 500) });
+    } finally { btn.disabled = false; }
+  };
+  const lo = document.getElementById('req-logout');
+  if (lo) lo.onclick = () => document.getElementById('pending-logout')?.click();
+}
+
 function _showPendingScreen(email) {
   // Kaart verbergen, pending scherm tonen via main.js functie
   document.getElementById('app-shell')?.classList.add('hidden');
   document.getElementById('pending-screen')?.classList.remove('hidden');
+  document.getElementById('request-form')?.classList.add('hidden');
+  document.getElementById('pending-info')?.classList.remove('hidden');
   const emailEl = document.getElementById('pending-email');
   if(emailEl) emailEl.textContent = email ? `Ingelogd als: ${email}` : '';
 }

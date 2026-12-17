@@ -1,4 +1,4 @@
-// main.js — Fix 281
+// main.js — Fix 285
 // Auth-gated bootstrap met email/wachtwoord + Google login
 import { auth } from './firebase.js';
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -66,12 +66,18 @@ window.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.btn-google').forEach(btn => {
     btn.addEventListener('click', async () => {
       clearError();
+      // Fix 285: "Registreren met Google" vereist eerst de aanvraaggegevens
+      if (btn.closest('#panel-register')) {
+        const req = readRegRequest();
+        if (!req) return;
+        sessionStorage.setItem('reg_request', JSON.stringify(req));
+      }
       try {
         const { loginWithGoogle } = await import('./firebase.js');
         const forceSelect = sessionStorage.getItem('force_account_select') === '1';
         sessionStorage.removeItem('force_account_select');
         await loginWithGoogle(forceSelect);
-      } catch(e) { showError(firebaseErrorNL(e.code)); }
+      } catch(e) { sessionStorage.removeItem('reg_request'); showError(firebaseErrorNL(e.code)); }
     });
   });
 
@@ -96,10 +102,13 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!email || !pass) { showError('Vul e-mail en wachtwoord in.'); return; }
     if (pass !== pass2)  { showError('Wachtwoorden komen niet overeen.'); return; }
     if (pass.length < 6) { showError('Wachtwoord moet minimaal 6 tekens zijn.'); return; }
+    const req = readRegRequest();   // Fix 285
+    if (!req) return;
+    sessionStorage.setItem('reg_request', JSON.stringify(req));
     try {
       const { registerWithEmail } = await import('./firebase.js');
       await registerWithEmail(email, pass);
-    } catch(e) { showError(firebaseErrorNL(e.code)); }
+    } catch(e) { sessionStorage.removeItem('reg_request'); showError(firebaseErrorNL(e.code)); }
   });
 
   // Wachtwoord vergeten
@@ -125,6 +134,18 @@ window.addEventListener('DOMContentLoaded', () => {
     reloadApp();
   });
 });
+
+// Fix 285: aanvraaggegevens (naam, plaats, reden) uit het registratieformulier.
+// Alleen in sessionStorage tot het pending-account is aangemaakt; daarna in het
+// roles-document zolang de aanvraag openstaat en door de beheerder wordt gewist.
+function readRegRequest() {
+  const name   = document.getElementById('reg-name')?.value.trim();
+  const place  = document.getElementById('reg-place')?.value.trim();
+  const reason = document.getElementById('reg-reason')?.value.trim();
+  if (!name || !place || !reason) { showError('Vul je naam, woonplaats en de reden van je aanvraag in.'); return null; }
+  if (reason.length < 10)         { showError('Geef iets meer toelichting bij de reden van je aanvraag.'); return null; }
+  return { name: name.slice(0, 100), place: place.slice(0, 100), reason: reason.slice(0, 500) };
+}
 
 function firebaseErrorNL(code) {
   const map = {
