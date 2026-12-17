@@ -13,6 +13,11 @@
 
 const CHANGELOG = [
   {
+    version: 'Fix 289', date: '2026-12-17',
+    category: 'Algemeen',
+    text: 'Het versienummer onderin de help toont nu automatisch de laatste update (stond vast op een oud nummer)'
+  },
+  {
     version: 'Fix 288', date: '2026-12-17',
     category: 'Uiterlijk',
     text: 'Val-icoon: glazen pot op zijn kant met rode trechterdeksel met gaatjes en twee pootjes, zoals de echte val'
