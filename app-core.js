@@ -1,4 +1,4 @@
-// app-core.js — Fix 295
+// app-core.js — Fix 296
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -902,13 +902,19 @@ function _scaleMetersForMap(targetMap){
 }
 
 
+// Fix 296: vervangt de inline oncontextmenu="return false" (CSP zonder 'unsafe-inline').
+// Capture-fase + alleen preventDefault: Leaflet krijgt het event nog steeds voor ons eigen contextmenu.
+document.addEventListener('contextmenu', (e) => {
+  if (e.target?.closest?.('[data-nocontext]')) e.preventDefault();
+}, true);
+
 function makeDivIcon(imgHtml, _bg, _border, size){
   // Voeg attrs toe aan img tags om browser "afbeelding opslaan" te blokkeren
   const safeHtml = imgHtml.replace(/<img /g,
-    '<img draggable="false" oncontextmenu="return false" ');
+    '<img draggable="false" data-nocontext="1" ');
   // Transparante overlay div over de img — vangt long-press events op
   // zodat de browser de onderliggende img niet als download-target ziet
-  const overlay = '<div style="position:absolute;inset:0;z-index:1;-webkit-touch-callout:none;user-select:none;touch-action:none" oncontextmenu="return false"></div>';
+  const overlay = '<div style="position:absolute;inset:0;z-index:1;-webkit-touch-callout:none;user-select:none;touch-action:none" data-nocontext="1"></div>';
   size = size || 'full';
   if(size === 'full'){
     return L.divIcon({
@@ -2669,7 +2675,7 @@ function _openSightLineModal(potLatLng, onConfirm) {
       <!-- Opmerking -->
       <div style="margin-bottom:12px">
         <label style="font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4px">Opmerking</label>
-        <input id="sl-note" type="text" placeholder="bijv. richting spoor, hoge boom..."
+        <input id="sl-note" type="text" maxlength="5000" placeholder="bijv. richting spoor, hoge boom..."
           style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;box-sizing:border-box"/>
       </div>
 
@@ -3806,6 +3812,9 @@ function upsertLineFromCloud(doc){
   } else {
     l.setLatLngs(latlngs);
     l._meta = { ...l._meta, ...doc };
+    // Fix 296: kleurwijziging (van dit of een ander toestel) ook op de lijn zelf toepassen —
+    // voorheen veranderden alleen balletje en boog mee en bleef de lijn de oude kleur houden.
+    if(doc.color && l.options.color !== doc.color) l.setStyle({ color: doc.color });
     if(l._distLabel){ const _ull=l.getLatLngs(); l._distLabel.setContent(`${doc.distance||0} m`).setLatLng(_ull[_ull.length-1]); }
     _syncLineStartBall(l);
   }
@@ -5056,6 +5065,7 @@ function _swRenderNote(body) {
   body.appendChild(_swTitle('Nog iets toevoegen?'));
   body.appendChild(_swSubtitle('Optioneel — mag ook leeg blijven.'));
   const ta = document.createElement('textarea');
+  ta.maxLength = 5000; // Fix 296
   ta.value = _sw.note || '';
   ta.placeholder = 'Bijvoorbeeld: bij de grote eik naast het tuinhek';
   ta.style.cssText = 'width:100%;min-height:110px;padding:12px;border:2px solid #cbd5e1;border-radius:12px;font-size:16px;box-sizing:border-box;font-family:inherit';

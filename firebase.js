@@ -1,4 +1,4 @@
-// firebase.js — Fix 213
+// firebase.js — Fix 296
 import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup,
          createUserWithEmailAndPassword, signInWithEmailAndPassword,
@@ -44,7 +44,8 @@ export async function uploadActionPhoto(blob, path) {
   const storageRef = ref(storage, path);
   try {
     await _withTimeout(
-      uploadBytes(storageRef, blob, { contentType: blob.type || 'image/jpeg' }),
+      uploadBytes(storageRef, blob, { contentType: blob.type || 'image/jpeg',
+        customMetadata: { uploadedBy: auth.currentUser?.uid || '' } }), // Fix 296: wie mag verwijderen
       20000, 'Uploaden duurde te lang (20s) — controleer of Firebase Storage is ingeschakeld en of de opslagregels schrijven toestaan.'
     );
   } catch (e) {

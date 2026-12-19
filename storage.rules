@@ -1,22 +1,36 @@
-// storage.rules — voor foto's bij acties (Fix 212/213)
+// storage.rules — Fix 296 (eerder: Fix 212/213)
+// Wijziging t.o.v. Fix 213:
+// - Uploaden alleen met je eigen uid als 'uploadedBy' in de metadata
+// - Een bestaande foto overschrijven kan niet meer
+// - Verwijderen alleen door de uploader, een coördinator of een admin
+//   (rol wordt uit Firestore roles/{uid} gelezen; foto's van vóór Fix 296 hebben geen
+//   uploader en kunnen dus alleen door coördinator/admin verwijderd worden)
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
     function isSignedIn() { return request.auth != null; }
 
+    function isAdminOrManager() {
+      return isSignedIn() &&
+        firestore.get(/databases/(default)/documents/roles/$(request.auth.uid)).data.role in ['admin', 'manager'];
+    }
+
     match /action-photos/{fileName} {
-      // Lezen: voor iedereen (net als markers/lijnen in Firestore — foto's moeten
-      // gewoon zichtbaar zijn in de app, ook zonder inlog, zoals bij read:true elders)
+      // Lezen: de app toont foto's via de download-link (met token); dit blijft zoals het was
       allow read: if true;
-      // Schrijven: alleen ingelogde gebruikers, met een basischeck op bestandsgrootte
-      // (max 8MB, ruim boven wat de app zelf al comprimeert naar ~1280px) en dat het
-      // echt een afbeelding is
-      allow write: if isSignedIn()
+      // Nieuwe foto: ingelogd, max 8MB, echt een afbeelding, jezelf als uploader
+      allow create: if isSignedIn()
         && request.resource.size < 8 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
-      // Verwijderen: alleen ingelogde gebruikers (nodig om een oude foto te vervangen)
-      allow delete: if isSignedIn();
+        && request.resource.contentType.matches('image/.*')
+        && request.resource.metadata.uploadedBy == request.auth.uid;
+      // Overschrijven niet toegestaan (de app maakt altijd een nieuwe bestandsnaam)
+      allow update: if false;
+      // Verwijderen: uploader, coördinator of admin
+      allow delete: if isSignedIn() && (
+        (resource.metadata != null && resource.metadata.uploadedBy == request.auth.uid)
+        || isAdminOrManager()
+      );
     }
 
     // Alles daarbuiten: dicht (geen andere paden in gebruik)

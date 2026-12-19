@@ -1,4 +1,4 @@
-// admin.js — Fix 295
+// admin.js — Fix 296
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -15,7 +15,46 @@ import { app } from './firebase.js';
 const db        = getFirestore(app);
 
 // Fix 295: escapen komt uit escape.js (één plek). _esc = JS-string in onclick, _escHtml = HTML-tekst.
-import { escHtml as _escHtml, escJsAttr as _esc } from './escape.js';
+import { escHtml as _escHtml } from './escape.js';
+
+// Fix 296: geen onclick=/onchange= meer in de HTML (zodat de CSP zonder 'unsafe-inline' kan).
+// Knoppen krijgen data-call/data-change met een naam uit ADMIN_ACTIONS en de argumenten als
+// JSON. Eén gedelegeerde listener roept de bijbehorende window-functie aan. Alleen namen uit
+// deze lijst kunnen worden aangeroepen.
+const ADMIN_ACTIONS = new Set([
+  'adminEditName', 'adminProcessDeletion', 'adminOpenAcceptDialog', 'adminRejectUser',
+  'adminDeleteUser', 'adminSetRole', 'adminSetSimpleMode', 'adminRemoveZone', 'adminAddZone',
+  'adminCloseAcceptDialog', '_editZone', '_deleteZone',
+]);
+// Klik-actie: <button ${_call('adminEditName', uid, naam)}>
+function _call(name, ...args) {
+  return `data-call="${name}" data-args="${_escHtml(JSON.stringify(args))}"`;
+}
+// Wijzig-actie: de waarde (select) of het vinkje (checkbox) komt als laatste argument erbij
+function _change(name, ...args) {
+  return `data-change="${name}" data-args="${_escHtml(JSON.stringify(args))}"`;
+}
+function _runAdminAction(el, name, extra) {
+  if (!ADMIN_ACTIONS.has(name) || typeof window[name] !== 'function') {
+    console.warn('[admin] onbekende actie', name); return;
+  }
+  let args = [];
+  try { args = JSON.parse(el.dataset.args || '[]'); } catch { return; }
+  if (extra !== undefined) args.push(extra);
+  window[name](...args);
+}
+if (!window._adminActionsBound) {
+  window._adminActionsBound = true;
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-call]');
+    if (el) _runAdminAction(el, el.dataset.call);
+  });
+  document.addEventListener('change', (e) => {
+    const el = e.target.closest('[data-change]');
+    if (el) _runAdminAction(el, el.dataset.change, el.type === 'checkbox' ? el.checked : el.value);
+  });
+}
+window.adminCloseAcceptDialog = () => document.getElementById('adm-accept-dialog')?.remove();
 const functions = getFunctions(app, 'europe-west4');
 
 // ======================= EmailJS configuratie =======================
@@ -304,12 +343,12 @@ function renderTable(users) {
       <td>
         <div style="display:flex;align-items:center;gap:6px">
           <span id="dn-text-${u.uid}"><strong>${u.displayName ? _escHtml(u.displayName) : '<em style="color:#94a3b8">geen naam</em>'}</strong></span>
-          <button class="adm-btn-icon" title="Naam bewerken" onclick="adminEditName('${u.uid}','${_esc(u.displayName)}')">✏️</button>
+          <button class="adm-btn-icon" title="Naam bewerken" ${_call('adminEditName', u.uid, u.displayName || '')}>✏️</button>
         </div>
         <div class="adm-muted">${_escHtml(u.email || u.uid)}</div>
         ${isSelf ? '<div style="color:#0aa879;font-size:11px">(jouw account)</div>' : ''}
         ${u.deletionRequested ? `<div style="color:#dc2626;font-size:11px;margin-top:3px">⚠️ Verwijdering aangevraagd
-          <button onclick="adminProcessDeletion('${u.uid}','${_esc(u.displayName||u.email)}')"
+          <button ${_call('adminProcessDeletion', u.uid, u.displayName || u.email || '')}
             style="margin-left:6px;padding:2px 7px;font-size:11px;border-radius:4px;border:1px solid #fca5a5;background:#fff;color:#dc2626;cursor:pointer">
             Verwerken
           </button></div>` : ''}
@@ -328,23 +367,23 @@ function renderTable(users) {
             <div style="margin-top:4px;color:#92400e;font-size:11px">Wordt gewist na accepteren of weigeren.</div>
           </div>` : '<div class="adm-muted" style="margin-top:6px">Geen aanvraaggegevens opgegeven</div>'}
           <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
-            <button class="adm-btn-accept" onclick="adminOpenAcceptDialog('${u.uid}','${_esc(u.email)}','${_esc(u.displayName)}')">✓ Accepteren</button>
-            <button class="adm-btn-reject" onclick="adminRejectUser('${u.uid}','${_esc(u.displayName||u.email)}')">✕ Weigeren</button>
+            <button class="adm-btn-accept" ${_call('adminOpenAcceptDialog', u.uid, u.email || '', u.displayName || '')}>✓ Accepteren</button>
+            <button class="adm-btn-reject" ${_call('adminRejectUser', u.uid, u.displayName || u.email || '')}>✕ Weigeren</button>
           </div>
         </td>`;
     } else {
       const deleteBtn = isAccepted && !isSelf
-        ? `<button class="adm-btn-delete" onclick="adminDeleteUser('${u.uid}','${_esc(u.displayName||u.email)}')">🗑️ Verwijderen</button>`
+        ? `<button class="adm-btn-delete" ${_call('adminDeleteUser', u.uid, u.displayName || u.email || '')}>🗑️ Verwijderen</button>`
         : '';
       rolCell = `
         <td>
-          <select class="adm-sel" onchange="adminSetRole('${u.uid}', this.value)">
+          <select class="adm-sel" ${_change('adminSetRole', u.uid)}>
             <option value="volunteer" ${u.role==='volunteer'?'selected':''}>👤 Vrijwilliger</option>
             <option value="manager"   ${u.role==='manager'  ?'selected':''}>🗂️ Coördinator</option>
             <option value="admin"     ${u.role==='admin'    ?'selected':''}>⭐ Admin</option>
           </select>
           <label style="display:flex;align-items:center;gap:5px;margin-top:8px;font-size:12px;color:#475569;cursor:pointer">
-            <input type="checkbox" ${u.simpleMode ? 'checked' : ''} onchange="adminSetSimpleMode('${u.uid}', this.checked)"/>
+            <input type="checkbox" ${u.simpleMode ? 'checked' : ''} ${_change('adminSetSimpleMode', u.uid)}/>
             🧩 Eenvoudige modus
           </label>
           <div style="margin-top:6px">${deleteBtn}</div>
@@ -354,7 +393,7 @@ function renderTable(users) {
     // --- Zones-cel ---
     const zoneTags = zones.map(z => `
       <span class="adm-tag">${_escHtml(z.replace('Hoornaar_',''))}
-        <button class="adm-tag-rm" onclick="adminRemoveZone('${_esc(u.uid)}','${_esc(z)}')">×</button>
+        <button class="adm-tag-rm" ${_call('adminRemoveZone', u.uid, z)}>×</button>
       </span>`).join('');
     const available = KNOWN_ZONES.filter(z => !zones.includes(z));
     const zoneAdd = available.length
@@ -362,7 +401,7 @@ function renderTable(users) {
            <select id="zadd-${u.uid}">
              ${available.map(z=>'<option value="' + _escHtml(z) + '">' + _escHtml(z.replace('Hoornaar_','')) + '</option>').join('')}
            </select>
-           <button onclick="adminAddZone('${u.uid}')">+ Gebied</button>
+           <button ${_call('adminAddZone', u.uid)}>+ Gebied</button>
          </div>`
       : '<span class="adm-muted">Alle gebieden toegewezen</span>';
 
@@ -432,7 +471,7 @@ window.adminOpenAcceptDialog = async (uid, email, currentName) => {
       </div>
 
       <div style="display:flex;justify-content:flex-end;gap:8px">
-        <button onclick="document.getElementById('adm-accept-dialog').remove()"
+        <button ${_call('adminCloseAcceptDialog')}
           style="padding:8px 16px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Annuleren</button>
         <button id="adm-acc-confirm"
           style="padding:8px 16px;border:0;border-radius:6px;background:#0aa879;color:#fff;font-weight:600;cursor:pointer">✓ Accepteren</button>
@@ -714,8 +753,8 @@ async function _renderGebiedenTab(body) {
       <td style="padding:6px 8px;color:#64748b;font-size:12px">${z.key}</td>
       <td style="padding:6px 8px;color:#64748b;font-size:12px">${z.lat?.toFixed(4)}, ${z.lon?.toFixed(4)}</td>
       <td style="padding:6px 8px">
-        <button onclick="window._editZone(${realIdx})" style="padding:3px 8px;font-size:12px;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;background:#fff">✏️</button>
-        ${isAdmin ? `<button onclick="window._deleteZone('${_esc(z.key)}')" style="padding:3px 8px;font-size:12px;border:1px solid #fca5a5;border-radius:4px;cursor:pointer;background:#fff;color:#dc2626">🗑️</button>` : ''}
+        <button ${_call('_editZone', realIdx)} style="padding:3px 8px;font-size:12px;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;background:#fff">✏️</button>
+        ${isAdmin ? `<button ${_call('_deleteZone', z.key)} style="padding:3px 8px;font-size:12px;border:1px solid #fca5a5;border-radius:4px;cursor:pointer;background:#fff;color:#dc2626">🗑️</button>` : ''}
       </td>
     </tr>`;
   }).join('');

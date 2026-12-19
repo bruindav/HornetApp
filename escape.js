@@ -1,4 +1,4 @@
-// escape.js — Fix 295
+// escape.js — Fix 296 (escJsAttr verwijderd: geen inline handlers meer)
 // ENIGE plek voor het veilig tonen van gebruikersdata in HTML. Gebruik dit overal waar
 // tekst van gebruikers, imports of externe bronnen (namen, opmerkingen, adressen, labels)
 // in een HTML-string terechtkomt. Liever nog: textContent gebruiken.
@@ -8,15 +8,6 @@ export function escHtml(s) {
   return String(s ?? '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
-// Tekst als JS-string binnen een inline handler: onclick="fn('${escJsAttr(x)}')".
-// Eerst JS-escapen (de browser decodeert HTML-entities vóór het JS leest), dan HTML-escapen.
-export function escJsAttr(s) {
-  const js = String(s ?? '')
-    .replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"')
-    .replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/</g, '\\x3c');
-  return escHtml(js);
 }
 
 // Alleen echte kleurwaarden doorlaten (voor style="background:...").

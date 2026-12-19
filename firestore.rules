@@ -1,4 +1,8 @@
-// firestore.rules — Fix 295
+// firestore.rules — Fix 296
+// Wijziging t.o.v. Fix 295:
+// - Opmerkingen (note) maximaal 5000 tekens bij markers, zichtlijnen en activiteitenlog
+//
+// Fix 295:
 // Wijziging t.o.v. Fix 285:
 // - Kaartdata (markers, lijnen, sectoren, polygonen, zoekcirkels) alleen leesbaar voor geaccepteerde gebruikers
 // - roles: nieuwe gebruiker mag alleen zichzelf aanmaken als 'pending' (geen zelf-promotie)
@@ -27,6 +31,12 @@ service cloud.firestore {
         get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role in ['volunteer','manager','admin'];
     }
 
+    // Fix 296: opmerking maximaal 5000 tekens (leeg/ontbrekend mag)
+    function noteOk() {
+      return !('note' in request.resource.data) || request.resource.data.note == null
+        || (request.resource.data.note is string && request.resource.data.note.size() <= 5000);
+    }
+
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
@@ -52,15 +62,15 @@ service cloud.firestore {
 
     match /maps/{year}/{group}/data/markers/{docId} {
       allow read: if isAccepted();
-      allow create: if isAdmin() || canWriteZone(request.resource.data.zoneId);
-      allow update: if isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId));
+      allow create: if noteOk() && (isAdmin() || canWriteZone(request.resource.data.zoneId));
+      allow update: if noteOk() && (isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId)));
       allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
     }
 
     match /maps/{year}/{group}/data/lines/{docId} {
       allow read: if isAccepted();
-      allow create: if isAdmin() || canWriteZone(request.resource.data.zoneId);
-      allow update: if isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId));
+      allow create: if noteOk() && (isAdmin() || canWriteZone(request.resource.data.zoneId));
+      allow update: if noteOk() && (isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId)));
       allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
     }
 
@@ -133,8 +143,9 @@ service cloud.firestore {
     }
 
     match /activity/{uid}/log/{logId} {
-      // Gebruiker schrijft en leest eigen activiteit
-      allow read, write: if isSignedIn() && request.auth.uid == uid;
+      // Gebruiker schrijft en leest eigen activiteit (Fix 296: opmerking max 5000 tekens)
+      allow read, delete: if isSignedIn() && request.auth.uid == uid;
+      allow create, update: if isSignedIn() && request.auth.uid == uid && noteOk();
       // Admin en manager lezen activiteit van alle gebruikers
       allow read: if isAdmin() ||
         (isSignedIn() && get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'manager');
