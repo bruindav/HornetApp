@@ -1,4 +1,4 @@
-// admin.js — Fix 286
+// admin.js — Fix 295
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -14,10 +14,8 @@ import { app } from './firebase.js';
 
 const db        = getFirestore(app);
 
-// Helper: naam veilig maken voor gebruik in onclick attribuut
-function _esc(s) { return String(s||'').replace(/'/g, '&#39;'); }
-// Fix 285: volledige HTML-escape voor door gebruikers ingevoerde tekst (aanvraaggegevens)
-function _escHtml(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+// Fix 295: escapen komt uit escape.js (één plek). _esc = JS-string in onclick, _escHtml = HTML-tekst.
+import { escHtml as _escHtml, escJsAttr as _esc } from './escape.js';
 const functions = getFunctions(app, 'europe-west4');
 
 // ======================= EmailJS configuratie =======================
@@ -305,10 +303,10 @@ function renderTable(users) {
     const nameCell = `
       <td>
         <div style="display:flex;align-items:center;gap:6px">
-          <span id="dn-text-${u.uid}"><strong>${u.displayName || '<em style="color:#94a3b8">geen naam</em>'}</strong></span>
+          <span id="dn-text-${u.uid}"><strong>${u.displayName ? _escHtml(u.displayName) : '<em style="color:#94a3b8">geen naam</em>'}</strong></span>
           <button class="adm-btn-icon" title="Naam bewerken" onclick="adminEditName('${u.uid}','${_esc(u.displayName)}')">✏️</button>
         </div>
-        <div class="adm-muted">${u.email || u.uid}</div>
+        <div class="adm-muted">${_escHtml(u.email || u.uid)}</div>
         ${isSelf ? '<div style="color:#0aa879;font-size:11px">(jouw account)</div>' : ''}
         ${u.deletionRequested ? `<div style="color:#dc2626;font-size:11px;margin-top:3px">⚠️ Verwijdering aangevraagd
           <button onclick="adminProcessDeletion('${u.uid}','${_esc(u.displayName||u.email)}')"
@@ -355,14 +353,14 @@ function renderTable(users) {
 
     // --- Zones-cel ---
     const zoneTags = zones.map(z => `
-      <span class="adm-tag">${z.replace('Hoornaar_','')}
-        <button class="adm-tag-rm" onclick="adminRemoveZone('${u.uid}','${z}')">×</button>
+      <span class="adm-tag">${_escHtml(z.replace('Hoornaar_',''))}
+        <button class="adm-tag-rm" onclick="adminRemoveZone('${_esc(u.uid)}','${_esc(z)}')">×</button>
       </span>`).join('');
     const available = KNOWN_ZONES.filter(z => !zones.includes(z));
     const zoneAdd = available.length
       ? `<div class="adm-zone-add">
            <select id="zadd-${u.uid}">
-             ${available.map(z=>'<option value="' + z + '">' + z.replace('Hoornaar_','') + '</option>').join('')}
+             ${available.map(z=>'<option value="' + _escHtml(z) + '">' + _escHtml(z.replace('Hoornaar_','')) + '</option>').join('')}
            </select>
            <button onclick="adminAddZone('${u.uid}')">+ Gebied</button>
          </div>`
@@ -396,9 +394,9 @@ window.adminOpenAcceptDialog = async (uid, email, currentName) => {
 
   const zonesOptions = KNOWN_ZONES.map(z => {
     const mgr = managerMap[z];
-    const hint = mgr ? `<span style="font-size:11px;color:#94a3b8;margin-left:4px">(${mgr})</span>` : '';
+    const hint = mgr ? `<span style="font-size:11px;color:#94a3b8;margin-left:4px">(${_escHtml(mgr)})</span>` : '';
     return `<label style="display:block;margin:3px 0">
-      <input type="checkbox" name="adz" value="${z}"> ${z.replace('Hoornaar_','')}${hint}
+      <input type="checkbox" name="adz" value="${_escHtml(z)}"> ${_escHtml(z.replace('Hoornaar_',''))}${hint}
      </label>`;
   }).join('');
 
@@ -408,11 +406,11 @@ window.adminOpenAcceptDialog = async (uid, email, currentName) => {
   dlg.innerHTML = `
     <div style="background:#fff;border-radius:10px;padding:24px;min-width:320px;max-width:420px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,.2)">
       <h3 style="margin:0 0 16px">Gebruiker accepteren</h3>
-      <div style="color:#64748b;font-size:13px;margin-bottom:16px">${email}</div>
+      <div style="color:#64748b;font-size:13px;margin-bottom:16px">${_escHtml(email)}</div>
 
       <label style="display:block;margin-bottom:12px">
         <span style="font-size:13px;color:#475569">Naam (weergavenaam)</span>
-        <input id="adm-acc-name" type="text" value="${currentName}"
+        <input id="adm-acc-name" type="text" value="${_escHtml(currentName)}"
           placeholder="Volledige naam"
           style="display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
       </label>
@@ -712,12 +710,12 @@ async function _renderGebiedenTab(body) {
   const rows = visibleZones.map((z,i) => {
     const realIdx = allZones.indexOf(z);
     return `<tr style="border-bottom:1px solid #f1f5f9">
-      <td style="padding:6px 8px;font-weight:600;color:#1e293b">${z.label}</td>
+      <td style="padding:6px 8px;font-weight:600;color:#1e293b">${_escHtml(z.label)}</td>
       <td style="padding:6px 8px;color:#64748b;font-size:12px">${z.key}</td>
       <td style="padding:6px 8px;color:#64748b;font-size:12px">${z.lat?.toFixed(4)}, ${z.lon?.toFixed(4)}</td>
       <td style="padding:6px 8px">
         <button onclick="window._editZone(${realIdx})" style="padding:3px 8px;font-size:12px;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;background:#fff">✏️</button>
-        ${isAdmin ? `<button onclick="window._deleteZone('${z.key}')" style="padding:3px 8px;font-size:12px;border:1px solid #fca5a5;border-radius:4px;cursor:pointer;background:#fff;color:#dc2626">🗑️</button>` : ''}
+        ${isAdmin ? `<button onclick="window._deleteZone('${_esc(z.key)}')" style="padding:3px 8px;font-size:12px;border:1px solid #fca5a5;border-radius:4px;cursor:pointer;background:#fff;color:#dc2626">🗑️</button>` : ''}
       </td>
     </tr>`;
   }).join('');
@@ -759,7 +757,7 @@ async function _renderGebiedenTab(body) {
           <label style="font-size:13px">
             Gebied
             <select id="flight-zone" style="display:block;margin-top:4px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">
-              ${visibleZones.map(z => `<option value="${z.key}">${z.label}</option>`).join('')}
+              ${visibleZones.map(z => `<option value="${_escHtml(z.key)}">${_escHtml(z.label)}</option>`).join('')}
             </select>
           </label>
           <label style="font-size:13px">
@@ -886,10 +884,10 @@ function _showZoneEditModal(zone, isNew, onSave) {
       <h3 style="margin:0 0 16px;font-size:15px">${isNew ? '➕ Nieuw gebied' : '✏️ Gebied bewerken'}</h3>
       <div style="display:flex;flex-direction:column;gap:10px;font-size:13px">
         <label>Naam (weergave)
-          <input id="ze-label" value="${zone.label||''}" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px;font-size:13px;box-sizing:border-box"/>
+          <input id="ze-label" value="${_escHtml(zone.label||'')}" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px;font-size:13px;box-sizing:border-box"/>
         </label>
         <label>Sleutel (interne ID, geen spaties)
-          <input id="ze-key" value="${zone.key||''}" ${isNew?'':'readonly style="opacity:0.6"'} style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px;font-size:13px;box-sizing:border-box" placeholder="bijv. Doorn"/>
+          <input id="ze-key" value="${_escHtml(zone.key||'')}" ${isNew?'':'readonly style="opacity:0.6"'} style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px;font-size:13px;box-sizing:border-box" placeholder="bijv. Doorn"/>
         </label>
 
         <!-- Kaart-picker voor centrumcoördinaat -->
@@ -1458,7 +1456,10 @@ async function sendWelcomeEmail(email, displayName, role, zones) {
   if (!window.emailjs) {
     await new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js';
+      // Fix 295: vaste versie + SRI-hash
+      script.src = 'https://cdn.jsdelivr.net/npm/@emailjs/browser@4.4.1/dist/email.min.js';
+      script.integrity = 'sha384-SALc35EccAf6RzGw4iNsyj7kTPr33K7RoGzYu+7heZhT8s0GZouafRiCg1qy44AS';
+      script.crossOrigin = 'anonymous';
       script.onload = resolve;
       script.onerror = reject;
       document.head.appendChild(script);

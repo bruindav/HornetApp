@@ -1,6 +1,9 @@
-// firestore.rules — Fix 285
-// Wijziging t.o.v. Fix 54:
-// - config/zones: leesbaar voor iedereen ingelogd, schrijfbaar alleen voor admin
+// firestore.rules — Fix 295
+// Wijziging t.o.v. Fix 285:
+// - Kaartdata (markers, lijnen, sectoren, polygonen, zoekcirkels) alleen leesbaar voor geaccepteerde gebruikers
+// - roles: nieuwe gebruiker mag alleen zichzelf aanmaken als 'pending' (geen zelf-promotie)
+// - roles: coördinator mag van zijn eigen document alleen 'zones' wijzigen (niet zijn rol)
+// - roles: iedereen mag voor zichzelf een verwijderverzoek indienen (alleen die twee velden)
 
 rules_version = '2';
 service cloud.firestore {
@@ -16,6 +19,16 @@ service cloud.firestore {
     function isManager() {
       return isSignedIn() &&
         get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'manager';
+    }
+
+    // Fix 295: kaartdata alleen voor geaccepteerde gebruikers (niet voor 'pending')
+    function isAccepted() {
+      return isSignedIn() &&
+        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role in ['volunteer','manager','admin'];
+    }
+
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
 
     function userZones() {
@@ -38,28 +51,28 @@ service cloud.firestore {
     }
 
     match /maps/{year}/{group}/data/markers/{docId} {
-      allow read: if true;
+      allow read: if isAccepted();
       allow create: if isAdmin() || canWriteZone(request.resource.data.zoneId);
       allow update: if isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId));
       allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
     }
 
     match /maps/{year}/{group}/data/lines/{docId} {
-      allow read: if true;
+      allow read: if isAccepted();
       allow create: if isAdmin() || canWriteZone(request.resource.data.zoneId);
       allow update: if isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId));
       allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
     }
 
     match /maps/{year}/{group}/data/sectors/{docId} {
-      allow read: if true;
+      allow read: if isAccepted();
       allow create: if isAdmin() || canWriteZone(request.resource.data.zoneId);
       allow update: if isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId));
       allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
     }
 
     match /maps/{year}/{group}/data/polygons/{docId} {
-      allow read: if true;
+      allow read: if isAccepted();
       allow create: if isAdmin() || canWriteZone(request.resource.data.zoneId);
       allow update: if isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId));
       allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
@@ -67,7 +80,7 @@ service cloud.firestore {
 
     // Fix 275: gedeelde, aanpasbare zoekcirkel tijdens opsporing
     match /maps/{year}/{group}/data/searchcircles/{docId} {
-      allow read: if true;
+      allow read: if isAccepted();
       allow create: if isAdmin() || canWriteZone(request.resource.data.zoneId);
       allow update: if isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId));
       allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
@@ -76,9 +89,19 @@ service cloud.firestore {
     match /roles/{uid} {
       // Iedereen die ingelogd is mag role/zones/displayName lezen (nodig voor beheerder-weergave)
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.auth.uid == uid;
-      // Manager mag eigen zones-veld updaten (voor gebied-toewijzing aan zichzelf)
-      allow update: if isAdmin() || (isManager() && request.auth.uid == uid);
+      // Fix 295: alleen jezelf aanmaken, altijd als 'pending' en met vaste velden
+      allow create: if isSignedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['role','email','displayName','createdAt'])
+        && request.resource.data.role == 'pending'
+        && request.resource.data.email is string && request.resource.data.email.size() <= 200
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() <= 100;
+      // Admin alles. Manager: eigen zones (gebied-toewijzing aan zichzelf).
+      // Iedereen: eigen verwijderverzoek. Nooit je eigen rol.
+      allow update: if isAdmin()
+        || (isManager() && request.auth.uid == uid
+            && onlyChanges(['zones']) && request.resource.data.zones is list)
+        || (isSignedIn() && request.auth.uid == uid
+            && onlyChanges(['deletionRequested','deletionRequestedAt']));
       allow delete: if isAdmin();
     }
 

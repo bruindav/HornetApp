@@ -1,4 +1,4 @@
-// changelog.js — HoornaarZoeken
+// changelog.js — Fix 295 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 295', date: '2026-12-19',
+    category: 'Privacy',
+    text: 'Beveiliging: namen en opmerkingen worden veilig getoond, kaartdata alleen na acceptatie zichtbaar, externe bibliotheken vastgezet'
+  },
   {
     version: 'Fix 293', date: '2026-12-17',
     category: 'Uiterlijk',

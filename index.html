@@ -1,8 +1,11 @@
 <!DOCTYPE html>
-<!-- index.html — Fix 293 -->
+<!-- index.html — Fix 295 -->
 <html lang="nl">
   <head>
     <meta charset="utf-8" />
+    <!-- Fix 295: Content Security Policy — alleen deze bronnen mogen scripts, data en kaarttegels leveren.
+         Nieuwe externe dienst nodig? Voeg het domein hier toe. ('unsafe-inline' is nodig zolang er onclick= in de HTML staat.) -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://www.gstatic.com https://cdn.jsdelivr.net https://apis.google.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org https://server.arcgisonline.com https://api.mapbox.com https://firebasestorage.googleapis.com https://www.gstatic.com https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://europe-west4-hornet-mapper.cloudfunctions.net https://api.gbif.org https://nominatim.openstreetmap.org https://photon.komoot.io https://geocode.maps.co https://api.mapbox.com https://api.emailjs.com; frame-src https://hornet-mapper.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>HoornaarZoeken</title>
     <meta name="description" content="Monitoring en coördinatie van Aziatische hoornaar voor vrijwilligers en coördinatoren." />
@@ -31,13 +34,14 @@
     <meta name="msapplication-TileImage" content="./icons/icon-144x144.png" />
     <link rel="stylesheet" href="./app.css" />
 
-    <!-- Leaflet & Geoman (volgorde is belangrijk) -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
+    <!-- Leaflet & Geoman (volgorde is belangrijk)
+         Fix 295: vaste versies + SRI-hash. Bij een update: nieuwe versie én nieuwe hash invullen. -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js" integrity="sha384-WaInCl5qKhXVwIIJ/XMxRvjzCTIkZ1uH9Evm3mNtVtfXWhJGU3EkedDBaf/037Ew" crossorigin="anonymous"></script>
 
-    <link rel="stylesheet" href="https://unpkg.com/@geoman-io/leaflet-geoman-free@latest/dist/leaflet-geoman.css" />
-    <script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@latest/dist/leaflet-geoman.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.20.9/dist/leaflet-geoman.css" integrity="sha384-++juJE6hRzkkV4Ri9H2C+3yjCTdEk4PaZxptm3cpgKKjuMcAHErn35Q/0sGitZCR" crossorigin="anonymous" />
+    <script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.20.9/dist/leaflet-geoman.min.js" integrity="sha384-CtV/nxayDMRlDEsj59fOiHgZYntsdivGwdwPGXj7mwCL3at5XZEe9k9bmmvx8uCj" crossorigin="anonymous"></script>
 
     <style>
       :root { --header-h: 58px; }
@@ -488,7 +492,7 @@
 
     <!-- App entry (auth-gated) -->
     <script src="./changelog.js"></script>
-    <script type="module" src="./main.js?v=610r21f17"></script>
+    <script type="module" src="./main.js?v=610r21f295"></script>
 
     <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
     <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">
