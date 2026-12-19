@@ -1,4 +1,4 @@
-// changelog.js — Fix 296 — HoornaarZoeken
+// changelog.js — Fix 297 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 297', date: '2026-12-20',
+    category: 'Kaart',
+    text: 'Kleur van een zichtlijn wijzigen past nu ook altijd de boog aan; bogen worden niet meer per ongeluk gewist bij een trage verbinding'
+  },
   {
     version: 'Fix 296', date: '2026-12-19',
     category: 'Privacy',

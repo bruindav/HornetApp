@@ -1,4 +1,4 @@
-// app-core.js — Fix 296
+// app-core.js — Fix 297
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -2225,9 +2225,11 @@ function _cleanupOrphanSectors() {
   const toRemove = [];
   circlesGroup.eachLayer(layer => {
     if (!layer._meta || layer._meta.type !== 'sector') return;
-    // Sector zonder gekoppelde lijn
+    // Fix 297: een sector zonder (nog) geladen lijn NIET meer uit de cloud verwijderen —
+    // op een trage verbinding kan de lijn na 3 seconden nog onderweg zijn, en dan werd een
+    // goede boog definitief gewist. Zodra de lijn binnenkomt wordt de boog alsnog gekoppeld.
     const linkedLine = allLines.find(l => l._meta?.id === layer._meta?.flightId);
-    if (!linkedLine) { toRemove.push(layer); return; }
+    if (!linkedLine) { console.log('[sector] nog geen lijn bij sector', layer._meta?.id, '— overgeslagen'); return; }
     // Sector met ongeldige data
     if (!_isSectorValid(layer._meta)) { toRemove.push(layer); return; }
   });
@@ -3801,6 +3803,10 @@ function upsertLineFromCloud(doc){
     l = L.polyline(latlngs,{color:(doc.color||'#ffcc00'),weight:_getLineWeight()}).addTo(linesGroup);
     l._meta = { ...doc };
     registerLine(l);
+    // Fix 297: de sector (boog) kan eerder binnenkomen dan de lijn. Koppel hem dan alsnog,
+    // anders veranderde bij een kleurwijziging alleen de lijn en bleef de boog de oude kleur.
+    const _orphan = allSectors.filter(s => s._meta?.flightId === doc.id).pop();
+    if(_orphan && !_orphan._line){ _orphan.off('contextmenu'); _orphan._line = l; l._sector = _orphan; }
     _syncLineStartBall(l); linesGroup.addLayer(l._startBall);
     _syncStartBall(l);
     const _ll = l.getLatLngs(); const _endPt = _ll[_ll.length-1];
@@ -3833,6 +3839,10 @@ function upsertSectorFromCloud(doc){
 
   const line = allLines.find(l=>l._meta?.id===doc.flightId);
   if(line && line._sector){ circlesGroup.removeLayer(line._sector); }
+  // Fix 297: ook een eerdere versie van déze sector weghalen als hij (nog) niet aan een lijn
+  // gekoppeld was — anders bleef de oude boog op de kaart staan onder de nieuwe.
+  allSectors.filter(s => s._meta?.id === doc.id).forEach(s => circlesGroup.removeLayer(s));
+  allSectors = allSectors.filter(s => s._meta?.id !== doc.id);
   const sector = createSectorLayer({
     id: doc.id, pot: doc.pot, distance: doc.distance, color: doc.color, bearing: doc.bearing,
     rInner: doc.rInner, rOuter: doc.rOuter, angleLeft: 30, angleRight: 30, steps: doc.steps||36, flightId: doc.flightId
