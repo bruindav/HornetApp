@@ -1,8 +1,12 @@
 <!DOCTYPE html>
-<!-- index.html — Fix 293 -->
+<!-- index.html — Fix 296 -->
 <html lang="nl">
   <head>
     <meta charset="utf-8" />
+    <!-- Fix 295: Content Security Policy — alleen deze bronnen mogen scripts, data en kaarttegels leveren.
+         Nieuwe externe dienst nodig? Voeg het domein hier toe.
+         Fix 296: geen 'unsafe-inline' meer voor scripts — gebruik nooit onclick= e.d. in HTML, maar addEventListener of data-call. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://cdn.jsdelivr.net https://apis.google.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org https://server.arcgisonline.com https://api.mapbox.com https://firebasestorage.googleapis.com https://www.gstatic.com https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://europe-west4-hornet-mapper.cloudfunctions.net https://api.gbif.org https://nominatim.openstreetmap.org https://photon.komoot.io https://geocode.maps.co https://api.mapbox.com https://api.emailjs.com; frame-src https://hornet-mapper.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>HoornaarZoeken</title>
     <meta name="description" content="Monitoring en coördinatie van Aziatische hoornaar voor vrijwilligers en coördinatoren." />
@@ -31,13 +35,14 @@
     <meta name="msapplication-TileImage" content="./icons/icon-144x144.png" />
     <link rel="stylesheet" href="./app.css" />
 
-    <!-- Leaflet & Geoman (volgorde is belangrijk) -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
+    <!-- Leaflet & Geoman (volgorde is belangrijk)
+         Fix 295: vaste versies + SRI-hash. Bij een update: nieuwe versie én nieuwe hash invullen. -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js" integrity="sha384-WaInCl5qKhXVwIIJ/XMxRvjzCTIkZ1uH9Evm3mNtVtfXWhJGU3EkedDBaf/037Ew" crossorigin="anonymous"></script>
 
-    <link rel="stylesheet" href="https://unpkg.com/@geoman-io/leaflet-geoman-free@latest/dist/leaflet-geoman.css" />
-    <script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@latest/dist/leaflet-geoman.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.20.9/dist/leaflet-geoman.css" integrity="sha384-++juJE6hRzkkV4Ri9H2C+3yjCTdEk4PaZxptm3cpgKKjuMcAHErn35Q/0sGitZCR" crossorigin="anonymous" />
+    <script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.20.9/dist/leaflet-geoman.min.js" integrity="sha384-CtV/nxayDMRlDEsj59fOiHgZYntsdivGwdwPGXj7mwCL3at5XZEe9k9bmmvx8uCj" crossorigin="anonymous"></script>
 
     <style>
       :root { --header-h: 58px; }
@@ -204,7 +209,7 @@
             <!-- Fix 285: aanvraaggegevens — alleen om de aanvraag te beoordelen, worden na beoordeling gewist -->
             <input id="reg-name" type="text" placeholder="Je naam *" autocomplete="name" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
             <input id="reg-place" type="text" placeholder="Woonplaats *" autocomplete="address-level2" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
-            <textarea id="reg-reason" rows="3" placeholder="Reden van je aanvraag * (bijv. omwonende, imker, vrijwilliger bij een hoornaarteam)" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
+            <textarea id="reg-reason" maxlength="500" rows="3" placeholder="Reden van je aanvraag * (bijv. omwonende, imker, vrijwilliger bij een hoornaarteam)" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
             <p style="margin:0;font-size:12px;color:#64748b;line-height:1.4">Deze gegevens gebruiken we alleen om te beoordelen of je aanvraag valide is. Ze worden niet bewaard: ze worden gewist zodra de beheerder je aanvraag heeft beoordeeld.</p>
             <input id="reg-email" type="email" placeholder="E-mailadres" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
             <input id="reg-pass" type="password" placeholder="Wachtwoord (min. 6 tekens)" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
@@ -231,7 +236,7 @@
           <div style="display:grid;gap:10px">
             <input id="req-name" type="text" placeholder="Je naam *" autocomplete="name" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
             <input id="req-place" type="text" placeholder="Woonplaats *" autocomplete="address-level2" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
-            <textarea id="req-reason" rows="3" placeholder="Reden van je aanvraag *" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
+            <textarea id="req-reason" maxlength="500" rows="3" placeholder="Reden van je aanvraag *" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
             <div id="req-error" class="hidden" style="background:#fee2e2;color:#991b1b;padding:8px 12px;border-radius:6px;font-size:13px"></div>
             <button id="req-submit" style="padding:10px;background:#0aa879;color:#fff;border:0;border-radius:8px;font-weight:600;cursor:pointer;font-size:14px">Aanvraag versturen</button>
             <button id="req-logout" style="background:none;border:0;color:#64748b;font-size:13px;cursor:pointer">Uitloggen</button>
@@ -434,7 +439,7 @@
             </div>
 
             <label id="pm-note-row" style="font-size:13px;display:block">
-              Opmerking <textarea id="pm-note" rows="3" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;resize:vertical;font-family:inherit;font-size:13px" placeholder="Bijv. hoogte nest, gedrag..."></textarea>
+              Opmerking <textarea id="pm-note" maxlength="5000" rows="3" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;resize:vertical;font-family:inherit;font-size:13px" placeholder="Bijv. hoogte nest, gedrag..."></textarea>
             </label>
             <div id="pm-photo-row" style="font-size:13px">
               <div style="margin-bottom:4px">Foto <span style="font-weight:normal;color:#94a3b8;font-size:11px">(zichtbaar voor alle vrijwilligers — liever geen mensen/kentekens in beeld)</span></div>
@@ -477,7 +482,7 @@
       <div id="line-note-modal" class="hidden" role="dialog" aria-modal="true" style="position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.4);z-index:8000">
         <div style="background:#fff;padding:20px;border-radius:10px;min-width:300px;max-width:380px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,.25)">
           <h3 style="margin:0 0 12px;font-size:15px">📝 Opmerking zichtlijn</h3>
-          <textarea id="lnm-note" rows="4" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-size:13px;resize:vertical" placeholder="Bijv. wat je hebt waargenomen..."></textarea>
+          <textarea id="lnm-note" maxlength="5000" rows="4" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-size:13px;resize:vertical" placeholder="Bijv. wat je hebt waargenomen..."></textarea>
           <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
             <button id="lnm-cancel" style="padding:7px 14px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Annuleren</button>
             <button id="lnm-save" style="padding:7px 14px;border:0;border-radius:6px;background:#0aa879;color:#fff;font-weight:600;cursor:pointer">Opslaan</button>
@@ -488,7 +493,7 @@
 
     <!-- App entry (auth-gated) -->
     <script src="./changelog.js"></script>
-    <script type="module" src="./main.js?v=610r21f17"></script>
+    <script type="module" src="./main.js?v=610r21f296"></script>
 
     <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
     <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">

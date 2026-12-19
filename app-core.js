@@ -1,4 +1,4 @@
-// app-core.js — Fix 292
+// app-core.js — Fix 296
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -13,6 +13,7 @@ import { getFirestore, doc, getDoc, setDoc, collection, getDocs, addDoc, query, 
 import { app } from './firebase.js';
 import { MAPBOX_TOKEN } from './config.js';
 import { IMG, iconHtml } from './icons.js';
+import { escHtml, safeColor, safeUrl } from './escape.js'; // Fix 295
 const _db = getFirestore(app);
 
 // displayName van ingelogde gebruiker (opgehaald uit roles/{uid})
@@ -901,13 +902,19 @@ function _scaleMetersForMap(targetMap){
 }
 
 
+// Fix 296: vervangt de inline oncontextmenu="return false" (CSP zonder 'unsafe-inline').
+// Capture-fase + alleen preventDefault: Leaflet krijgt het event nog steeds voor ons eigen contextmenu.
+document.addEventListener('contextmenu', (e) => {
+  if (e.target?.closest?.('[data-nocontext]')) e.preventDefault();
+}, true);
+
 function makeDivIcon(imgHtml, _bg, _border, size){
   // Voeg attrs toe aan img tags om browser "afbeelding opslaan" te blokkeren
   const safeHtml = imgHtml.replace(/<img /g,
-    '<img draggable="false" oncontextmenu="return false" ');
+    '<img draggable="false" data-nocontext="1" ');
   // Transparante overlay div over de img — vangt long-press events op
   // zodat de browser de onderliggende img niet als download-target ziet
-  const overlay = '<div style="position:absolute;inset:0;z-index:1;-webkit-touch-callout:none;user-select:none;touch-action:none" oncontextmenu="return false"></div>';
+  const overlay = '<div style="position:absolute;inset:0;z-index:1;-webkit-touch-callout:none;user-select:none;touch-action:none" data-nocontext="1"></div>';
   size = size || 'full';
   if(size === 'full'){
     return L.divIcon({
@@ -1415,7 +1422,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
         val2.style.cssText = 'color:#334155;word-break:break-word';
         if (link) {
           const a = document.createElement('a');
-          a.href = link; a.target = '_blank';
+          a.href = safeUrl(link); a.target = '_blank'; a.rel = 'noopener noreferrer'; // Fix 295
           a.style.cssText = 'color:#0aa879;text-decoration:none';
           a.textContent = val || link;
           val2.appendChild(a);
@@ -1868,14 +1875,14 @@ function _renderActionLog(){
       }
       const showBy = (effectiveScope==='all' || !a.isOwn) && a.by;
       const byLine = showBy
-        ? `<div style="font-size:11px;color:#64748b">${a.by}${a.zone?' · '+a.zone:''}</div>`
+        ? `<div style="font-size:11px;color:#64748b">${escHtml(a.by)}${a.zone?' · '+escHtml(a.zone):''}</div>`
         : (a.zone ? `<div style="font-size:11px;color:#94a3b8">${a.zone}</div>` : '');
       rows += `<div data-idx="${idx}" class="al-row" style="display:flex;gap:8px;align-items:flex-start;padding:5px 4px;border-bottom:1px solid #f1f5f9;cursor:${a.marker?'pointer':'default'};border-radius:4px">
         <span style="font-size:15px;flex-shrink:0">${a.icon}</span>
         <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:600;color:#1e293b">${a.label}</div>
-          ${a.address ? `<div style="font-size:11px;color:#0aa879;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 ${a.address}</div>` : ''}
-          ${a.note ? `<div style="font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.note}</div>` : ''}
+          <div style="font-size:13px;font-weight:600;color:#1e293b">${escHtml(a.label)}</div>
+          ${a.address ? `<div style="font-size:11px;color:#0aa879;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 ${escHtml(a.address)}</div>` : ''}
+          ${a.note ? `<div style="font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(a.note)}</div>` : ''}
           ${byLine}
         </div>
         <span style="font-size:11px;color:#94a3b8;flex-shrink:0">${a.time}</span>
@@ -2668,7 +2675,7 @@ function _openSightLineModal(potLatLng, onConfirm) {
       <!-- Opmerking -->
       <div style="margin-bottom:12px">
         <label style="font-size:12px;font-weight:600;color:#475569;display:block;margin-bottom:4px">Opmerking</label>
-        <input id="sl-note" type="text" placeholder="bijv. richting spoor, hoge boom..."
+        <input id="sl-note" type="text" maxlength="5000" placeholder="bijv. richting spoor, hoge boom..."
           style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;box-sizing:border-box"/>
       </div>
 
@@ -3052,7 +3059,7 @@ function polygonCentroid(layer){
   }catch{ return layer.getBounds().getCenter(); }
 }
 function refreshPolygonLabel(layer){
-  const lbl=layer._props?.label||''; const col=layer._props?.color||'#0aa879';
+  const lbl=escHtml(layer._props?.label||''); const col=safeColor(layer._props?.color,'#0aa879'); // Fix 295: label gaat als HTML in de tooltip
   // Label tonen als polygon in het actieve geselecteerde gebied zit
   const zoneId = layer._props?.zoneId || '';
   const activeZone = normalizeZone($('sel-group')?.value || DEFAULT_GROUP);
@@ -3130,7 +3137,7 @@ async function _copyPolygonToYear(layer){
   modal.style.cssText = 'position:fixed;inset:0;z-index:9200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)';
   modal.innerHTML = `<div style="background:#fff;border-radius:12px;padding:20px 24px;min-width:240px;box-shadow:0 8px 32px rgba(0,0,0,.25)">
     <h3 style="margin:0 0 14px;font-size:15px">📋 Kopiëren naar jaar</h3>
-    <p style="font-size:13px;color:#475569;margin:0 0 12px">Polygoon: <strong>${layer._props?.label||'(geen naam)'}</strong><br>Vanuit jaar: ${curYear}</p>
+    <p style="font-size:13px;color:#475569;margin:0 0 12px">Polygoon: <strong>${escHtml(layer._props?.label||'(geen naam)')}</strong><br>Vanuit jaar: ${curYear}</p>
     <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:16px" id="poly-copy-years">
       ${options.map(y=>`<label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" value="${y}"/> ${y}</label>`).join('')}
     </div>
@@ -3334,8 +3341,8 @@ function _renderHiddenLinesPanel(){
     const m = line._meta || {};
     const row = document.createElement('div');
     row.style.cssText = 'display:flex;align-items:center;gap:6px;padding:5px 7px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px';
-    row.innerHTML = `<span style="width:10px;height:10px;border-radius:50%;background:${m.color||'#ffcc00'};flex:0 0 auto"></span>
-      <span style="flex:1;font-size:12px;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${m.distance||0} m${m.note ? ' — ' + String(m.note).replace(/</g,'&lt;') : ''}</span>
+    row.innerHTML = `<span style="width:10px;height:10px;border-radius:50%;background:${safeColor(m.color)};flex:0 0 auto"></span>
+      <span style="flex:1;font-size:12px;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(m.distance||0)} m${m.note ? ' — ' + escHtml(m.note) : ''}</span>
       <button style="flex:0 0 auto;padding:3px 8px;border-radius:5px;border:1px solid #cbd5e1;background:#fff;color:#0aa879;font-size:11px;cursor:pointer">👁️ Tonen</button>`;
     row.querySelector('button').addEventListener('click', () => _toggleLineVisibility(line));
     list.appendChild(row);
@@ -3805,6 +3812,9 @@ function upsertLineFromCloud(doc){
   } else {
     l.setLatLngs(latlngs);
     l._meta = { ...l._meta, ...doc };
+    // Fix 296: kleurwijziging (van dit of een ander toestel) ook op de lijn zelf toepassen —
+    // voorheen veranderden alleen balletje en boog mee en bleef de lijn de oude kleur houden.
+    if(doc.color && l.options.color !== doc.color) l.setStyle({ color: doc.color });
     if(l._distLabel){ const _ull=l.getLatLngs(); l._distLabel.setContent(`${doc.distance||0} m`).setLatLng(_ull[_ull.length-1]); }
     _syncLineStartBall(l);
   }
@@ -4615,7 +4625,7 @@ function _swRenderLocationConfirm(body) {
   const card = document.createElement('div');
   card.style.cssText = 'background:#fff;border:2px solid #0aa879;border-radius:14px;padding:18px;font-size:17px;color:#0f172a;display:flex;gap:12px;align-items:flex-start';
   const addrTxt = _sw.address || (_sw.latlng ? `${_sw.latlng.lat.toFixed(5)}, ${_sw.latlng.lng.toFixed(5)}` : '📍 adres ophalen…');
-  card.innerHTML = `<span style="font-size:26px;flex:0 0 auto">📍</span><span>${addrTxt}</span>`;
+  card.innerHTML = `<span style="font-size:26px;flex:0 0 auto">📍</span><span>${escHtml(addrTxt)}</span>`;
   body.appendChild(card);
   body.appendChild(_swBigButton('Ja, dit is de juiste plek', '✅', () => _swGoto('detail'), 'border-color:#0aa879;background:#0aa879;color:#fff'));
   body.appendChild(_swBigButton('Nee, ik wijs het zelf aan', '🗺️', () => _swGoto('location_map')));
@@ -5055,6 +5065,7 @@ function _swRenderNote(body) {
   body.appendChild(_swTitle('Nog iets toevoegen?'));
   body.appendChild(_swSubtitle('Optioneel — mag ook leeg blijven.'));
   const ta = document.createElement('textarea');
+  ta.maxLength = 5000; // Fix 296
   ta.value = _sw.note || '';
   ta.placeholder = 'Bijvoorbeeld: bij de grote eik naast het tuinhek';
   ta.style.cssText = 'width:100%;min-height:110px;padding:12px;border:2px solid #cbd5e1;border-radius:12px;font-size:16px;box-sizing:border-box;font-family:inherit';
@@ -5135,18 +5146,18 @@ function _swRenderConfirm(body) {
   const card = document.createElement('div');
   card.style.cssText = 'background:#fff;border-radius:14px;border:2px solid #e2e8f0;padding:18px;display:flex;flex-direction:column;gap:10px;font-size:16px;color:#0f172a';
   let rows = `<div style="display:flex;gap:10px;align-items:center;font-size:19px;font-weight:800"><span style="font-size:28px">${meta.icon}</span>${meta.label}</div>`;
-  if (_sw.type !== 'gemerkt') rows += `<div>📍 ${_sw.address || (_sw.latlng ? `${_sw.latlng.lat.toFixed(5)}, ${_sw.latlng.lng.toFixed(5)}` : '')}</div>`;
+  if (_sw.type !== 'gemerkt') rows += `<div>📍 ${escHtml(_sw.address) || (_sw.latlng ? `${_sw.latlng.lat.toFixed(5)}, ${_sw.latlng.lng.toFixed(5)}` : '')}</div>`;
   if (_sw.type === 'hoornaar') rows += `<div>🔢 Aantal: ${_sw.detail.aantal || 1}</div>`;
-  if (_sw.type === 'val')      rows += `<div style="display:flex;align-items:center;gap:6px">${iconHtml('val',20)} Type: ${_sw.detail.valtype || '-'}</div>`;
-  if (_sw.type === 'nest')     rows += `<div style="display:flex;align-items:center;gap:6px">${iconHtml('nest',20)} Type: ${_sw.detail.nesttype || '-'}</div>`;
+  if (_sw.type === 'val')      rows += `<div style="display:flex;align-items:center;gap:6px">${iconHtml('val',20)} Type: ${escHtml(_sw.detail.valtype || '-')}</div>`;
+  if (_sw.type === 'nest')     rows += `<div style="display:flex;align-items:center;gap:6px">${iconHtml('nest',20)} Type: ${escHtml(_sw.detail.nesttype || '-')}</div>`;
   if (_sw.type === 'gemerkt') {
     const potNote = _sw.potMarker?._meta?.note || '';
-    rows += `<div style="display:flex;align-items:center;gap:6px">${iconHtml('lokpot',20)} Potje: ${potNote || `${_sw.latlng.lat.toFixed(5)}, ${_sw.latlng.lng.toFixed(5)}`}</div>`;
-    rows += `<div style="display:flex;align-items:center;gap:8px">🎨 Kleur: <span style="width:18px;height:18px;border-radius:50%;background:${_sw.detail.color};border:1px solid #cbd5e1;display:inline-block"></span></div>`;
+    rows += `<div style="display:flex;align-items:center;gap:6px">${iconHtml('lokpot',20)} Potje: ${escHtml(potNote) || `${_sw.latlng.lat.toFixed(5)}, ${_sw.latlng.lng.toFixed(5)}`}</div>`;
+    rows += `<div style="display:flex;align-items:center;gap:8px">🎨 Kleur: <span style="width:18px;height:18px;border-radius:50%;background:${safeColor(_sw.detail.color)};border:1px solid #cbd5e1;display:inline-block"></span></div>`;
     rows += `<div>🧭 Richting: ${_swBearingToLabel(_sw.detail.bearing || 0)} (${Math.round(_sw.detail.bearing || 0)}°)</div>`;
     rows += `<div>📏 Afstand: ${_sw.detail.distance || 0} m</div>`;
   }
-  if (_sw.note) rows += `<div>📝 ${_sw.note.replace(/</g,'&lt;')}</div>`;
+  if (_sw.note) rows += `<div>📝 ${escHtml(_sw.note)}</div>`;
   card.innerHTML = rows;
   if (_sw.photoFile) {
     const photoWrap = document.createElement('div');
@@ -5427,7 +5438,7 @@ async function loadReport(days, targetId = 'report-content', excludeGbif = false
       polys.forEach(poly => {
         if (rowTotal(poly.count) === 0) return; // skip lege polygonen
         html += `<tr style="border-bottom:1px solid #f1f5f9">
-          <td style="padding:3px 4px 3px 12px;color:#475569">↳ ${poly.label}</td>
+          <td style="padding:3px 4px 3px 12px;color:#475569">↳ ${escHtml(poly.label)}</td>
           ${renderCountCells(poly.count)}
         </tr>`;
       });
