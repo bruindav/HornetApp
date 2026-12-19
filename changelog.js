@@ -1,4 +1,4 @@
-// changelog.js — Fix 298 — HoornaarZoeken
+// changelog.js — Fix 299 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 299', date: '2026-12-20',
+    category: 'Beheer',
+    text: 'Coördinatoren kunnen aanmeldingen accepteren en vrijwilligers aan hun eigen gebieden toevoegen of eruit halen (Beheer → Gebruikers)'
+  },
   {
     version: 'Fix 298', date: '2026-12-20',
     category: 'Privacy',

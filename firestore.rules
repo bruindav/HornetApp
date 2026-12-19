@@ -1,4 +1,9 @@
-// firestore.rules — Fix 298
+// firestore.rules — Fix 299
+// Wijziging t.o.v. Fix 298:
+// - Coördinator mag aanmeldingen accepteren als vrijwilliger in zijn eigen gebieden,
+//   zijn eigen gebieden toevoegen/weghalen bij vrijwilligers en hun eenvoudige modus zetten
+//
+// Fix 298:
 // Wijziging t.o.v. Fix 296:
 // - Kaartdata alleen leesbaar voor je eigen gebieden (admin: alles)
 //
@@ -43,6 +48,15 @@ service cloud.firestore {
 
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // Fix 299: een zone-wijziging door een coördinator raakt alleen zijn eigen gebieden
+    function managerZoneEditOk() {
+      let before = resource.data.get('zones', []);
+      let after  = request.resource.data.get('zones', []);
+      return after is list
+        && after.toSet().difference(before.toSet()).hasOnly(userZones())
+        && before.toSet().difference(after.toSet()).hasOnly(userZones());
     }
 
     function userZones() {
@@ -115,7 +129,22 @@ service cloud.firestore {
         || (isManager() && request.auth.uid == uid
             && onlyChanges(['zones']) && request.resource.data.zones is list)
         || (isSignedIn() && request.auth.uid == uid
-            && onlyChanges(['deletionRequested','deletionRequestedAt']));
+            && onlyChanges(['deletionRequested','deletionRequestedAt']))
+        // Fix 299: coördinator → eigen gebieden toevoegen/weghalen bij een vrijwilliger
+        || (isManager() && request.auth.uid != uid && resource.data.role == 'volunteer'
+            && onlyChanges(['zones']) && managerZoneEditOk())
+        // Fix 299: coördinator → eenvoudige modus van een vrijwilliger in zijn gebied
+        || (isManager() && request.auth.uid != uid && resource.data.role == 'volunteer'
+            && onlyChanges(['simpleMode']) && request.resource.data.simpleMode is bool
+            && resource.data.get('zones', []).hasAny(userZones()))
+        // Fix 299: coördinator → aanmelding accepteren, alleen als vrijwilliger in eigen gebieden
+        || (isManager() && request.auth.uid != uid && resource.data.role == 'pending'
+            && request.resource.data.role == 'volunteer'
+            && onlyChanges(['role','zones','displayName'])
+            && request.resource.data.zones is list && request.resource.data.zones.size() > 0
+            && request.resource.data.zones.hasOnly(userZones())
+            && request.resource.data.displayName is string
+            && request.resource.data.displayName.size() <= 100);
       allow delete: if isAdmin();
     }
 
@@ -123,13 +152,16 @@ service cloud.firestore {
     // beoordelen. Lezen: beheerder of de aanvrager zelf. Aanmaken: alleen eigen document.
     // Verwijderen: beheerder (bij accepteren/weigeren). Geen updates.
     match /accessRequests/{uid} {
-      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+      // Fix 299: coördinator mag aanvragen lezen (om te kunnen beoordelen)
+      allow read: if isAdmin() || isManager() || (isSignedIn() && request.auth.uid == uid);
       allow create: if isSignedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['name','place','reason','email','createdAt'])
         && request.resource.data.name is string && request.resource.data.name.size() <= 100
         && request.resource.data.place is string && request.resource.data.place.size() <= 100
         && request.resource.data.reason is string && request.resource.data.reason.size() <= 500;
-      allow delete: if isAdmin();
+      // Fix 299: coördinator mag wissen nadat hij de aanvraag heeft geaccepteerd
+      allow delete: if isAdmin()
+        || (isManager() && get(/databases/$(database)/documents/roles/$(uid)).data.role != 'pending');
     }
 
     match /config/{docId} {
