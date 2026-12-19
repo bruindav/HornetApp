@@ -1,4 +1,4 @@
-// changelog.js — Fix 297 — HoornaarZoeken
+// changelog.js — Fix 298 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 298', date: '2026-12-20',
+    category: 'Privacy',
+    text: 'Coördinatoren zien alleen acties en kaartdata van hun eigen gebieden; foto opslaan probeert het automatisch opnieuw als het de eerste keer niet lukt'
+  },
   {
     version: 'Fix 297', date: '2026-12-20',
     category: 'Kaart',
