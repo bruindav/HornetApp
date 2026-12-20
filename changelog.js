@@ -1,4 +1,4 @@
-// changelog.js — Fix 300 — HoornaarZoeken
+// changelog.js — Fix 301 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 301', date: '2026-12-20',
+    category: 'Acties',
+    text: 'Lokpot verplaatsen kan weer zolang er nog geen zichtlijnen aan gekoppeld zijn'
+  },
   {
     version: 'Fix 300', date: '2026-12-20',
     category: 'Acties',
