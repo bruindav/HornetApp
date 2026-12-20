@@ -33,7 +33,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="msapplication-TileColor" content="#0f172a" />
     <meta name="msapplication-TileImage" content="./icons/icon-144x144.png" />
-    <link rel="stylesheet" href="./app.css?v=318" />
+    <link rel="stylesheet" href="./app.css?v=319" />
     <link rel="stylesheet" href="./admin.css?v=311" />
 
     <!-- Leaflet & Geoman (volgorde is belangrijk)
@@ -376,8 +376,8 @@
     </section>
 
     <!-- App entry (auth-gated) -->
-    <script src="./changelog.js?v=318"></script>
-    <script type="module" src="./main.js?v=610r21f318"></script>
+    <script src="./changelog.js?v=319"></script>
+    <script type="module" src="./main.js?v=610r21f319"></script>
 
     <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
     <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">
@@ -397,31 +397,106 @@
 
         <!-- Tabs -->
         <div style="display:flex;border-bottom:2px solid #e2e8f0;flex-shrink:0">
-          <button class="help-tab active" data-tab="volunteer" style="flex:1;padding:11px;border:0;background:none;cursor:pointer;font-size:13px;font-weight:600;color:#0aa879;border-bottom:3px solid #0aa879;margin-bottom:-2px">
-            👤 Vrijwilliger
-          </button>
-          <button class="help-tab" data-tab="admin" style="flex:1;padding:11px;border:0;background:none;cursor:pointer;font-size:13px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px">
-            ⚙️ Beheer
-          </button>
+          <!-- Fix 319: help volgt het proces -->
+          <button class="help-tab active" data-tab="start" style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">🚀 Aan de slag</button>
+          <button class="help-tab" data-tab="proces" style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">🧭 Zo werkt het</button>
+          <button class="help-tab" data-tab="howto" style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">❓ Hoe doe ik…</button>
+          <button class="help-tab" data-tab="admin" id="help-tab-admin" style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">⚙️ Beheer</button>
         </div>
 
         <!-- Content -->
         <div id="help-body" style="overflow-y:auto;flex:1;padding:0">
 
-          <!-- ── VRIJWILLIGER TAB ── -->
-          <div id="help-volunteer" class="help-page">
-
-            <div style="padding:16px 20px 0">
-              <p style="margin:0 0 16px;color:#475569;font-size:13px;line-height:1.6">
-                Welkom bij HoornaarZoeken. Hieronder vind je uitleg over de belangrijkste functies die je als vrijwilliger gebruikt.
-              </p>
+          <!-- ── AAN DE SLAG (Fix 319) ── -->
+          <div id="help-start" class="help-page hz-help">
+            <p class="hz-lead">Welkom! Hier lees je stap voor stap hoe je meehelpt. Tik op een stap om hem open te klappen.</p>
+            <div class="hz-me" id="help-me">Je helpt in <strong id="help-zone">jouw gebied</strong>.<span id="help-coord-line"> Je coördinator is <strong id="help-coord">—</strong>.</span></div>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">1</span><span class="hz-step-t">Je hebt toegang</span></summary>
+              <div class="hz-step-b"><p>Fijn dat je meedoet! Je ziet de kaart van jouw gebied. Je kunt meteen beginnen.</p></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">2</span><span class="hz-step-t">Zet de app op je telefoon</span></summary>
+              <div class="hz-step-b"><p><strong>Android:</strong> tik rechtsboven op de drie puntjes ⋮ en kies <em>Toevoegen aan startscherm</em>.</p><p><strong>iPhone:</strong> open de app in Safari, tik op het deel-knopje (vierkantje met pijltje omhoog) en kies <em>Zet op beginscherm</em>.</p><p>Nu staat HoornaarZoeken als app tussen je andere apps.</p></div>
+            </details>
+            <details class="hz-step" open>
+              <summary><span class="hz-step-n">3</span><span class="hz-step-t">Een waarneming in de app zetten</span></summary>
+              <div class="hz-step-b"><p>Heeft iemand een Aziatische hoornaar gezien? De coördinator vertelt het je. Zet hem zo in de app:</p><ol><li>Tik op de groene knop <strong>Iets melden</strong>.</li><li>Kies <strong>Waarneming</strong>.</li><li>Kies de plek: <strong>Ik sta er nu</strong>, of <strong>Ik wijs het aan op de kaart</strong>.</li><li>Tik op <strong>Klaar</strong>.</li></ol></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">4</span><span class="hz-step-t">Een lokpot plaatsen</span></summary>
+              <div class="hz-step-b"><p>Waar meerdere hoornaars zijn gezien, zet je een lokpot neer.</p><ol><li>Zet de pot neer.</li><li>Tik op <strong>Iets melden</strong> → <strong>Lokpot geplaatst</strong>.</li><li>Sta je bij de pot? Tik op <strong>Ik sta er nu</strong> en dan <strong>Klaar</strong>.</li></ol></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">5</span><span class="hz-step-t">Bij de pot kijken</span></summary>
+              <div class="hz-step-b"><p>Kijk regelmatig bij je pot. Tik op de pot op de kaart.</p><ul><li>Komen er veel hoornaars? Tik op <strong>🔥 Veel activiteit — nu melden</strong>. De app onthoudt de datum en tijd.</li><li>Komt een gemerkte hoornaar steeds terug? Zet het vinkje <strong>★ Betrouwbare gemerkte hoornaar</strong> aan.</li></ul><p>Op de kaart zie je dan 🔥 en ★ bij de pot.</p></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">6</span><span class="hz-step-t">Een hoornaar merken en volgen</span></summary>
+              <div class="hz-step-b"><p>Bij veel bezoek vang je een hoornaar en geef je hem een verfstip.</p><ol><li>Laat hem los en kijk welke kant hij op vliegt.</li><li>Tik op <strong>Iets melden</strong> → <strong>Vliegrichting vastleggen</strong>.</li><li>Kies je pot, wijs de richting aan en vul in hoe lang hij wegbleef.</li></ol><p>De app tekent een lijn met een boog. Daar zit het nest ongeveer.</p></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">7</span><span class="hz-step-t">Meedoen aan een zenderactie</span></summary>
+              <div class="hz-step-b"><p>Wijzen de lijnen steeds dezelfde kant op? Dan start de coördinator een <strong>zenderactie</strong>.</p><p>Tijdens die actie gebruik je de <strong>opsporingsmodus</strong>: zet vlaggetjes waar je het signaal goed hoort. De coördinator legt uit wat je doet.</p></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">8</span><span class="hz-step-t">Een nest gevonden</span></summary>
+              <div class="hz-step-b"><p>Tik op <strong>Iets melden</strong> → <strong>Nest gevonden</strong>.</p><ul><li><strong>Voorjaar:</strong> meestal een klein nest (embryonaal of primair).</li><li><strong>Zomer en najaar:</strong> meestal een groot nest hoog in een boom (secundair).</li></ul><p>Weet je het niet zeker? Kies dan niets, de coördinator vult het aan.</p></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">9</span><span class="hz-step-t">Het nest is geruimd</span></summary>
+              <div class="hz-step-b"><p>Is het nest weggehaald? Dan meldt meestal de coördinator dat met <strong>Nest geruimd</strong>. Zo weten we volgend jaar waar we vallen zetten.</p></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">10</span><span class="hz-step-t">In het voorjaar: een val zetten</span></summary>
+              <div class="hz-step-b"><p>In het voorjaar zetten we vallen, vooral waar eerder nesten zijn gevonden. Tik op <strong>Iets melden</strong> → <strong>Val geplaatst</strong>.</p></div>
+            </details>
+            <div class="hz-help-foot">
+              <button type="button" id="help-tour-again" class="hz-btn-ghost">▶ Rondleiding opnieuw bekijken</button>
             </div>
+          </div>
 
-            <div style="padding:16px 20px 0">
-              <p style="margin:0 0 16px;color:#475569;font-size:13px;line-height:1.6">
-                Welkom bij HoornaarZoeken. Hieronder vind je uitleg over de belangrijkste functies.
-              </p>
+          <!-- ── ZO WERKT HET (Fix 319) ── -->
+          <div id="help-proces" class="help-page hz-help" style="display:none">
+            <p class="hz-lead">Van één waarneming tot een geruimd nest. Groen doe je als vrijwilliger, oranje doet meestal de coördinator.</p>
+            <div class="hz-tl"><div class="hz-tl-n c">1</div><div class="hz-tl-c"><div class="hz-tl-t">Er komt een waarneming binnen</div><div class="hz-tl-d">Iemand ziet een Aziatische hoornaar en geeft dat door aan de coördinator of gebiedsbeheerder.</div><div class="hz-tl-tags"><span>Coördinator</span><span class="hz-tag-g">Knop: geen — doorgeven</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n v">2</div><div class="hz-tl-c"><div class="hz-tl-t">De waarneming registreren</div><div class="hz-tl-d">De coördinator of een vrijwilliger zet de waarneming in de app.</div><div class="hz-tl-tags"><span>Coördinator of vrijwilliger</span><span class="hz-tag-g">Knop: Waarneming</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n v">3</div><div class="hz-tl-c"><div class="hz-tl-t">Een lokpot plaatsen</div><div class="hz-tl-d">Waar meerdere waarnemingen zijn, zet je een lokpot neer.</div><div class="hz-tl-tags"><span>Vrijwilliger</span><span class="hz-tag-g">Knop: Lokpot geplaatst</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n v">4</div><div class="hz-tl-c"><div class="hz-tl-t">De lokpot in de gaten houden</div><div class="hz-tl-d">Veel bezoek? Meld het. Komt een gemerkte hoornaar steeds terug? Zet dat aan.</div><div class="hz-tl-tags"><span>Vrijwilliger</span><span class="hz-tag-g">Knop: 🔥 Veel activiteit · ★ Betrouwbaar</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n v">5</div><div class="hz-tl-c"><div class="hz-tl-t">Een hoornaar merken</div><div class="hz-tl-d">Vang een hoornaar en geef hem een verfstip, zodat je hem herkent.</div><div class="hz-tl-tags"><span>Vrijwilliger</span><span class="hz-tag-g">Knop: geen — bij de pot</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n v">6</div><div class="hz-tl-c"><div class="hz-tl-t">De gemerkte hoornaar volgen</div><div class="hz-tl-d">Kijk welke kant hij op vliegt en hoe lang hij wegblijft. De lijn en boog wijzen naar het nest.</div><div class="hz-tl-tags"><span>Vrijwilliger</span><span class="hz-tag-g">Knop: Vliegrichting vastleggen</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n c">7</div><div class="hz-tl-c"><div class="hz-tl-t">Zenderactie</div><div class="hz-tl-d">Genoeg betrouwbare metingen? De coördinator start een zenderactie. Daarbij gebruik je de opsporingsmodus.</div><div class="hz-tl-tags"><span>Coördinator, met vrijwilligers</span><span class="hz-tag-g">Knop: Opsporingsmodus</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n v">8</div><div class="hz-tl-c"><div class="hz-tl-t">Nest gevonden</div><div class="hz-tl-d">Voorjaar: embryonaal of primair nest. Zomer en najaar: secundair nest.</div><div class="hz-tl-tags"><span>Iedereen</span><span class="hz-tag-g">Knop: Nest gevonden</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n c">9</div><div class="hz-tl-c"><div class="hz-tl-t">Nest geruimd</div><div class="hz-tl-d">Het nest is weggehaald. Zo weten we waar volgend jaar de vallen komen.</div><div class="hz-tl-tags"><span>Meestal coördinator</span><span class="hz-tag-g">Knop: Nest geruimd</span></div></div></div>
+            <div class="hz-note">In het <strong>voorjaar</strong> zetten we vallen, vooral waar eerder nesten zijn gevonden. Knop: <strong>Val geplaatst</strong>.</div>
+          </div>
+
+          <!-- ── HOE DOE IK (Fix 319) ── -->
+          <div id="help-howto" class="help-page hz-help" style="display:none">
+            <label class="hz-search"><span aria-hidden="true">🔎</span><input id="help-search" type="search" maxlength="60" placeholder="Waar zoek je hulp bij?" aria-label="Zoek in de hulp"/></label>
+            <div id="help-qa-list">
+            <details class="hz-qa"><summary>Een waarneming in de app zetten</summary><div class="hz-qa-a">Tik op <strong>Iets melden</strong> → <strong>Waarneming</strong> → kies de plek → <strong>Klaar</strong>.</div></details>
+            <details class="hz-qa"><summary>Een lokpot plaatsen</summary><div class="hz-qa-a">Tik op <strong>Iets melden</strong> → <strong>Lokpot geplaatst</strong>. Sta je bij de pot, kies dan <strong>Ik sta er nu</strong>.</div></details>
+            <details class="hz-qa"><summary>Melden dat er veel activiteit is bij de pot</summary><div class="hz-qa-a">Tik op de pot op de kaart en dan op <strong>🔥 Veel activiteit — nu melden</strong>. Datum en tijd worden vanzelf opgeslagen.</div></details>
+            <details class="hz-qa"><summary>Aangeven dat een gemerkte hoornaar steeds terugkomt</summary><div class="hz-qa-a">Tik op de pot en zet het vinkje <strong>★ Betrouwbare gemerkte hoornaar</strong> aan. Komt hij niet meer? Zet het vinkje weer uit.</div></details>
+            <details class="hz-qa"><summary>De vliegrichting vastleggen</summary><div class="hz-qa-a">Tik op <strong>Iets melden</strong> → <strong>Vliegrichting vastleggen</strong>. Kies je pot, wijs de richting aan en vul de tijd in.</div></details>
+            <details class="hz-qa"><summary>Meedoen aan een zenderactie</summary><div class="hz-qa-a">De coördinator laat het weten. Zet in het filtermenu de <strong>opsporingsmodus</strong> aan en zet vlaggetjes waar je het signaal goed hoort.</div></details>
+            <details class="hz-qa"><summary>Een nest melden (welk soort nest?)</summary><div class="hz-qa-a">Tik op <strong>Iets melden</strong> → <strong>Nest gevonden</strong>. In het voorjaar is het meestal embryonaal of primair, in zomer en najaar secundair. Niet zeker? Laat het leeg.</div></details>
+            <details class="hz-qa"><summary>Een val zetten</summary><div class="hz-qa-a">Tik op <strong>Iets melden</strong> → <strong>Val geplaatst</strong>.</div></details>
+            <details class="hz-qa"><summary>Een foto toevoegen</summary><div class="hz-qa-a">Bij elke melding kun je een foto maken of kiezen. Dat hoeft niet, maar het helpt wel.</div></details>
+            <details class="hz-qa"><summary>Een reactie bij een melding zetten</summary><div class="hz-qa-a">Tik op de melding op de kaart. Onderaan kun je een korte reactie plaatsen (maximaal 100 tekens). Die kun je daarna niet meer veranderen.</div></details>
+            <details class="hz-qa"><summary>Een melding veranderen of weghalen</summary><div class="hz-qa-a">Je eigen melding kun je tot een week later veranderen of weghalen: houd hem op de kaart ingedrukt. Een lokpot of val blijft altijd van jou.</div></details>
+            <details class="hz-qa"><summary>Ik zie mijn melding niet</summary><div class="hz-qa-a">Kijk of bovenin het goede gebied en jaar staan. Sluit de app helemaal af en open hem opnieuw. Lukt het niet? Vraag het je coördinator.</div></details>
+            <details class="hz-qa"><summary>Terug naar de eenvoudige modus</summary><div class="hz-qa-a">Tik op ☰ linksboven en kies <strong>🧩 Eenvoudige modus</strong>. Met het vinkje daaronder kies je of de app daar altijd mee start.</div></details>
             </div>
+            <div id="help-qa-none" class="hz-muted" style="display:none">Niets gevonden. Probeer een ander woord.</div>
+            <div class="hz-ask">
+              <div class="hz-ask-t">Kom je er niet uit?</div>
+              <div>Vraag het je coördinator<span id="help-coord-ask"></span>. Die helpt je graag.</div>
+            </div>
+            <details class="hz-adv">
+              <summary>Alles over de kaart (voor gevorderden)</summary>
+
 
             <div class="help-section">
               <div class="help-section-title">🧩 Eenvoudige modus</div>
@@ -616,6 +691,8 @@
                 <div><strong>Verbeteringen</strong> — Klik op <em>🆕 Verbeteringen aan de app</em> onderin de sidebar voor een overzicht van alle recente wijzigingen.</div>
               </div>
             </div>
+          
+            </details>
           </div>
 
           <!-- ── BEHEERDER TAB ── -->

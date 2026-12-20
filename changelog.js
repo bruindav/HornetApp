@@ -1,4 +1,4 @@
-// changelog.js — Fix 318 — HoornaarZoeken
+// changelog.js — Fix 319 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 319', date: '2026-12-20',
+    category: 'Help',
+    text: 'Nieuwe help die het proces volgt (Aan de slag, Zo werkt het, Hoe doe ik…), een rondleiding voor nieuwe vrijwilligers en een vraagteken bij elke stap van de eenvoudige modus'
+  },
   {
     version: 'Fix 318', date: '2026-12-20',
     category: 'Acties',

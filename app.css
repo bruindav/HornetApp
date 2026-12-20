@@ -205,3 +205,66 @@ button { margin-right: .5rem; }
 
 /* Fix 318: badge op lokpot — 🔥 veel activiteit, ★ betrouwbare hoornaar */
 .hz-pot-badge { position:absolute; top:-8px; right:-10px; font-size:13px; line-height:1; background:#fff; border-radius:10px; padding:2px 3px; box-shadow:0 1px 4px rgba(0,0,0,.3); color:#b45309; pointer-events:none; white-space:nowrap; }
+
+/* ===== Fix 319: help die het proces volgt — groot, eenvoudig ===== */
+.hz-help { padding: 14px 16px 18px; font-size: 16px; color: #1e293b; }
+.hz-lead { margin: 0 0 12px; font-size: 16px; line-height: 1.5; color: #334155; }
+.hz-me { background: #f1f5f9; border-radius: 12px; padding: 12px 14px; font-size: 16px; line-height: 1.45; margin-bottom: 12px; }
+.hz-step { border: 1px solid #e2e8f0; border-radius: 14px; margin-bottom: 10px; background: #fff; }
+.hz-step[open] { border: 2px solid #0aa879; background: #f6fdfa; }
+.hz-step summary { list-style: none; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 14px; cursor: pointer; }
+.hz-step summary::-webkit-details-marker { display: none; }
+.hz-step summary::after { content: '›'; margin-left: auto; color: #94a3b8; font-size: 22px; }
+.hz-step[open] summary::after { content: '⌄'; }
+.hz-step-n { width: 34px; height: 34px; border-radius: 17px; background: #f1f5f9; color: #334155; font-weight: 800; font-size: 16px; display: flex; align-items: center; justify-content: center; flex: none; }
+.hz-step[open] .hz-step-n { background: #0aa879; color: #fff; }
+.hz-step-t { font-size: 17px; font-weight: 700; color: #0f172a; }
+.hz-step-b { padding: 0 16px 14px 60px; font-size: 16px; line-height: 1.5; }
+.hz-step-b p { margin: 6px 0; } .hz-step-b ol, .hz-step-b ul { margin: 6px 0; padding-left: 20px; } .hz-step-b li { margin: 4px 0; }
+.hz-help-foot { margin-top: 14px; display: flex; justify-content: center; }
+.hz-btn-ghost { min-height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: 16px; font-weight: 600; cursor: pointer; }
+.hz-tl { display: flex; gap: 12px; }
+.hz-tl-n { width: 38px; height: 38px; border-radius: 19px; font-weight: 800; font-size: 17px; display: flex; align-items: center; justify-content: center; flex: none; position: relative; }
+.hz-tl-n.v { background: #e6f7f1; color: #0e7c5b; } .hz-tl-n.c { background: #fef3c7; color: #92400e; }
+.hz-tl-c { flex: 1; padding-bottom: 16px; border-left: 3px solid #e2e8f0; margin-left: -31px; padding-left: 40px; }
+.hz-tl:last-of-type .hz-tl-c { border-left-color: transparent; }
+.hz-tl-t { font-size: 17px; font-weight: 700; color: #0f172a; line-height: 1.3; padding-top: 7px; }
+.hz-tl-d { font-size: 15px; line-height: 1.45; color: #334155; margin-top: 3px; }
+.hz-tl-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.hz-tl-tags span { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 10px; background: #f1f5f9; color: #334155; }
+.hz-tl-tags .hz-tag-g { background: #e6f7f1; color: #0e7c5b; }
+.hz-note { background: #fef3c7; border-radius: 14px; padding: 12px 14px; font-size: 15px; line-height: 1.45; color: #78350f; margin-top: 4px; }
+.hz-search { display: flex; align-items: center; gap: 8px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 0 12px; height: 50px; margin-bottom: 12px; background: #fff; }
+.hz-search input { border: 0; outline: none; font-size: 17px; flex: 1; min-width: 0; background: transparent; }
+.hz-qa { border-bottom: 1px solid #f1f5f9; }
+.hz-qa summary { list-style: none; display: flex; align-items: center; min-height: 54px; padding: 4px 4px; font-size: 17px; cursor: pointer; color: #0f172a; }
+.hz-qa summary::-webkit-details-marker { display: none; }
+.hz-qa summary::after { content: '›'; margin-left: auto; padding-left: 10px; color: #94a3b8; font-size: 22px; }
+.hz-qa[open] summary { font-weight: 700; } .hz-qa[open] summary::after { content: '⌄'; }
+.hz-qa-a { padding: 0 6px 14px; font-size: 16px; line-height: 1.5; color: #334155; }
+.hz-muted { color: #64748b; font-size: 15px; padding: 10px 4px; }
+.hz-ask { background: #fef3c7; border-radius: 14px; padding: 14px 16px; margin: 16px 0 10px; font-size: 16px; line-height: 1.45; color: #78350f; }
+.hz-ask-t { font-weight: 700; font-size: 17px; margin-bottom: 4px; }
+.hz-adv { margin-top: 10px; border-top: 1px solid #e2e8f0; }
+.hz-adv > summary { cursor: pointer; padding: 14px 4px; font-size: 15px; color: #64748b; text-align: center; }
+.hz-adv[open] > summary { color: #0f172a; font-weight: 600; }
+.hz-adv .help-section { padding-left: 0; padding-right: 0; }
+/* rondleiding */
+#hz-tour { position: fixed; inset: 0; z-index: 9500; background: rgba(15,23,42,.92); display: flex; align-items: center; justify-content: center; padding: 18px; font-family: inherit; }
+#hz-tour .hz-tour-card { background: #fff; border-radius: 22px; width: 100%; max-width: 380px; max-height: 92vh; overflow: auto; padding: 26px 22px 20px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+#hz-tour h2 { margin: 0; font-size: 26px; line-height: 1.2; color: #0f172a; }
+#hz-tour p { margin: 0; font-size: 17px; line-height: 1.5; color: #334155; }
+#hz-tour .hz-tour-ic { width: 96px; height: 96px; border-radius: 48px; background: #e6f7f1; margin: 0 auto; display: flex; align-items: center; justify-content: center; font-size: 46px; }
+#hz-tour .hz-tour-box { background: #f1f5f9; border-radius: 14px; padding: 12px 14px; font-size: 16px; color: #0f172a; }
+#hz-tour .hz-tour-steps { text-align: left; display: flex; flex-direction: column; gap: 10px; }
+#hz-tour .hz-tour-step { display: flex; gap: 12px; align-items: center; }
+#hz-tour .hz-tour-step b { width: 40px; height: 40px; border-radius: 20px; background: #0aa879; color: #fff; font-size: 18px; display: flex; align-items: center; justify-content: center; flex: none; }
+#hz-tour .hz-tour-step span { font-size: 16px; line-height: 1.4; color: #1e293b; }
+#hz-tour .hz-dots { display: flex; gap: 8px; justify-content: center; }
+#hz-tour .hz-dots i { width: 8px; height: 8px; border-radius: 4px; background: #cbd5e1; } #hz-tour .hz-dots i.on { width: 24px; background: #0aa879; }
+#hz-tour .hz-tour-next { min-height: 56px; border: 0; border-radius: 14px; background: #0aa879; color: #fff; font-size: 19px; font-weight: 700; cursor: pointer; }
+#hz-tour .hz-tour-skip { background: none; border: 0; color: #64748b; font-size: 15px; min-height: 44px; cursor: pointer; }
+/* ? bij een stap in de eenvoudige modus */
+#sw-help { background: #fff; border: 0; color: #0aa879; width: 40px; height: 40px; border-radius: 20px; font-size: 20px; font-weight: 800; cursor: pointer; flex: none; }
+.sw-hint { background: #0f172a; color: #fff; border-radius: 14px; padding: 14px 16px; font-size: 17px; line-height: 1.5; }
+.sw-hint button { margin-top: 10px; min-height: 40px; padding: 0 16px; border-radius: 10px; border: 0; background: #0aa879; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }

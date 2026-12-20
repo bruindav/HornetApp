@@ -1,4 +1,4 @@
-// app-core.js — Fix 318
+// app-core.js — Fix 319
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -793,14 +793,27 @@ function initUIBindings(){
   _helpFromHash();
   window.addEventListener('hashchange', _helpFromHash);
   // Tab wisselen
-  helpOverlay?.querySelectorAll('.help-tab').forEach(btn => {
-    btn.addEventListener('click', () => {
-      helpOverlay.querySelectorAll('.help-tab').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      document.getElementById('help-volunteer').style.display = btn.dataset.tab === 'volunteer' ? '' : 'none';
-      document.getElementById('help-admin').style.display     = btn.dataset.tab === 'admin'     ? '' : 'none';
+  // Fix 319: vier tabbladen (Aan de slag, Zo werkt het, Hoe doe ik…, Beheer)
+  const _helpTab = (tab) => {
+    helpOverlay?.querySelectorAll('.help-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    ['start', 'proces', 'howto', 'admin'].forEach(t => { const pg = document.getElementById('help-' + t); if (pg) pg.style.display = t === tab ? '' : 'none'; });
+    const hb = document.getElementById('help-body'); if (hb) hb.scrollTop = 0;
+  };
+  helpOverlay?.querySelectorAll('.help-tab').forEach(btn => btn.addEventListener('click', () => _helpTab(btn.dataset.tab)));
+  // zoeken in "Hoe doe ik…"
+  document.getElementById('help-search')?.addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    let n = 0;
+    document.querySelectorAll('#help-qa-list .hz-qa').forEach(d => {
+      const hit = !q || d.textContent.toLowerCase().includes(q);
+      d.style.display = hit ? '' : 'none'; if (hit) n++;
+      if (q && hit) d.open = true; if (!q) d.open = false;
     });
+    const none = document.getElementById('help-qa-none'); if (none) none.style.display = n ? 'none' : '';
   });
+  document.getElementById('help-tour-again')?.addEventListener('click', () => { helpClose(); _showTour(true); });
+  // bij openen: eigen gebied en coördinator invullen; Beheer-tab alleen voor staf
+  helpOverlay && document.getElementById('btn-help')?.addEventListener('click', _fillHelpPersonal);
   updateSWStatus();
   updateHeaderHeightVar();
   window.addEventListener('resize', updateHeaderHeightVar, {passive:true});
@@ -4908,12 +4921,16 @@ function _swEnsureDom() {
         <button id="sw-map" title="Bekijk de kaart" style="background:rgba(255,255,255,.2);border:none;color:#fff;padding:9px 11px;border-radius:9px;font-size:17px;cursor:pointer">🗺️</button>
       </div>
       <div id="sw-progress" style="font-size:13px;opacity:.95;font-weight:700"></div>
-      <button id="sw-expert" style="background:rgba(255,255,255,.2);border:none;color:#fff;padding:9px 12px;border-radius:9px;font-size:12px;cursor:pointer">Expert modus →</button>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button id="sw-help" aria-label="Uitleg bij deze stap">?</button>
+        <button id="sw-expert" style="background:rgba(255,255,255,.2);border:none;color:#fff;padding:9px 12px;border-radius:9px;font-size:12px;cursor:pointer">Expert modus →</button>
+      </div>
     </div>
     <div id="sw-body" style="flex:1;overflow-y:auto;padding:22px 18px 40px;display:flex;flex-direction:column;gap:14px"></div>`;
   document.body.appendChild(el);
   el.querySelector('#sw-expert').addEventListener('click', () => { _swSetOverride('expert'); _swHide(); });
   el.querySelector('#sw-back').addEventListener('click', () => _swBack());
+  el.querySelector('#sw-help').addEventListener('click', () => _swToggleHint()); // Fix 319
   // Fix 282: kaart-icoon in de header — vanuit elke stap in 1 tik naar de kaart met meldingen.
   el.querySelector('#sw-map').addEventListener('click', () => { if (_sw && _sw.current !== 'nearby_map') _swGoto('nearby_map'); });
 }
@@ -5031,10 +5048,111 @@ async function _swLookupAddress(latlng) {
   } catch { return null; }
 }
 
+// ======================= Fix 319: rondleiding en persoonlijke help =======================
+function _myCoordName(){
+  const uid = auth.currentUser?.uid;
+  const mine = (typeof _subareasOf === 'function' ? _subareasOf(uid) : []).map(l => l._props?.coordUid).find(Boolean);
+  if (mine && _coordinators[mine]) return _coordinators[mine].name;
+  const z = _currentZones[0];
+  const any = Object.values(_coordinators).find(c => c.zones.includes(z));
+  return any?.name || (z ? _zoneManagers[z] : '') || '';
+}
+function _myPlaceText(){
+  const z = (_currentZones || []).map(x => ZONE_META?.[x]?.label || x).join(', ');
+  const subs = (typeof _subareasOf === 'function' ? _subareasOf(auth.currentUser?.uid) : []).map(l => l._props?.label).filter(Boolean);
+  return { zone: z || 'jouw gebied', sub: subs.join(', ') };
+}
+function _fillHelpPersonal(){
+  try {
+    const { zone, sub } = _myPlaceText();
+    const zEl = document.getElementById('help-zone'); if (zEl) zEl.textContent = zone + (sub ? ` (deelgebied ${sub})` : '');
+    const c = _myCoordName();
+    const cEl = document.getElementById('help-coord'); if (cEl) cEl.textContent = c;
+    const line = document.getElementById('help-coord-line'); if (line) line.style.display = c ? '' : 'none';
+    const ask = document.getElementById('help-coord-ask'); if (ask) ask.textContent = c ? ` (${c})` : '';
+    const at = document.getElementById('help-tab-admin'); if (at) at.style.display = isStaff() ? '' : 'none';
+  } catch {}
+}
+// Eenmalige rondleiding (per gebruiker, per toestel) na acceptatie; opnieuw via de help
+function _showTour(force){
+  const uid = auth.currentUser?.uid; if (!uid) return;
+  const key = 'hz_tour_' + uid;
+  try { if (!force && localStorage.getItem(key)) return; } catch {}
+  document.getElementById('hz-tour')?.remove();
+  const name = (_currentDisplayName || '').split(' ')[0];
+  const { zone, sub } = _myPlaceText();
+  const coord = _myCoordName();
+  const el = (t, cls, txt) => { const e = document.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const screens = [
+    () => { const f = document.createDocumentFragment();
+      f.append(el('div', 'hz-tour-ic', '🐝'), el('h2', null, name ? `Welkom, ${name}!` : 'Welkom!'), el('p', null, 'Samen zoeken we naar nesten van de Aziatische hoornaar.'));
+      const b = el('div', 'hz-tour-box'); b.append(document.createTextNode('Je helpt in '), el('strong', null, zone)); if (sub) b.append(document.createTextNode(` · deelgebied ${sub}`)); f.append(b);
+      if (coord) { const p = el('p'); p.append(document.createTextNode('Je coördinator is '), el('strong', null, coord), document.createTextNode('. Bij vragen kun je bij hem of haar terecht.')); f.append(p); }
+      return f; },
+    () => { const f = document.createDocumentFragment();
+      f.append(el('h2', null, 'Zo werken we'), el('p', null, 'Samen zoeken we het nest. Zo gaat dat:'));
+      const st = el('div', 'hz-tour-steps');
+      [['1', 'Iemand zag een hoornaar. Die komt in de app.'], ['2', 'Jij zet een lokpot neer en houdt hem in de gaten.'], ['3', 'Je geeft een hoornaar een verfstip en kijkt waar hij heen vliegt.'], ['4', 'Zo vinden we samen het nest, en wordt het geruimd.']]
+        .forEach(([n, t]) => { const r = el('div', 'hz-tour-step'); r.append(el('b', null, n), el('span', null, t)); st.appendChild(r); });
+      f.append(st); return f; },
+    () => { const f = document.createDocumentFragment();
+      f.append(el('div', 'hz-tour-ic', '❓'), el('h2', null, 'Hulp nodig?'), el('p', null, 'Tik bovenin op het vraagteken. Daar staat stap voor stap wat je moet doen.'), el('p', null, 'In de eenvoudige modus staat bij elke stap ook een vraagteken met uitleg.'));
+      return f; },
+  ];
+  let i = 0;
+  const ov = el('div'); ov.id = 'hz-tour'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Rondleiding');
+  const card = el('div', 'hz-tour-card'); ov.appendChild(card);
+  const done = () => { try { localStorage.setItem(key, '1'); } catch {} ov.remove(); };
+  const draw = () => {
+    card.replaceChildren(screens[i]());
+    const dots = el('div', 'hz-dots'); screens.forEach((_, k) => dots.appendChild(el('i', k === i ? 'on' : '')));
+    const next = el('button', 'hz-tour-next', i < screens.length - 1 ? 'Volgende' : 'Aan de slag'); next.type = 'button';
+    next.addEventListener('click', () => { if (i < screens.length - 1) { i++; draw(); } else done(); });
+    const skip = el('button', 'hz-tour-skip', i < screens.length - 1 ? 'Overslaan' : ''); skip.type = 'button';
+    skip.addEventListener('click', done); if (i === screens.length - 1) skip.style.visibility = 'hidden';
+    card.append(dots, next, skip); next.focus();
+  };
+  draw(); document.body.appendChild(ov);
+}
+
+// Fix 319: korte uitleg per stap van de eenvoudige modus (achter het ?-knopje)
+const SW_HINTS = {
+  type: 'Kies wat je wilt melden. Twijfel je? Kies "Waarneming". De coördinator kan het later aanpassen.',
+  location: 'Sta je nu bij de plek? Tik op de bovenste knop. Ben je al weg? Kies "op de kaart" en schuif de kaart tot de pin goed staat.',
+  location_confirm: 'Klopt de plek op het kaartje? Tik dan op de groene knop. Anders: kies de plek zelf.',
+  location_map: 'Schuif de kaart met je vinger. De pin in het midden blijft staan. Staat hij goed? Tik op de groene knop.',
+  detail: 'Vul in wat je weet. Weet je iets niet? Laat het leeg, dat is niet erg.',
+  note: 'Wil je iets kwijt? Typ het hier. Dit mag ook leeg blijven.',
+  photo: 'Een foto helpt, maar hoeft niet. Je kunt deze stap overslaan.',
+  confirm: 'Kijk of alles klopt en tik op de groene knop om op te slaan.',
+  pot_pick: 'Kies de lokpot waar de hoornaar vandaan vloog.',
+  gemerkt_color: 'Welke kleur verfstip heeft de hoornaar? Kies die kleur.',
+  gemerkt_direction: 'Kies hoe je de richting aangeeft: met het kompas van je telefoon, of op de kaart.',
+  gemerkt_compass: 'Houd je telefoon plat en wijs in de richting waar de hoornaar heen vloog.',
+  gemerkt_direction_map: 'Tik op de kaart in de richting waar de hoornaar heen vloog.',
+  gemerkt_time: 'Hoe lang bleef de hoornaar weg voor hij terugkwam? Dat zegt hoe ver het nest ongeveer is.',
+  gemerkt_time_confirm: 'Klopt de tijd? Tik dan op de groene knop.',
+  nearby_map: 'Hier zie je wat er al gemeld is. Tik op een icoon voor meer informatie.',
+};
+function _swToggleHint(force){
+  const body = _swBody(); if (!body || !_sw) return;
+  const ex = body.querySelector('.sw-hint');
+  if (ex) { ex.remove(); if (force !== true) return; }
+  const txt = SW_HINTS[SW_STEP_ALIAS?.[_sw.current] || _sw.current] || SW_HINTS[_sw.current];
+  if (!txt) return;
+  const box = document.createElement('div'); box.className = 'sw-hint'; box.setAttribute('role', 'note');
+  const t = document.createElement('div'); t.textContent = txt;
+  const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Begrepen'; ok.addEventListener('click', () => box.remove());
+  box.append(t, ok);
+  body.insertBefore(box, body.firstChild);
+}
+
 function _swRender() {
   const body = _swBody();
   if (!body || !_sw) return;
   body.innerHTML = '';
+  const hb = document.getElementById('sw-help'); // Fix 319
+  if (hb) hb.style.visibility = (SW_HINTS[SW_STEP_ALIAS?.[_sw.current] || _sw.current] || SW_HINTS[_sw.current]) ? 'visible' : 'hidden';
   const backBtn = document.getElementById('sw-back');
   if (backBtn) backBtn.style.visibility = _sw.stack.length ? 'visible' : 'hidden';
   // Fix 282: kaart-knop verbergen als je al op een kaartscherm staat (zelf-navigatie heeft dan geen zin)
@@ -5964,6 +6082,8 @@ async function _loadZoneManagers() {
       }
     });
     console.log('[app] zone managers geladen:', Object.keys(_zoneManagers).length, 'zones');
+    // Fix 319: rondleiding de eerste keer (vrijwilliger en coördinator)
+    setTimeout(() => { if (['volunteer', 'coordinator'].includes(_currentRole)) _showTour(false); }, 3000);
     // Fix 313 (testversie): rood tellertje op ⚙️ bij nieuwe aanmeldingen voor jouw gebied
     setTimeout(() => { // Fix 314: altijd (was testversie)
       if (!isStaff()) return;
