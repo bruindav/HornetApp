@@ -6,6 +6,7 @@
 // - Vlaggetjes, vrijwilliger-pins en zoekcirkels: iedereen in het gebied
 // - Polygonen (deelgebieden): alleen gebiedsbeheerder (manager) en admin
 // - Rol 'coordinator' (deelgebied-coördinator) wordt alvast herkend
+// - Lokpot niet verplaatsen; lokpot verwijderen neemt zichtlijnen (ook van anderen) en zoekbogen mee
 // - Admin mag alles; imports (CSV/GBIF, alleen admin) krijgen createdBy 'systeem-import'
 //
 // Fix 298:
@@ -107,7 +108,11 @@ service cloud.firestore {
     match /maps/{year}/{group}/data/markers/{docId} {
       allow read: if isAccepted() && canWriteZone(group);
       allow create: if isAdmin() || noteOk() && isMemberIn(request.resource.data.zoneId) && createdOk();
-      allow update: if isAdmin() || noteOk() && isAccepted() && sameZone() && keepsCreator() && (
+      allow update: if isAdmin() || noteOk() && isAccepted() && sameZone() && keepsCreator()
+        // lokpot mag niet verplaatst worden (zichtlijnen verliezen dan hun waarde)
+        && (resource.data.type != 'lokpot'
+            || (request.resource.data.lat == resource.data.lat && request.resource.data.lng == resource.data.lng))
+        && (
         isStaffIn(resource.data.zoneId)
         || resource.data.type in ['vlag', 'vpin']
         || (isOwner() && (withinWeek() || resource.data.type in ['val', 'lokpot']))
@@ -122,12 +127,17 @@ service cloud.firestore {
     // Zichtlijnen
     match /maps/{year}/{group}/data/lines/{docId} {
       allow read: if isAccepted() && canWriteZone(group);
-      allow create: if isAdmin() || noteOk() && isMemberIn(request.resource.data.zoneId) && createdOk();
+      allow create: if isAdmin() || noteOk() && isMemberIn(request.resource.data.zoneId) && createdOk()
+        && (request.resource.data.get('potMarkerId', null) == null
+            || exists(/databases/$(database)/documents/maps/$(year)/$(group)/data/markers/$(request.resource.data.potMarkerId)));
       allow update: if isAdmin() || noteOk() && isAccepted() && sameZone() && keepsCreator() && (
         isStaffIn(resource.data.zoneId) || (isOwner() && withinWeek())
       );
       allow delete: if isAdmin() || isMemberIn(resource.data.zoneId) && (
         isStaffIn(resource.data.zoneId) || (isOwner() && withinWeek())
+        // de lokpot is verwijderd → zichtlijnen (ook van anderen) mogen mee
+        || (resource.data.get('potMarkerId', null) is string
+            && !exists(/databases/$(database)/documents/maps/$(year)/$(group)/data/markers/$(resource.data.potMarkerId)))
       );
     }
 
@@ -140,6 +150,9 @@ service cloud.firestore {
       );
       allow delete: if isAdmin() || isMemberIn(resource.data.zoneId) && (
         isStaffIn(resource.data.zoneId) || (isOwner() && withinWeek())
+        // de zichtlijn is verwijderd → de zoekboog mag mee
+        || (resource.data.get('flightId', null) is string
+            && !exists(/databases/$(database)/documents/maps/$(year)/$(group)/data/lines/$(resource.data.flightId)))
       );
     }
 

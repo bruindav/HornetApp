@@ -15,7 +15,7 @@ const CHANGELOG = [
   {
     version: 'Fix 300', date: '2026-12-20',
     category: 'Acties',
-    text: 'Vrijwilligers wijzigen of verwijderen alleen hun eigen meldingen, tot 1 week na plaatsen (vallen/lokpotten blijvend bijwerken); deelgebieden alleen door gebiedsbeheerder'
+    text: 'Vrijwilligers wijzigen alleen eigen meldingen (1 week; vallen/lokpotten blijvend bijwerken). Lokpot niet meer verplaatsen; verwijderen neemt zichtlijnen mee na waarschuwing'
   },
   {
     version: 'Fix 298', date: '2026-12-20',
