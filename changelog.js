@@ -1,4 +1,4 @@
-// changelog.js — Fix 306 — HoornaarZoeken
+// changelog.js — Fix 307 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 307', date: '2026-12-20',
+    category: 'Algemeen',
+    text: 'Melding bij een nieuwe versie met knop Bijwerken; nieuwe vrijwilligers starten in de eenvoudige modus'
+  },
   {
     version: 'Fix 306', date: '2026-12-20',
     category: 'Beheer',

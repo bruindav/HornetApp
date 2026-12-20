@@ -1,4 +1,4 @@
-// admin.js — Fix 306
+// admin.js — Fix 307
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -559,7 +559,10 @@ window.adminOpenAcceptDialog = async (uid, email, currentName) => {
 
 async function adminConfirmAccept(uid, email, name, role, zones) {
   try {
-    await setDoc(doc(db, 'roles', uid), { role, zones, displayName: name }, { merge: true });
+    // Fix 307: nieuwe vrijwilligers starten in de eenvoudige modus (ze kunnen dit zelf omzetten)
+    const payload = { role, zones, displayName: name };
+    if (role === 'volunteer') payload.simpleMode = true;
+    await setDoc(doc(db, 'roles', uid), payload, { merge: true });
     // Fix 285: aanvraaggegevens (naam/plaats/reden) wissen — worden niet bewaard
     try { await deleteDoc(doc(db, 'accessRequests', uid)); } catch {}
     await sendWelcomeEmail(email, name, role, zones);
