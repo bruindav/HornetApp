@@ -1,4 +1,4 @@
-// sync-engine.js — Fix 300
+// sync-engine.js — Fix 301
 // Firestore sync voor HornetApp
 // Wijziging t.o.v. Fix 12: zoneId wordt nu automatisch meegegeven
 // aan alle saveDoc-aanroepen, zodat Firestore rules canWriteZone() correct
@@ -121,6 +121,8 @@ export function saveMarkerToCloud(data) {
   return saveDoc('markers', data.id, { ...data, zoneId: data.zoneId || _group });
 }
 export function deleteMarkerFromCloud(id) { return deleteDocument('markers', id); }
+// Fix 301: alleen losse velden van een marker bijwerken (bijv. hasLines op een lokpot)
+export function patchMarkerInCloud(id, fields) { return saveDoc('markers', id, fields); }
 
 // ======================= Lines =======================
 export function saveLineToCloud(data) {

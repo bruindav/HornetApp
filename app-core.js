@@ -1,4 +1,4 @@
-// app-core.js — Fix 300
+// app-core.js — Fix 301
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -60,7 +60,7 @@ const _NO_EDIT_MSG = '🔒 Je kunt alleen je eigen meldingen wijzigen of verwijd
 import {
   setActiveScope,
   listenToCloudChanges,
-  saveMarkerToCloud, deleteMarkerFromCloud,
+  saveMarkerToCloud, deleteMarkerFromCloud, patchMarkerInCloud,
   saveLineToCloud, deleteLineFromCloud,
   saveSectorToCloud, deleteSectorFromCloud,
   savePolygonToCloud, deletePolygonFromCloud,
@@ -1239,7 +1239,7 @@ function openMarkerContextMenu(marker, x, y){
   const _canEd  = canModify(marker._meta, 'edit');
   const _canDel = canModify(marker._meta, 'delete');
   el.innerHTML=`<h4>Icoon</h4>
-  ${_canEd && !isVpin && !isLokpot?'<button data-act="move">✋ Verplaatsen</button>':''}
+  ${_canEd && !isVpin && !(isLokpot && (_potHasLinesLocal(marker._meta?.potId) || marker._meta?.hasLines))?'<button data-act="move">✋ Verplaatsen</button>':''}
   ${isVpin?(_canEd?'<button data-act="renumber">🔢 Nummer wijzigen</button>':''):`<button data-act="edit">${_canEd?'✏️ Eigenschappen':'👁️ Eigenschappen bekijken'}</button>`}
   ${isLokpot && canWrite()?'<button data-act="new_line">📐 Zichtlijn toevoegen</button>':''}
   ${isLokpot?`<button data-act="pot_focus">${isFocused ? '🎯 Opsporing stoppen' : '🎯 Opsporing starten hier'}</button>`:''}
@@ -2359,7 +2359,10 @@ function deleteSightLine(line, fromMenu=false, remote=false){
   if(line._startBall){ linesGroup.removeLayer(line._startBall); line._startBall=null; }
   if(line.getTooltip()) line.unbindTooltip();
   linesGroup.removeLayer(line); allLines = allLines.filter(l=>l!==line);
-  if(fromMenu && id){ deleteLineFromCloud(id); }
+  if(fromMenu && id){
+    deleteLineFromCloud(id);
+    _syncPotHasLines(line._meta?.potId); // Fix 301: laatste zichtlijn weg → lokpot weer verplaatsbaar
+  }
 }
 function attachSightLineInteractivity(line){
   const meta=line._meta||{}; if(meta.type!=='flight') return;
@@ -2425,6 +2428,7 @@ function startSightLine(lokpotMarker){
       }).addTo(circlesGroup);
       registerSector(sector); line._sector=sector; sector._line=line;
       attachSightLineInteractivity(line);
+      _markPotHasLines(lokpotMarker, true); // Fix 301: eerst de vlag op de lokpot
       persistLine(line); persistSector(sector);
       return;
     }
@@ -2456,6 +2460,7 @@ function startSightLine(lokpotMarker){
       }).addTo(circlesGroup);
       registerSector(sector); line._sector=sector; sector._line=line;
       attachSightLineInteractivity(line);
+      _markPotHasLines(lokpotMarker, true); // Fix 301: eerst de vlag op de lokpot
       persistLine(line); persistSector(sector);
     };
     map.on('mousemove', onMove); map.on('click', onClick);
@@ -3099,6 +3104,22 @@ function movePotLines(potId, newLatLng) {
       line._sector = newSector;
     }
   });
+}
+
+// Fix 301: een lokpot met zichtlijnen mag niet meer verplaatst worden. De vlag hasLines op de
+// lokpot legt dat vast (ook in de regels). Hij gaat aan vóór de eerste zichtlijn wordt opgeslagen
+// en weer uit als de laatste zichtlijn verdwijnt.
+function _potHasLinesLocal(potId){ return !!potId && allLines.some(l => l._meta?.potId === potId); }
+function _markPotHasLines(potMarker, on){
+  const m = potMarker?._meta; if(!m?.id || m.type !== 'lokpot') return;
+  if(!!m.hasLines === on) return;
+  m.hasLines = on;
+  patchMarkerInCloud(m.id, { hasLines: on });
+}
+function _syncPotHasLines(potId){
+  if(!potId) return;
+  const pot = allMarkers.find(x => x._meta?.type === 'lokpot' && x._meta?.potId === potId);
+  if(pot) _markPotHasLines(pot, _potHasLinesLocal(potId));
 }
 
 // Fix 300: lokpot verwijderen in de juiste volgorde voor de regels: eerst de pot zelf,
@@ -3804,6 +3825,7 @@ function upsertMarkerFromCloud(doc){
       validationStatus: doc.validationStatus||null, permalink: doc.permalink||null,
       location: doc.location||null,
       createdBy: doc.createdBy||null, createdAt: doc.createdAt||null, // Fix 300
+      hasLines: doc.hasLines===true, // Fix 301
     };
     m.setIcon(getIconForMarker(m._meta));
     m.on('contextmenu',e=>{ e.originalEvent?.preventDefault(); e.originalEvent?.stopPropagation(); if(shouldDebounce()) return; openMarkerContextMenu(m, e.originalEvent?.clientX||0, e.originalEvent?.clientY||0); });
@@ -3870,6 +3892,7 @@ function upsertMarkerFromCloud(doc){
     m._meta.permalink = doc.permalink||null;
     m._meta.location = doc.location||null;
     m._meta.createdBy = doc.createdBy||null; m._meta.createdAt = doc.createdAt||null; // Fix 300
+    m._meta.hasLines = doc.hasLines===true; // Fix 301
     m.setIcon(getIconForMarker(m._meta));
   }
   attachMarkerPopup(m);
@@ -5322,6 +5345,7 @@ function _swSaveGemerkt(photo) {
   }).addTo(circlesGroup);
   registerSector(sector); line._sector = sector; sector._line = line;
   attachSightLineInteractivity(line);
+  _markPotHasLines(potMarker, true); // Fix 301: eerst de vlag op de lokpot
   persistLine(line); persistSector(sector);
 }
 

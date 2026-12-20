@@ -1,4 +1,9 @@
-// firestore.rules — Fix 300
+// firestore.rules — Fix 301
+// Wijziging t.o.v. Fix 300:
+// - Lokpot mag wél verplaatst worden zolang er geen zichtlijnen aan hangen (vlag hasLines)
+// - Iedereen in het gebied mag alleen hasLines van een lokpot zetten; een nieuwe zichtlijn vereist hasLines
+//
+// Fix 300:
 // Wijziging t.o.v. Fix 298:
 // - Nieuwe registraties krijgen createdBy (uid) en createdAt (servertijd); die blijven daarna ongewijzigd
 // - Vrijwilliger: alleen eigen registraties wijzigen/verwijderen, tot 1 week na plaatsen;
@@ -109,12 +114,15 @@ service cloud.firestore {
       allow read: if isAccepted() && canWriteZone(group);
       allow create: if isAdmin() || noteOk() && isMemberIn(request.resource.data.zoneId) && createdOk();
       allow update: if isAdmin() || noteOk() && isAccepted() && sameZone() && keepsCreator()
-        // lokpot mag niet verplaatst worden (zichtlijnen verliezen dan hun waarde)
+        // lokpot met zichtlijnen mag niet verplaatst worden (zichtlijnen verliezen dan hun waarde)
         && (resource.data.type != 'lokpot'
+            || resource.data.get('hasLines', false) != true
             || (request.resource.data.lat == resource.data.lat && request.resource.data.lng == resource.data.lng))
         && (
         isStaffIn(resource.data.zoneId)
         || resource.data.type in ['vlag', 'vpin']
+        // iedereen in het gebied mag de vlag 'heeft zichtlijnen' op een lokpot zetten
+        || (resource.data.type == 'lokpot' && onlyChanges(['hasLines']) && request.resource.data.hasLines is bool)
         || (isOwner() && (withinWeek() || resource.data.type in ['val', 'lokpot']))
       );
       allow delete: if isAdmin() || isMemberIn(resource.data.zoneId) && (
@@ -129,7 +137,7 @@ service cloud.firestore {
       allow read: if isAccepted() && canWriteZone(group);
       allow create: if isAdmin() || noteOk() && isMemberIn(request.resource.data.zoneId) && createdOk()
         && (request.resource.data.get('potMarkerId', null) == null
-            || exists(/databases/$(database)/documents/maps/$(year)/$(group)/data/markers/$(request.resource.data.potMarkerId)));
+            || get(/databases/$(database)/documents/maps/$(year)/$(group)/data/markers/$(request.resource.data.potMarkerId)).data.get('hasLines', false) == true);
       allow update: if isAdmin() || noteOk() && isAccepted() && sameZone() && keepsCreator() && (
         isStaffIn(resource.data.zoneId) || (isOwner() && withinWeek())
       );
