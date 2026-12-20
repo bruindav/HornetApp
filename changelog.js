@@ -1,4 +1,4 @@
-// changelog.js — Fix 304 — HoornaarZoeken
+// changelog.js — Fix 305 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 305', date: '2026-12-20',
+    category: 'Gebieden',
+    text: 'Vorm bewerken met ✓ Klaar / ✕ Stop onderin; bolletjes verdwijnen daarna; hulptekst bij tekenen zit niet meer in de weg'
+  },
   {
     version: 'Fix 304', date: '2026-12-20',
     category: 'Gebieden',

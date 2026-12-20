@@ -1,4 +1,4 @@
-// app-core.js — Fix 304
+// app-core.js — Fix 305
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -523,6 +523,7 @@ function initMap(){
   });
   map.pm.setGlobalOptions({
     finishOn: 'dblclick', allowSelfIntersection: false,
+    tooltips: false,      // Fix 305: zwevende hulptekst zat in de weg; vaste regel boven de knoppen
     snappable: true,
     snapDistance: 30,     // was standaard 20px — groter vangbereik, makkelijker exact aan laten sluiten
     snapSegment: true,    // snap ook naar lijnstukken van andere polygonen, niet alleen hoekpunten
@@ -613,8 +614,14 @@ function initMap(){
   });
   // Kaart‑click/contextmenu → nieuw‑icoon menu (alleen wanneer niet aan het tekenen)
   let drawing=false;
-  map.on('pm:drawstart',()=>drawing=true);
-  map.on('pm:drawend', ()=>drawing=false);
+  map.on('pm:drawstart',()=>{ drawing=true; if(_editingPoly) _endPolyEdit(true);
+    // Fix 305: vaste hulpregel boven de Geoman-knoppen (pointer-events uit, zit nooit in de weg)
+    document.getElementById('hz-draw-hint')?.remove();
+    const h=document.createElement('div'); h.id='hz-draw-hint'; h.className='hz-poly-hint';
+    h.textContent='Tik de hoekpunten aan · sluit af op het rode punt of ✓ Klaar';
+    document.body.appendChild(h);
+  });
+  map.on('pm:drawend', ()=>{ drawing=false; document.getElementById('hz-draw-hint')?.remove(); });
   // Desktop: contextmenu (rechtermuisknop)
   map.on('contextmenu', e=>{
     if(shouldDebounce()) return;
@@ -3497,6 +3504,50 @@ function _showSubareaToast(msg){
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 4000);
 }
+// Fix 305: vorm bewerken met een vaste knoppenbalk (✓ Klaar / ✕ Stop). Er is maar één
+// deelgebied tegelijk in bewerking; na Klaar of Stop verdwijnen de hoekpunt-bolletjes.
+let _editingPoly = null, _editingOrig = null;
+function _cloneLatLngs(ll){ return Array.isArray(ll) ? ll.map(_cloneLatLngs) : L.latLng(ll.lat, ll.lng); }
+function _startPolyEdit(layer){
+  if(!canEdit() || !layer?.pm) return;
+  if(_editingPoly && _editingPoly !== layer) _endPolyEdit(true);
+  try { map.pm.disableDraw(); } catch {}
+  _editingPoly = layer;
+  _editingOrig = _cloneLatLngs(layer.getLatLngs());
+  layer.pm.enable();
+  const endOnDbl = (ev) => {
+    if (!_pointInPolygonLayer(ev.latlng, layer)) return; // Fix 208: dubbelklik binnen de vorm = klaar
+    if (ev.originalEvent) L.DomEvent.preventDefault(ev.originalEvent);
+    _endPolyEdit(true);
+  };
+  layer._pmEndEditHandler = endOnDbl;
+  map.on('dblclick', endOnDbl);
+  _showPolyBar([
+    { txt: '✓ Klaar', fn: () => _endPolyEdit(true) },
+    { txt: '✕ Stop',  fn: () => _endPolyEdit(false) }
+  ], 'Versleep de bolletjes · tik daarna op ✓ Klaar');
+}
+function _endPolyEdit(save){
+  const layer = _editingPoly; if(!layer) return;
+  _editingPoly = null;
+  try { layer.pm.disable(); } catch {}
+  if(layer._pmEndEditHandler){ map.off('dblclick', layer._pmEndEditHandler); layer._pmEndEditHandler = null; }
+  _hidePolyBar();
+  if(save){ persistPolygon(layer); }
+  else if(_editingOrig){ layer.setLatLngs(_editingOrig); refreshPolygonLabel(layer); }
+  _editingOrig = null;
+}
+// knoppenbalk + korte vaste hulpregel onderin (zelfde stijl als bij tekenen; nooit over de kaart)
+function _showPolyBar(buttons, hint){
+  _hidePolyBar();
+  const bar = document.createElement('div'); bar.id = 'hz-poly-bar';
+  if(hint){ const h = document.createElement('div'); h.className = 'hz-poly-hint'; h.textContent = hint; bar.appendChild(h); }
+  const row = document.createElement('div'); row.className = 'hz-poly-row';
+  (buttons||[]).forEach(b => { const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'hz-poly-btn'; btn.textContent = b.txt; btn.addEventListener('click', b.fn); row.appendChild(btn); });
+  bar.appendChild(row);
+  document.body.appendChild(bar);
+}
+function _hidePolyBar(){ document.getElementById('hz-poly-bar')?.remove(); }
 function persistPolygon(layer){
   _onPolygonsChanged(); // Fix 304: vorm kan gewijzigd zijn
   const id = layer._props?.id || genId('poly'); layer._props.id = id;
@@ -3565,26 +3616,7 @@ function openUnifiedContextMenu(opts){
       else if(act==='poly_color'){ openColorModal(opts.polygonLayer._props?.color||'#0aa879', col=>{ opts.polygonLayer._props.color=col; opts.polygonLayer.setStyle({ color: col, fillColor: col }); refreshPolygonLabel(opts.polygonLayer); persistPolygon(opts.polygonLayer); }); }
       else if(act==='poly_edit'){
         const layer = opts.polygonLayer;
-        if(layer.pm?.enabled()) {
-          layer.pm.disable();
-          if(layer._pmEndEditHandler){ map.off('dblclick', layer._pmEndEditHandler); layer._pmEndEditHandler=null; }
-          persistPolygon(layer);
-        } else {
-          layer.pm.enable();
-          // Fix 208: luister op de KAART i.p.v. op de polygoonlaag zelf — tijdens bewerken
-          // maakt Geoman het vlak van de polygoon vaak niet-interactief (alleen de hoekpunten
-          // reageren dan nog), waardoor een dubbelklik middenin de vorm de laag nooit bereikte.
-          const endEdit = (ev) => {
-            if (!_pointInPolygonLayer(ev.latlng, layer)) return; // buiten deze polygoon: negeren, gewoon laten inzoomen
-            if (ev.originalEvent) L.DomEvent.preventDefault(ev.originalEvent);
-            layer.pm.disable();
-            map.off('dblclick', endEdit);
-            layer._pmEndEditHandler = null;
-            persistPolygon(layer);
-          };
-          layer._pmEndEditHandler = endEdit;
-          map.on('dblclick', endEdit);
-        }
+        if(_editingPoly === layer) _endPolyEdit(true); else _startPolyEdit(layer); // Fix 305
       }
       else if(act==='poly_copy'){ _copyPolygonToYear(opts.polygonLayer); }
       else if(act==='poly_coord'){ _linkCoordinator(opts.polygonLayer); }
@@ -4185,7 +4217,8 @@ function deleteSectorFromCloudLocal(id){
 }
 function upsertPolygonFromCloud(doc){
   let p = polygonsGroup.getLayers().find(x=>x._props?.id===doc.id);
-  if(p){ if(p._labelTooltip){ try{map.removeLayer(p._labelTooltip);}catch{} p._labelTooltip=null; } polygonsGroup.removeLayer(p); }
+  if(p && p === _editingPoly) return; // Fix 305: lokaal in bewerking — niet overschrijven
+  if(p){ try { p.pm?.disable(); } catch {} if(p._labelTooltip){ try{map.removeLayer(p._labelTooltip);}catch{} p._labelTooltip=null; } polygonsGroup.removeLayer(p); }
   const latlngs = (doc.latlngs||[]).map(pt=>L.latLng(pt.lat,pt.lng));
   const lp = L.polygon(latlngs).addTo(polygonsGroup);
   // Label altijd opslaan — refreshPolygonLabel bepaalt zichtbaarheid op basis van actief gebied
@@ -4195,6 +4228,8 @@ function upsertPolygonFromCloud(doc){
 }
 function _removePolygonLayer(p){
   if(!p) return;
+  if(p === _editingPoly){ _editingPoly = null; _editingOrig = null; _hidePolyBar(); } // Fix 305
+  try { p.pm?.disable(); } catch {}
   if(p._labelTooltip){ try{ map.removeLayer(p._labelTooltip); }catch{} p._labelTooltip = null; }
   polygonsGroup.removeLayer(p);
 }
