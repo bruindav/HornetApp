@@ -1,4 +1,10 @@
-// firestore.rules — Fix 303
+// firestore.rules — Fix 304
+// Wijziging t.o.v. Fix 303:
+// - Gebiedsgrens: meldingen en zoekcirkels alleen binnen de rechthoek om de deelgebieden + marge
+//   (marge per gebied instelbaar, marginKm 0–25, standaard 2 km)
+//   (config/settings_<gebied>.bounds_<jaar>); geen grens ingesteld = geen beperking; admin uitgezonderd
+//
+// Fix 303:
 // Wijziging t.o.v. Fix 302:
 // - Deelgebieden (polygonen): veld coordUid (gekoppelde coördinator) en label worden gevalideerd
 //
@@ -105,6 +111,27 @@ service cloud.firestore {
               || (request.resource.data.label is string && request.resource.data.label.size() <= 100));
     }
 
+    // Fix 304: plek binnen de gebiedsgrens (rechthoek deelgebieden + 2 km) van dit jaar
+    function inBounds(year, group) {
+      let p = /databases/$(database)/documents/config/$('settings_' + group);
+      let b = exists(p) ? get(p).data.get('bounds_' + year, null) : null;
+      return b == null || (
+        request.resource.data.lat is number && request.resource.data.lng is number
+        && request.resource.data.lat >= b.s && request.resource.data.lat <= b.n
+        && request.resource.data.lng >= b.w && request.resource.data.lng <= b.e);
+    }
+    // Fix 304: marge rond het gebied 0–25 km
+    function marginOk() {
+      return !('marginKm' in request.resource.data)
+        || (request.resource.data.marginKm is number
+            && request.resource.data.marginKm >= 0 && request.resource.data.marginKm <= 25);
+    }
+    // bij wijzigen alleen controleren als de plek verandert (oude meldingen blijven bewerkbaar)
+    function samePlace() {
+      return request.resource.data.get('lat', null) == resource.data.get('lat', null)
+        && request.resource.data.get('lng', null) == resource.data.get('lng', null);
+    }
+
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
@@ -131,8 +158,10 @@ service cloud.firestore {
     // Registraties (waarneming, nest, nest geruimd, lokpot, val) + vlaggetjes/vrijwilliger-pins
     match /maps/{year}/{group}/data/markers/{docId} {
       allow read: if isAccepted() && canWriteZone(group);
-      allow create: if isAdmin() || noteOk() && isMemberIn(request.resource.data.zoneId) && createdOk();
+      allow create: if isAdmin() || noteOk() && isMemberIn(request.resource.data.zoneId) && createdOk()
+        && inBounds(year, group);
       allow update: if isAdmin() || noteOk() && isAccepted() && sameZone() && keepsCreator()
+        && (samePlace() || inBounds(year, group))
         // lokpot met zichtlijnen mag niet verplaatst worden (zichtlijnen verliezen dan hun waarde)
         && (resource.data.type != 'lokpot'
             || resource.data.get('hasLines', false) != true
@@ -194,8 +223,10 @@ service cloud.firestore {
     // Gedeelde zoekcirkels tijdens opsporing: iedereen in het gebied
     match /maps/{year}/{group}/data/searchcircles/{docId} {
       allow read: if isAccepted() && canWriteZone(group);
-      allow create: if isAdmin() || isMemberIn(request.resource.data.zoneId) && createdOk();
-      allow update: if isAdmin() || isAccepted() && sameZone() && keepsCreator();
+      allow create: if isAdmin() || isMemberIn(request.resource.data.zoneId) && createdOk()
+        && inBounds(year, group);
+      allow update: if isAdmin() || isAccepted() && sameZone() && keepsCreator()
+        && (samePlace() || inBounds(year, group));
       allow delete: if isAdmin() || isMemberIn(resource.data.zoneId);
     }
 
@@ -233,8 +264,10 @@ service cloud.firestore {
       // Zones config: leesbaar voor iedereen ingelogd
       // Schrijven: admin altijd, manager alleen voor zones-document en eigen settings
       allow read: if isSignedIn();
-      allow write: if isAdmin()
-        || (isManager() && docId.matches('settings_.+') && canWriteZone(docId[9:]));
+      allow create, update: if (isAdmin()
+        || (isManager() && docId.matches('settings_.+') && canWriteZone(docId[9:])))
+        && marginOk();
+      allow delete: if isAdmin();
     }
 
     match /activity/{uid} {
