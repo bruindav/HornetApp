@@ -1,4 +1,4 @@
-// main.js — Fix 285
+// main.js — Fix 307
 // Auth-gated bootstrap met email/wachtwoord + Google login
 import { auth } from './firebase.js';
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -29,6 +29,8 @@ async function startAppOnce(){
   window.__hornetAppBooted = true;
   const mod = await import('./app-core.js');
   mod.boot();
+  // Fix 307: melding bij een nieuwe versie (blijft staan tot "Bijwerken")
+  import('./update-check.js').then(m => m.startUpdateChecks()).catch(() => {});
 }
 
 function reloadApp(){

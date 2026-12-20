@@ -1,4 +1,8 @@
-// firestore.rules — Fix 306
+// firestore.rules — Fix 307
+// Wijziging t.o.v. Fix 306:
+// - Bij accepteren mag ook simpleMode (nieuwe vrijwilligers starten in de eenvoudige modus)
+//
+// Fix 306:
 // Wijziging t.o.v. Fix 304:
 // - Gebiedsbeheerder: aanmeldingen accepteren (vrijwilliger/coördinator), rol vrijwilliger↔coördinator,
 //   eigen gebieden toevoegen/weghalen, eenvoudige modus — alleen voor gebruikers in zijn gebieden
@@ -160,7 +164,8 @@ service cloud.firestore {
         && (
           // aanmelding accepteren
           (resource.data.get('role', 'pending') == 'pending'
-            && onlyChanges(['role', 'zones', 'displayName'])
+            && onlyChanges(['role', 'zones', 'displayName', 'simpleMode'])
+            && request.resource.data.get('simpleMode', false) is bool
             && after.size() > 0
             && request.resource.data.displayName is string && request.resource.data.displayName.size() <= 100
             && (request.resource.data.role == 'volunteer'
