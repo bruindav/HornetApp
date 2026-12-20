@@ -237,6 +237,12 @@
             <input id="req-name" type="text" placeholder="Je naam *" autocomplete="name" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
             <input id="req-place" type="text" placeholder="Woonplaats *" autocomplete="address-level2" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
             <textarea id="req-reason" maxlength="500" rows="3" placeholder="Reden van je aanvraag *" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
+            <!-- Fix 308: gebied kiezen — alleen de beheerders van dat gebied zien de aanvraag -->
+            <label style="font-size:13px;color:#475569">In welk gebied wil je helpen? *
+              <select id="req-zone" style="display:block;width:100%;margin-top:4px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px">
+                <option value="">— kies een gebied —</option>
+              </select>
+            </label>
             <div id="req-error" class="hidden" style="background:#fee2e2;color:#991b1b;padding:8px 12px;border-radius:6px;font-size:13px"></div>
             <button id="req-submit" style="padding:10px;background:#0aa879;color:#fff;border:0;border-radius:8px;font-weight:600;cursor:pointer;font-size:14px">Aanvraag versturen</button>
             <button id="req-logout" style="background:none;border:0;color:#64748b;font-size:13px;cursor:pointer">Uitloggen</button>
@@ -492,8 +498,8 @@
     </section>
 
     <!-- App entry (auth-gated) -->
-    <script src="./changelog.js?v=307"></script>
-    <script type="module" src="./main.js?v=610r21f307"></script>
+    <script src="./changelog.js?v=308"></script>
+    <script type="module" src="./main.js?v=610r21f308"></script>
 
     <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
     <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">
@@ -831,7 +837,7 @@
               <div class="help-row">
                 <div class="help-icon">🗂️</div>
                 <div><strong>Rollen</strong> — <strong>Vrijwilliger</strong>: meldingen plaatsen en eigen meldingen 1 week wijzigen. <strong>Deelgebied-coördinator</strong>: alle meldingen in het gebied wijzigen, met een melding als het buiten het eigen deelgebied is. <strong>Gebiedsbeheerder</strong>: alles binnen de eigen gebieden, ook deelgebieden tekenen, aan een coördinator koppelen en de vliegtijd instellen. Tekenen: tik de hoekpunten aan en sluit af op het rode eerste punt of met <em>✓ Klaar</em>. Vorm aanpassen: lang drukken op het deelgebied → <em>✍️ Vorm bewerken</em>, bolletjes verslepen en afsluiten met <em>✓ Klaar</em> (opslaan) of <em>✕ Stop</em> (terugdraaien). <strong>Gebiedsgrens</strong>: meldingen kunnen alleen binnen de deelgebieden plus een marge (standaard 2 km, per gebied in te stellen door admin of gebiedsbeheerder onder ⚙️ Beheer → Gebieden); daarbuiten hoort de melding bij een ander gebied. Zonder deelgebieden geldt nog geen grens. <strong>Admin</strong>: alles, en wijst gebieden toe.</div>
-                <div><strong>Gebruikers beheren</strong> — Onder ⚙️ Beheer → 👥 Gebruikers accepteert een <strong>gebiedsbeheerder</strong> aanmeldingen (als vrijwilliger of coördinator), wijzigt de rol en haalt iemand met × uit zijn gebied. Een <strong>deelgebied-coördinator</strong> accepteert aanmeldingen als vrijwilliger en kan een vrijwilliger (zoeken op e-mail) aan zijn gebied toevoegen, maar niet verwijderen. <strong>Vrijwilligers koppelen aan een deelgebied</strong>: lang drukken op het deelgebied → 👥 Vrijwilligers koppelen (door de gebiedsbeheerder of de coördinator van dat deelgebied). Een vrijwilliger kan in meerdere deelgebieden staan; de kaart opent dan op zijn deelgebied(en).</div>
+                <div><strong>Gebruikers beheren</strong> — Een nieuwe aanmelder kiest zelf zijn gebied; alleen de gebiedsbeheerder en coördinatoren van dat gebied (en de admin) zien die aanmelding. Bij "weet ik niet" handelt de admin het af. Onder ⚙️ Beheer → 👥 Gebruikers accepteert een <strong>gebiedsbeheerder</strong> aanmeldingen (als vrijwilliger of coördinator), wijzigt de rol en haalt iemand met × uit zijn gebied. Een <strong>deelgebied-coördinator</strong> accepteert aanmeldingen als vrijwilliger en kan een vrijwilliger (zoeken op e-mail) aan zijn gebied toevoegen, maar niet verwijderen. <strong>Vrijwilligers koppelen aan een deelgebied</strong>: lang drukken op het deelgebied → 👥 Vrijwilligers koppelen (door de gebiedsbeheerder of de coördinator van dat deelgebied). Een vrijwilliger kan in meerdere deelgebieden staan; de kaart opent dan op zijn deelgebied(en).</div>
               </div>
               <div class="help-row">
                 <div class="help-icon">⚠️</div>

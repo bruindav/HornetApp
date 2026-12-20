@@ -1,4 +1,4 @@
-// changelog.js — Fix 307 — HoornaarZoeken
+// changelog.js — Fix 308 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 308', date: '2026-12-20',
+    category: 'Privacy',
+    text: 'Bij aanmelden kies je je gebied; alleen de beheerders van dat gebied zien je aanvraag'
+  },
   {
     version: 'Fix 307', date: '2026-12-20',
     category: 'Algemeen',

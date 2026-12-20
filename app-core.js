@@ -1,4 +1,4 @@
-// app-core.js — Fix 306
+// app-core.js — Fix 308
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -5977,8 +5977,9 @@ async function _initUserRole() {
       // Ontbreken ze (bijv. Google-login via het Inloggen-tabblad), dan eerst vragen.
       let reqInfo = null;
       try { reqInfo = JSON.parse(sessionStorage.getItem('reg_request') || 'null'); } catch {}
-      if (!reqInfo || !reqInfo.name || !reqInfo.place || !reqInfo.reason) {
-        _showRequestForm(email, async (info) => {
+      // Fix 308: ook het gebied moet gekozen zijn (registratieformulier vraagt dat niet: kan pas na inloggen)
+      if (!reqInfo || !reqInfo.name || !reqInfo.place || !reqInfo.reason || reqInfo.zone === undefined) {
+        _showRequestForm(email, reqInfo, async (info) => {
           sessionStorage.setItem('reg_request', JSON.stringify(info));
           await _initUserRole();
         });
@@ -5992,6 +5993,7 @@ async function _initUserRole() {
       try {
         await setDoc(doc(_db, 'accessRequests', uid), {
           name: reqInfo.name, place: reqInfo.place, reason: reqInfo.reason,
+          zone: reqInfo.zone || '', // Fix 308: alleen staf van dit gebied (en admin) leest mee
           email: email || '', createdAt: new Date().toISOString(),
         });
       } catch (e) { console.warn('[app] aanvraaggegevens opslaan mislukt', e); }
@@ -5999,6 +6001,7 @@ async function _initUserRole() {
         role:        'pending',
         email:       email || '',
         displayName: auth.currentUser?.displayName || reqInfo.name || '',
+        requestedZone: reqInfo.zone || '', // Fix 308
         createdAt:   new Date().toISOString(),
       });
       sessionStorage.removeItem('reg_request');
@@ -6078,27 +6081,42 @@ async function _initUserRole() {
 }
 
 // Fix 285: aanvraagformulier op het wachtscherm voor nieuwe accounts zonder aanvraaggegevens
-function _showRequestForm(email, onSubmit) {
+function _showRequestForm(email, prefill, onSubmit) {
   document.getElementById('app-shell')?.classList.add('hidden');
   document.getElementById('login-screen')?.classList.add('hidden');
   document.getElementById('pending-screen')?.classList.remove('hidden');
   document.getElementById('pending-info')?.classList.add('hidden');
   document.getElementById('request-form')?.classList.remove('hidden');
   const nameEl = document.getElementById('req-name');
-  if (nameEl && !nameEl.value) nameEl.value = auth.currentUser?.displayName || '';
+  if (nameEl && !nameEl.value) nameEl.value = prefill?.name || auth.currentUser?.displayName || '';
+  // Fix 308: gegevens uit het registratieformulier al invullen; alleen het gebied nog kiezen
+  if (prefill?.place) { const el = document.getElementById('req-place'); if (el && !el.value) el.value = prefill.place; }
+  if (prefill?.reason) { const el = document.getElementById('req-reason'); if (el && !el.value) el.value = prefill.reason; }
+  const zoneSel = document.getElementById('req-zone');
+  if (zoneSel && zoneSel.options.length <= 1) {
+    getDoc(doc(_db, 'config', 'zones')).then(snap => {
+      const list = (snap.exists() && Array.isArray(snap.data().zones)) ? snap.data().zones : Object.keys(ZONE_META).map(k => ({ key: k, label: ZONE_META[k].label }));
+      list.filter(z => z && z.key).sort((a, b) => String(a.label || a.key).localeCompare(String(b.label || b.key))).forEach(z => {
+        const o = document.createElement('option'); o.value = String(z.key).slice(0, 60); o.textContent = z.label || z.key; zoneSel.appendChild(o);
+      });
+      const o = document.createElement('option'); o.value = '-'; o.textContent = 'Weet ik niet / anders'; zoneSel.appendChild(o);
+    }).catch(() => {});
+  }
   const err = document.getElementById('req-error');
   const btn = document.getElementById('req-submit');
   if (btn) btn.onclick = async () => {
     const name   = document.getElementById('req-name')?.value.trim();
     const place  = document.getElementById('req-place')?.value.trim();
     const reason = document.getElementById('req-reason')?.value.trim();
+    const zone   = document.getElementById('req-zone')?.value || '';
     const fail = (m) => { if (err) { err.textContent = m; err.classList.remove('hidden'); } };
     if (!name || !place || !reason) return fail('Vul je naam, woonplaats en de reden van je aanvraag in.');
+    if (!zone) return fail('Kies het gebied waarin je wilt helpen (of "Weet ik niet").');
     if (reason.length < 10) return fail('Geef iets meer toelichting bij de reden van je aanvraag.');
     err?.classList.add('hidden');
     btn.disabled = true;
     try {
-      await onSubmit({ name: name.slice(0, 100), place: place.slice(0, 100), reason: reason.slice(0, 500) });
+      await onSubmit({ name: name.slice(0, 100), place: place.slice(0, 100), reason: reason.slice(0, 500), zone: zone === '-' ? '' : zone.slice(0, 60) });
     } finally { btn.disabled = false; }
   };
   const lo = document.getElementById('req-logout');
