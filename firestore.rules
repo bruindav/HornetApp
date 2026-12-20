@@ -1,4 +1,8 @@
-// firestore.rules — Fix 315
+// firestore.rules — Fix 318
+// Wijziging t.o.v. Fix 315:
+// - Lokpot: iedereen in het gebied mag 'veel activiteit' en 'betrouwbare hoornaar' bijwerken
+//
+// Fix 315:
 // Wijziging t.o.v. Fix 311:
 // - Oude gebiedsnamen (Hoornaar_Zeist e.d.) niet meer in de regels; eerst omzetten met de knop
 //   in Beheer → Overzicht → Oude gebiedsnamen omzetten
@@ -176,6 +180,15 @@ service cloud.firestore {
         && request.resource.data.get('lng', null) == resource.data.get('lng', null);
     }
 
+    // Fix 318: velden voor de status van een lokpot
+    function potStatusOk() {
+      let d = request.resource.data;
+      return (!('activityAt' in d) || (d.activityAt is string && d.activityAt.size() <= 40))
+        && (!('activityBy' in d) || (d.activityBy is string && d.activityBy.size() <= 100))
+        && (!('reliable' in d) || d.reliable is bool)
+        && (!('reliableAt' in d) || (d.reliableAt is string && d.reliableAt.size() <= 40))
+        && (!('reliableBy' in d) || (d.reliableBy is string && d.reliableBy.size() <= 100));
+    }
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
@@ -237,6 +250,9 @@ service cloud.firestore {
         || resource.data.type in ['vlag', 'vpin']
         // iedereen in het gebied mag de vlag 'heeft zichtlijnen' op een lokpot zetten
         || (resource.data.type == 'lokpot' && onlyChanges(['hasLines']) && request.resource.data.hasLines is bool)
+        // Fix 318: status van de pot (iedereen in het gebied)
+        || (resource.data.type == 'lokpot' && potStatusOk()
+            && onlyChanges(['activityAt', 'activityBy', 'reliable', 'reliableAt', 'reliableBy']))
         || (isOwner() && (withinWeek() || resource.data.type in ['val', 'lokpot']))
       );
       allow delete: if isAdmin() || isMemberIn(resource.data.zoneId) && (

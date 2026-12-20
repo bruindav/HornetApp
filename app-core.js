@@ -1,4 +1,4 @@
-// app-core.js — Fix 317
+// app-core.js — Fix 318
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -1045,12 +1045,70 @@ const DOTS = {
 // Fix 292: iconen zijn onveranderlijk — per (type, zoomband, extra's) één keer bouwen
 // en hergebruiken i.p.v. bij elke herteken/zoom voor elke marker opnieuw.
 const _iconCache = new Map();
+// Fix 318: status van een lokpot — veel activiteit (met datum/tijd) en betrouwbare gemerkte hoornaar
+const POT_ACTIVE_DAYS = 3;
+function _potActiveRecent(meta){
+  const t = Date.parse(meta?.activityAt || '');
+  return Number.isFinite(t) && (Date.now() - t) < POT_ACTIVE_DAYS * 86400000;
+}
+function _potBadge(meta){
+  if (meta?.type !== 'lokpot') return '';
+  return (_potActiveRecent(meta) ? '🔥' : '') + (meta.reliable === true ? '★' : '');
+}
+function _fmtWhen(iso){
+  const t = Date.parse(iso || ''); if (!Number.isFinite(t)) return '';
+  return new Date(t).toLocaleString('nl-NL', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+// Blok in het meldingsvenster van een lokpot. Iedereen in het gebied mag dit bijwerken.
+function _renderPotStatus(marker, beforeEl){
+  document.getElementById('pm-potstatus')?.remove();
+  const m = marker?._meta; if (!m || m.type !== 'lokpot' || !m.id || !beforeEl) return;
+  const box = document.createElement('div'); box.id = 'pm-potstatus';
+  box.style.cssText = 'border-top:1px solid #e2e8f0;padding-top:10px;margin-top:6px;display:flex;flex-direction:column;gap:8px';
+  const h = document.createElement('div'); h.style.cssText = 'font-size:13px;font-weight:600;color:#334155'; h.textContent = '🍯 Hoe gaat het bij deze pot?';
+  const act = document.createElement('button'); act.type = 'button'; act.id = 'pm-pot-active';
+  act.style.cssText = 'min-height:48px;border-radius:10px;border:2px solid #f97316;background:#fff7ed;color:#9a3412;font-size:15px;font-weight:700;cursor:pointer;text-align:left;padding:8px 12px';
+  const actInfo = document.createElement('div'); actInfo.style.cssText = 'font-size:12px;color:#64748b;margin-top:-4px';
+  const rel = document.createElement('label'); rel.style.cssText = 'display:flex;align-items:center;gap:10px;min-height:48px;border-radius:10px;border:1px solid #cbd5e1;padding:8px 12px;cursor:pointer;font-size:15px;font-weight:600;color:#0f172a';
+  const relCb = document.createElement('input'); relCb.type = 'checkbox'; relCb.id = 'pm-pot-reliable'; relCb.style.cssText = 'width:22px;height:22px;accent-color:#0aa879;flex:none';
+  const relTxt = document.createElement('span'); relTxt.textContent = '★ Er komt een betrouwbare gemerkte hoornaar terug';
+  rel.append(relCb, relTxt);
+  const relInfo = document.createElement('div'); relInfo.style.cssText = 'font-size:12px;color:#64748b;margin-top:-4px';
+  const draw = () => {
+    act.textContent = '🔥 Veel activiteit — nu melden';
+    actInfo.textContent = m.activityAt ? `Laatst gemeld: ${_fmtWhen(m.activityAt)}${m.activityBy ? ' door ' + m.activityBy : ''}` : 'Nog niet gemeld.';
+    relCb.checked = m.reliable === true;
+    relInfo.textContent = m.reliableAt ? `${m.reliable ? 'Aangezet' : 'Uitgezet'}: ${_fmtWhen(m.reliableAt)}${m.reliableBy ? ' door ' + m.reliableBy : ''}` : '';
+  };
+  const save = async (fields, note) => {
+    Object.assign(m, fields);
+    marker.setIcon(getIconForMarker(m));
+    draw();
+    try { await patchMarkerInCloud(m.id, fields); _logAction('lokpot', { note }, marker); }
+    catch { alert('Opslaan mislukt.'); }
+  };
+  const canSet = canWrite(); // iedereen in het gebied (de regels controleren het gebied)
+  if (canSet) {
+    act.addEventListener('click', () => save({ activityAt: new Date().toISOString(), activityBy: (_currentDisplayName || '').slice(0, 100) }, 'Veel activiteit bij de pot'));
+    relCb.addEventListener('change', () => save({ reliable: relCb.checked, reliableAt: new Date().toISOString(), reliableBy: (_currentDisplayName || '').slice(0, 100) }, relCb.checked ? 'Betrouwbare gemerkte hoornaar' : 'Geen betrouwbare hoornaar meer'));
+  } else { act.disabled = true; relCb.disabled = true; }
+  draw();
+  box.append(h, act, actInfo, rel, relInfo);
+  beforeEl.parentElement?.insertBefore(box, beforeEl);
+}
 function getIconForMarker(meta, zoomOverride){
   const zoom = zoomOverride ?? (map?.getZoom() || 14);
   const band = zoom >= ZOOM_FULL ? 'F' : zoom >= ZOOM_SMALL ? 'S' : zoom >= ZOOM_DOT ? 'D' : zoom >= ZOOM_TINY ? 'T' : 'M';
-  const key = [meta?.type || 'pending', band, meta?.aantal, meta?.nummer, meta?.colorKey, meta?.demo ? 1 : 0].join('|');
+  const pb = _potBadge(meta); // Fix 318: 🔥 veel activiteit (laatste 3 dagen) · ★ betrouwbare hoornaar
+  const key = [meta?.type || 'pending', band, meta?.aantal, meta?.nummer, meta?.colorKey, meta?.demo ? 1 : 0, pb].join('|');
   let ic = _iconCache.get(key);
-  if (!ic) { ic = _buildIconForMarker(meta, zoom); if (_iconCache.size > 500) _iconCache.clear(); _iconCache.set(key, ic); }
+  if (!ic) {
+    ic = _buildIconForMarker(meta, zoom);
+    if (pb && ic?.options?.html != null && band !== 'M' && band !== 'T') {
+      ic = L.divIcon({ ...ic.options, html: ic.options.html + `<span class="hz-pot-badge" aria-hidden="true">${pb}</span>`, className: (ic.options.className || '') + ' hz-pot-has-badge' });
+    }
+    if (_iconCache.size > 500) _iconCache.clear(); _iconCache.set(key, ic);
+  }
   return ic;
 }
 function _buildIconForMarker(meta, zoomOverride){
@@ -1618,6 +1676,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
     pmCancel2?.parentElement?.appendChild(hintEl);
   }
   hintEl.textContent = (ro && !isImportMarker && canWrite()) ? '✏️ Lang indrukken op het icoon om te wijzigen' : '';
+  _renderPotStatus(type === 'lokpot' && init.id ? allMarkers.find(x => x._meta?.id === init.id) : null, pmCancel2?.parentElement); // Fix 318
   _renderComments(init.id && !isImportMarker ? init.id : null, pmCancel2?.parentElement); // Fix 310
   // Modal tonen
   modalEl2.classList.remove('hidden');
@@ -2121,6 +2180,8 @@ function attachMarkerPopup(marker){
   if(m.by)   rows += row('Door', m.by);
   if(m.type==='hoornaar' && m.aantal) rows += row('Aantal', String(m.aantal));
   if(m.type==='lokpot' && m.sender)   rows += row('Zender', m.sender==='ja'?'Ja':'Nee');
+  if(m.type==='lokpot' && m.activityAt) rows += row('🔥 Activiteit', escHtml(_fmtWhen(m.activityAt))); // Fix 318
+  if(m.type==='lokpot' && m.reliable)   rows += row('★ Betrouwbaar', 'Ja');
   if(m.type==='nest' && m.nesttype)   rows += row('Nesttype', cap(m.nesttype));
   if(m.type==='nest_geruimd'){
     if(m.ruimer)  rows += row('Geruimd door', m.ruimer);
@@ -4263,6 +4324,8 @@ function upsertMarkerFromCloud(doc){
       location: doc.location||null,
       createdBy: doc.createdBy||null, createdAt: doc.createdAt||null, // Fix 300
       hasLines: doc.hasLines===true, // Fix 301
+      activityAt: doc.activityAt||null, activityBy: doc.activityBy||null, // Fix 318
+      reliable: doc.reliable===true, reliableAt: doc.reliableAt||null, reliableBy: doc.reliableBy||null,
     };
     m.setIcon(getIconForMarker(m._meta));
     m.on('contextmenu',e=>{ e.originalEvent?.preventDefault(); e.originalEvent?.stopPropagation(); if(shouldDebounce()) return; openMarkerContextMenu(m, e.originalEvent?.clientX||0, e.originalEvent?.clientY||0); });
@@ -4330,6 +4393,8 @@ function upsertMarkerFromCloud(doc){
     m._meta.location = doc.location||null;
     m._meta.createdBy = doc.createdBy||null; m._meta.createdAt = doc.createdAt||null; // Fix 300
     m._meta.hasLines = doc.hasLines===true; // Fix 301
+    m._meta.activityAt = doc.activityAt||null; m._meta.activityBy = doc.activityBy||null; // Fix 318
+    m._meta.reliable = doc.reliable===true; m._meta.reliableAt = doc.reliableAt||null; m._meta.reliableBy = doc.reliableBy||null;
     m.setIcon(getIconForMarker(m._meta));
   }
   if(Number.isFinite(doc.lat) && Number.isFinite(doc.lng)) m._savedLL = L.latLng(doc.lat, doc.lng); // Fix 304: laatst opgeslagen plek
