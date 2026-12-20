@@ -15,7 +15,7 @@ const CHANGELOG = [
   {
     version: 'Fix 314', date: '2026-12-20',
     category: 'Beheer',
-    text: 'Gebruikerslijst: eigen kleur per rol en gesorteerd op gebiedsbeheerder, coördinator, vrijwilliger'
+    text: 'Nieuw beheerscherm voor iedereen (kaartjes, zoeken, deelgebieden koppelen); eigen kleur per rol en gesorteerd op gebiedsbeheerder, coördinator, vrijwilliger'
   },
   {
     version: 'Fix 313', date: '2026-12-20',

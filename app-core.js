@@ -1,4 +1,4 @@
-// app-core.js — Fix 313
+// app-core.js — Fix 314
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -69,14 +69,7 @@ import {
   listComments, addComment, deleteComment, // Fix 310
   saveSearchCircleToCloud, deleteSearchCircleFromCloud
 } from "./sync-engine.js";
-// ======================= Fix 313: testversie nieuw beheerscherm =======================
-// Aan met ?beheer=nieuw achter het adres, uit met ?beheer=oud (onthouden op dit toestel).
-try {
-  const _bp = new URLSearchParams(location.search).get('beheer');
-  if (_bp === 'nieuw') localStorage.setItem('hz_beheer_nieuw', '1');
-  if (_bp === 'oud') localStorage.removeItem('hz_beheer_nieuw');
-  if (_bp) { const u = new URL(location.href); u.searchParams.delete('beheer'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
-} catch {}
+try { localStorage.removeItem('hz_beheer_nieuw'); } catch {} // Fix 314: testschakelaar vervallen
 // ======================= Kleine helpers =======================
 function $(id) { return document.getElementById(id); }
 function on(el, ev, fn) { if (el) el.addEventListener(ev, fn, { passive: true }); }
@@ -5886,7 +5879,7 @@ async function _loadZoneManagers() {
     });
     console.log('[app] zone managers geladen:', Object.keys(_zoneManagers).length, 'zones');
     // Fix 313 (testversie): rood tellertje op ⚙️ bij nieuwe aanmeldingen voor jouw gebied
-    if (localStorage.getItem('hz_beheer_nieuw') === '1') setTimeout(() => {
+    setTimeout(() => { // Fix 314: altijd (was testversie)
       if (!isStaff()) return;
       let n = 0;
       snap.forEach(d => { const x = d.data(); if (x.role === 'pending' && (_currentRole === 'admin' || _currentZones.includes(normalizeZone(x.requestedZone || '')))) n++; });
