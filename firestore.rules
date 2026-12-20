@@ -1,4 +1,14 @@
-// firestore.rules — Fix 304
+// firestore.rules — Fix 306
+// Wijziging t.o.v. Fix 304:
+// - Gebiedsbeheerder: aanmeldingen accepteren (vrijwilliger/coördinator), rol vrijwilliger↔coördinator,
+//   eigen gebieden toevoegen/weghalen, eenvoudige modus — alleen voor gebruikers in zijn gebieden
+// - Deelgebied-coördinator: aanmeldingen accepteren als vrijwilliger, vrijwilligers aan zijn gebied
+//   toevoegen (niet weghalen), eenvoudige modus
+// - Aanvraaggegevens: ook leesbaar voor gebiedsbeheerder en coördinator
+// - Deelgebied: vrijwilligers koppelen (volunteerUids) door gebiedsbeheerder of de eigen coördinator
+// - Actielog: anderen lezen alleen nog via zoneActivity/<gebied> (alleen staf van dat gebied)
+//
+// Fix 304:
 // Wijziging t.o.v. Fix 303:
 // - Gebiedsgrens: meldingen en zoekcirkels alleen binnen de rechthoek om de deelgebieden + marge
 //   (marge per gebied instelbaar, marginKm 0–25, standaard 2 km)
@@ -105,7 +115,9 @@ service cloud.firestore {
 
     // Fix 303: deelgebied — gekoppelde coördinator (uid of null) en label valideren
     function polyOk() {
-      return (!('coordUid' in request.resource.data) || request.resource.data.coordUid == null
+      return (!('volunteerUids' in request.resource.data)
+              || (request.resource.data.volunteerUids is list && request.resource.data.volunteerUids.size() <= 300))
+        && (!('coordUid' in request.resource.data) || request.resource.data.coordUid == null
               || (request.resource.data.coordUid is string && request.resource.data.coordUid.size() <= 128))
         && (!('label' in request.resource.data) || request.resource.data.label == null
               || (request.resource.data.label is string && request.resource.data.label.size() <= 100));
@@ -134,6 +146,37 @@ service cloud.firestore {
 
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // Fix 306: gebiedsbeheerder/coördinator wijzigt een gebruiker in zijn eigen gebieden
+    function staffUserEditOk(uid) {
+      let me = myRole();
+      let before = resource.data.get('zones', []);
+      let after = request.resource.data.get('zones', []);
+      let added = after.toSet().difference(before.toSet());
+      let removed = before.toSet().difference(after.toSet());
+      return me in ['manager', 'coordinator'] && request.auth.uid != uid
+        && after is list && after.size() <= 50 && added.hasOnly(userZones())
+        && (
+          // aanmelding accepteren
+          (resource.data.get('role', 'pending') == 'pending'
+            && onlyChanges(['role', 'zones', 'displayName'])
+            && after.size() > 0
+            && request.resource.data.displayName is string && request.resource.data.displayName.size() <= 100
+            && (request.resource.data.role == 'volunteer'
+                || (me == 'manager' && request.resource.data.role == 'coordinator')))
+          // gebiedsbeheerder: vrijwilligers en coördinatoren in zijn gebied
+          || (me == 'manager' && resource.data.get('role', '') in ['volunteer', 'coordinator']
+            && request.resource.data.get('role', '') in ['volunteer', 'coordinator']
+            && onlyChanges(['role', 'zones', 'simpleMode'])
+            && removed.hasOnly(userZones())
+            && (before.hasAny(userZones()) || after.hasAny(userZones())))
+          // coördinator: vrijwilliger toevoegen aan zijn gebied (niet weghalen) en eenvoudige modus
+          || (me == 'coordinator' && resource.data.get('role', '') == 'volunteer'
+            && onlyChanges(['zones', 'simpleMode'])
+            && removed.size() == 0
+            && (before.hasAny(userZones()) || after.hasAny(userZones())))
+        );
     }
 
     function userZones() {
@@ -216,7 +259,11 @@ service cloud.firestore {
     match /maps/{year}/{group}/data/polygons/{docId} {
       allow read: if isAccepted() && canWriteZone(group);
       allow create: if isAreaManagerIn(request.resource.data.zoneId) && polyOk();
-      allow update: if isAreaManagerIn(request.resource.data.zoneId) && isAreaManagerIn(resource.data.zoneId) && polyOk();
+      allow update: if (isAreaManagerIn(request.resource.data.zoneId) && isAreaManagerIn(resource.data.zoneId) && polyOk())
+        // Fix 306: coördinator van dit deelgebied koppelt vrijwilligers
+        || (isAccepted() && myRole() == 'coordinator' && canWriteZone(resource.data.zoneId)
+            && resource.data.get('coordUid', '') == request.auth.uid
+            && onlyChanges(['volunteerUids']) && polyOk());
       allow delete: if isAreaManagerIn(resource.data.zoneId);
     }
 
@@ -243,7 +290,8 @@ service cloud.firestore {
       // Iedereen: eigen verwijderverzoek. Nooit je eigen rol.
       allow update: if isAdmin()
         || (isSignedIn() && request.auth.uid == uid
-            && onlyChanges(['deletionRequested','deletionRequestedAt']));
+            && onlyChanges(['deletionRequested','deletionRequestedAt']))
+        || (isAccepted() && staffUserEditOk(uid)); // Fix 306
       allow delete: if isAdmin();
     }
 
@@ -251,13 +299,18 @@ service cloud.firestore {
     // beoordelen. Lezen: beheerder of de aanvrager zelf. Aanmaken: alleen eigen document.
     // Verwijderen: beheerder (bij accepteren/weigeren). Geen updates.
     match /accessRequests/{uid} {
-      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+      // Fix 306: ook gebiedsbeheerder en coördinator lezen aanvragen (om te beoordelen)
+      allow read: if isAdmin() || (isAccepted() && myRole() in ['manager', 'coordinator'])
+        || (isSignedIn() && request.auth.uid == uid);
       allow create: if isSignedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['name','place','reason','email','createdAt'])
         && request.resource.data.name is string && request.resource.data.name.size() <= 100
         && request.resource.data.place is string && request.resource.data.place.size() <= 100
         && request.resource.data.reason is string && request.resource.data.reason.size() <= 500;
-      allow delete: if isAdmin();
+      // Fix 306: staf mag wissen zodra de aanvraag geaccepteerd is
+      allow delete: if isAdmin()
+        || (isAccepted() && myRole() in ['manager', 'coordinator']
+            && get(/databases/$(database)/documents/roles/$(uid)).data.get('role', 'pending') != 'pending');
     }
 
     match /config/{docId} {
@@ -276,11 +329,19 @@ service cloud.firestore {
     }
 
     match /activity/{uid}/log/{logId} {
-      // Gebruiker schrijft en leest eigen activiteit (Fix 296: opmerking max 5000 tekens)
+      // eigen actielog; anderen (behalve admin) lezen alleen via zoneActivity (Fix 306)
       allow read, delete: if isSignedIn() && request.auth.uid == uid;
       allow create, update: if isSignedIn() && request.auth.uid == uid && noteOk();
-      // Admin en manager lezen activiteit van alle gebruikers
-      allow read: if isAdmin() || (isSignedIn() && myRole() in ['manager', 'coordinator']);
+      allow read: if isAdmin();
+    }
+
+    // Fix 306: kopie van het actielog per gebied — alleen staf van dát gebied leest mee
+    match /zoneActivity/{zone}/log/{logId} {
+      allow create: if isMemberIn(zone) && request.resource.data.uid == request.auth.uid
+        && request.resource.data.zone == zone && noteOk()
+        && request.resource.data.keys().size() <= 20;
+      allow read: if isStaffIn(zone);
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
     }
   }
 }

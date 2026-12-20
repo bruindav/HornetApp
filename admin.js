@@ -1,4 +1,4 @@
-// admin.js — Fix 304
+// admin.js — Fix 306
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -31,7 +31,7 @@ import { escHtml as _escHtml } from './escape.js';
 const ADMIN_ACTIONS = new Set([
   'adminEditName', 'adminProcessDeletion', 'adminOpenAcceptDialog', 'adminRejectUser',
   'adminDeleteUser', 'adminSetRole', 'adminSetSimpleMode', 'adminRemoveZone', 'adminAddZone',
-  'adminCloseAcceptDialog', '_editZone', '_deleteZone',
+  'adminCloseAcceptDialog', '_editZone', '_deleteZone', 'adminFindVolunteer',
 ]);
 // Klik-actie: <button ${_call('adminEditName', uid, naam)}>
 function _call(name, ...args) {
@@ -123,6 +123,14 @@ let _unsubUsers = null;
 let _unsubRequests = null, _requests = {}, _lastUsers = null; // Fix 285
 let _adminUid   = null;
 let _adminRole  = '';
+// Fix 306: gebiedsbeheerder en deelgebied-coördinator beheren vrijwilligers in hun eigen gebieden
+let _foundVolunteers = new Set(); // via e-mail gevonden gebruikers die (nog) niet in zijn gebieden zitten
+function _staffView() { return _adminRole === 'manager' || _adminRole === 'coordinator'; }
+function _myZones() {
+  const me = (_lastUsers || []).find(u => u.uid === _adminUid);
+  return Array.isArray(me?.zones) ? me.zones : [];
+}
+const _zNorm = z => String(z || '').replace('Hoornaar_', '');
 
 // ======================= Overlay =======================
 function createOverlay() {
@@ -267,9 +275,11 @@ export async function openAdminOverlay(callerRole) {
 
   // Admin-only tabs tonen/verbergen
   document.querySelectorAll('.adm-tab-admin').forEach(tab => {
-    // Gebieden tab ook zichtbaar voor coördinator
+    // Gebieden tab ook voor gebiedsbeheerder; Gebruikers (Fix 306) ook voor deelgebied-coördinator
     if (tab.dataset.tab === 'gebieden') {
       tab.style.display = (isAdmin || isManager) ? '' : 'none';
+    } else if (tab.dataset.tab === 'users') {
+      tab.style.display = (isAdmin || isManager || myRole === 'coordinator') ? '' : 'none';
     } else {
       tab.style.display = isAdmin ? '' : 'none';
     }
@@ -291,7 +301,7 @@ export async function openAdminOverlay(callerRole) {
     if (overzichtTab) overzichtTab.classList.add('active');
     const footer = document.getElementById('admin-footer');
     if (footer) footer.style.display = 'none';
-    if (myRole === 'manager') startListening(); // nodig voor Gebieden tab
+    if (myRole === 'manager' || myRole === 'coordinator') startListening(); // Gebieden- en Gebruikers-tab
     openOverzichtTab();
   } else {
     setAdminBody(`<p style="color:red;padding:12px">Geen toegang. Jouw rol is: "${myRole}"</p>`);
@@ -328,9 +338,22 @@ function renderTable(users) {
   const usersTabActive = document.querySelector('.adm-tab[data-tab="users"]')?.classList.contains('active');
   if (!usersTabActive) return;
 
-  if (!users.length) {
+  const staff = _staffView();
+  if (!users.length && !staff) {
     setAdminBody('<p style="color:#64748b;padding:12px">Nog geen gebruikers.</p>');
     return;
+  }
+  // Fix 306: gebiedsbeheerder ziet aanmeldingen + vrijwilligers en coördinatoren in zijn gebieden;
+  // coördinator ziet aanmeldingen + vrijwilligers in zijn gebieden (+ via e-mail gevonden)
+  const myZones = staff ? _myZones() : [];
+  const myZonesNorm = myZones.map(_zNorm);
+  const isMgr = _adminRole === 'manager';
+  if (staff) {
+    const roleOk = isMgr ? ['volunteer', 'coordinator'] : ['volunteer'];
+    users = users.filter(u => u.uid !== _adminUid && (
+      !u.role || u.role === 'pending' ||
+      (roleOk.includes(u.role) && ((u.zones || []).some(z => myZonesNorm.includes(_zNorm(z))) || _foundVolunteers.has(u.uid)))
+    ));
   }
 
   users.sort((a, b) => {
@@ -350,11 +373,12 @@ function renderTable(users) {
       <td>
         <div style="display:flex;align-items:center;gap:6px">
           <span id="dn-text-${u.uid}"><strong>${u.displayName ? _escHtml(u.displayName) : '<em style="color:#94a3b8">geen naam</em>'}</strong></span>
-          <button class="adm-btn-icon" title="Naam bewerken" ${_call('adminEditName', u.uid, u.displayName || '')}>✏️</button>
+          ${staff ? '' : `<button class="adm-btn-icon" title="Naam bewerken" ${_call('adminEditName', u.uid, u.displayName || '')}>✏️</button>`}
         </div>
         <div class="adm-muted">${_escHtml(u.email || u.uid)}</div>
         ${isSelf ? '<div style="color:#0aa879;font-size:11px">(jouw account)</div>' : ''}
-        ${u.deletionRequested ? `<div style="color:#dc2626;font-size:11px;margin-top:3px">⚠️ Verwijdering aangevraagd
+        ${staff && !isPending ? (() => { const sa = (window.__hzSubareasOf?.(u.uid) || []); return `<div class="adm-muted" style="margin-top:3px">🗺️ Deelgebied: ${sa.length ? _escHtml(sa.join(', ')) : 'nog niet gekoppeld'}</div>`; })() : ''}
+        ${u.deletionRequested && !staff ? `<div style="color:#dc2626;font-size:11px;margin-top:3px">⚠️ Verwijdering aangevraagd
           <button ${_call('adminProcessDeletion', u.uid, u.displayName || u.email || '')}
             style="margin-left:6px;padding:2px 7px;font-size:11px;border-radius:4px;border:1px solid #fca5a5;background:#fff;color:#dc2626;cursor:pointer">
             Verwerken
@@ -375,8 +399,24 @@ function renderTable(users) {
           </div>` : '<div class="adm-muted" style="margin-top:6px">Geen aanvraaggegevens opgegeven</div>'}
           <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
             <button class="adm-btn-accept" ${_call('adminOpenAcceptDialog', u.uid, u.email || '', u.displayName || '')}>✓ Accepteren</button>
-            <button class="adm-btn-reject" ${_call('adminRejectUser', u.uid, u.displayName || u.email || '')}>✕ Weigeren</button>
+            ${staff ? '' : `<button class="adm-btn-reject" ${_call('adminRejectUser', u.uid, u.displayName || u.email || '')}>✕ Weigeren</button>`}
           </div>
+        </td>`;
+    } else if (staff) {
+      // Fix 306: gebiedsbeheerder kiest vrijwilliger/coördinator; coördinator ziet alleen de rol
+      const roleCtl = isMgr
+        ? `<select class="adm-sel" ${_change('adminSetRole', u.uid)}>
+             <option value="volunteer" ${u.role==='volunteer'?'selected':''}>👤 Vrijwilliger</option>
+             <option value="coordinator" ${u.role==='coordinator'?'selected':''}>🧭 Deelgebied-coördinator</option>
+           </select>`
+        : `<span>${u.role === 'coordinator' ? '🧭 Deelgebied-coördinator' : '👤 Vrijwilliger'}</span>`;
+      rolCell = `
+        <td>
+          ${roleCtl}
+          <label style="display:flex;align-items:center;gap:5px;margin-top:8px;font-size:12px;color:#475569;cursor:pointer">
+            <input type="checkbox" ${u.simpleMode ? 'checked' : ''} ${_change('adminSetSimpleMode', u.uid)}/>
+            🧩 Eenvoudige modus
+          </label>
         </td>`;
     } else {
       const deleteBtn = isAccepted && !isSelf
@@ -399,11 +439,14 @@ function renderTable(users) {
     }
 
     // --- Zones-cel ---
+    // Fix 306: staf raakt alleen zijn eigen gebieden; alleen de gebiedsbeheerder mag weghalen
+    const canTouch = (z) => !staff || myZones.includes(z);
+    const canRemove = (z) => !staff || (isMgr && myZones.includes(z));
     const zoneTags = zones.map(z => `
-      <span class="adm-tag">${_escHtml(z.replace('Hoornaar_',''))}
-        <button class="adm-tag-rm" ${_call('adminRemoveZone', u.uid, z)}>×</button>
+      <span class="adm-tag" ${canTouch(z) ? '' : 'style="opacity:.55" title="Niet jouw gebied"'}>${_escHtml(z.replace('Hoornaar_',''))}
+        ${canRemove(z) && !(staff && isPending) ? `<button class="adm-tag-rm" title="Uit dit gebied halen" ${_call('adminRemoveZone', u.uid, z)}>×</button>` : ''}
       </span>`).join('');
-    const available = KNOWN_ZONES.filter(z => !zones.includes(z));
+    const available = (staff && isPending) ? [] : (staff ? myZones : KNOWN_ZONES).filter(z => !zones.includes(z));
     const zoneAdd = available.length
       ? `<div class="adm-zone-add">
            <select id="zadd-${u.uid}">
@@ -411,16 +454,29 @@ function renderTable(users) {
            </select>
            <button ${_call('adminAddZone', u.uid)}>+ Gebied</button>
          </div>`
-      : '<span class="adm-muted">Alle gebieden toegewezen</span>';
+      : ((staff && isPending) ? '' : `<span class="adm-muted">${staff ? 'Al je gebieden toegewezen' : 'Alle gebieden toegewezen'}</span>`);
 
     return `<tr class="${isPending?'adm-row-pending':''}">${nameCell}${rolCell}<td><div class="adm-zones">${zoneTags}${zoneAdd}</div></td></tr>`;
   }).join('');
 
-  setAdminBody(`
-    <table class="adm-table">
+  const staffHeader = staff ? `
+    <div style="padding:10px 12px;margin:4px 0 12px;background:#ecfdf5;border-radius:8px;font-size:13px;color:#065f46;line-height:1.5">
+      Je ziet nieuwe aanmeldingen en de ${isMgr ? 'vrijwilligers en coördinatoren' : 'vrijwilligers'} in jouw gebieden
+      (${myZones.length ? myZones.map(z => _escHtml(_zNorm(z))).join(', ') : 'nog geen gebieden toegewezen'}).
+      ${isMgr ? 'Met × haal je iemand uit jouw gebied.' : 'Vrijwilligers uit je gebied halen doet de gebiedsbeheerder.'}
+      Koppelen aan een deelgebied: lang drukken op het deelgebied → 👥 Vrijwilligers koppelen.
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+      <input id="adm-find-email" type="email" placeholder="E-mailadres van vrijwilliger" maxlength="200"
+        style="flex:1;min-width:180px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
+      <button ${_call('adminFindVolunteer')} style="padding:7px 14px;border:0;border-radius:6px;background:#0aa879;color:#fff;font-weight:600;cursor:pointer">Zoeken</button>
+    </div>
+    <div id="adm-find-msg" class="adm-muted" style="margin-bottom:10px"></div>` : '';
+  setAdminBody(`${staffHeader}
+    ${rows ? `<table class="adm-table">
       <thead><tr><th>Gebruiker</th><th>Rol</th><th>Gebieden</th></tr></thead>
       <tbody>${rows}</tbody>
-    </table>`);
+    </table>` : '<p style="color:#64748b;padding:12px">Nog geen aanmeldingen of vrijwilligers in jouw gebieden.</p>'}`);
 }
 
 // ======================= Accepteer-dialoog =======================
@@ -439,7 +495,8 @@ window.adminOpenAcceptDialog = async (uid, email, currentName) => {
     });
   } catch{}
 
-  const zonesOptions = KNOWN_ZONES.map(z => {
+  const staff = _staffView(); // Fix 306
+  const zonesOptions = (staff ? _myZones() : KNOWN_ZONES).map(z => {
     const mgr = managerMap[z];
     const hint = mgr ? `<span style="font-size:11px;color:#94a3b8;margin-left:4px">(${_escHtml(mgr)})</span>` : '';
     return `<label style="display:block;margin:3px 0">
@@ -466,9 +523,8 @@ window.adminOpenAcceptDialog = async (uid, email, currentName) => {
         <span style="font-size:13px;color:#475569">Rol</span>
         <select id="adm-acc-role" style="display:block;width:100%;margin-top:4px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px">
           <option value="volunteer">👤 Vrijwilliger</option>
-          <option value="coordinator">🧭 Deelgebied-coördinator</option>
-          <option value="manager">🗂️ Gebiedsbeheerder</option>
-          <option value="admin">⭐ Admin</option>
+          ${_adminRole === 'coordinator' ? '' : '<option value="coordinator">🧭 Deelgebied-coördinator</option>'}
+          ${staff ? '' : '<option value="manager">🗂️ Gebiedsbeheerder</option><option value="admin">⭐ Admin</option>'}
         </select>
       </label>
 
@@ -494,6 +550,8 @@ window.adminOpenAcceptDialog = async (uid, email, currentName) => {
     const role  = document.getElementById('adm-acc-role').value;
     const zones = [...document.querySelectorAll('#adm-accept-dialog input[name="adz"]:checked')]
                     .map(cb => cb.value);
+    if (staff && !zones.length) { alert('Kies minstens één gebied.'); return; } // Fix 306
+    if (name.length > 100) { alert('Naam is te lang (max 100 tekens).'); return; }
     dlg.remove();
     await adminConfirmAccept(uid, email, name, role, zones);
   });
@@ -506,7 +564,7 @@ async function adminConfirmAccept(uid, email, name, role, zones) {
     try { await deleteDoc(doc(db, 'accessRequests', uid)); } catch {}
     await sendWelcomeEmail(email, name, role, zones);
   } catch (e) {
-    alert(`Accepteren mislukt: ${e.message}`);
+    alert('Accepteren mislukt.');
   }
 }
 
@@ -1737,6 +1795,22 @@ Doorgaan?`
   } catch (e) {
     alert(`Gebied toevoegen mislukt: ${e.message}`);
   }
+};
+
+// Fix 306: staf zoekt een vrijwilliger op e-mailadres om aan zijn gebied toe te voegen
+window.adminFindVolunteer = () => {
+  const inp = document.getElementById('adm-find-email');
+  const say = (t) => { const m = document.getElementById('adm-find-msg'); if (m) m.textContent = t; };
+  const email = (inp?.value || '').trim().toLowerCase();
+  if (!email) { say('Vul een e-mailadres in.'); return; }
+  const u = (_lastUsers || []).find(x => (x.email || '').toLowerCase() === email);
+  if (!u) { say('Geen gebruiker met dit e-mailadres. Laat de persoon zich eerst registreren in de app.'); return; }
+  if (!u.role || u.role === 'pending') { say('Deze persoon wacht nog op acceptatie — zie de aanmeldingen in de lijst.'); return; }
+  const ok = _adminRole === 'manager' ? ['volunteer', 'coordinator'] : ['volunteer'];
+  if (!ok.includes(u.role)) { say('Deze persoon heeft een andere rol; dat regelt de admin.'); return; }
+  _foundVolunteers.add(u.uid);
+  renderTable((_lastUsers || []).map(x => ({ ...x, requestInfo: _requests[x.uid] })));
+  say(`Gevonden: ${u.displayName || u.email}. Kies hieronder een gebied en klik op "+ Gebied".`);
 };
 
 window.adminRemoveZone = async (uid, zone) => {

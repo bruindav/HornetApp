@@ -1,4 +1,4 @@
-// changelog.js — Fix 305 — HoornaarZoeken
+// changelog.js — Fix 306 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 306', date: '2026-12-20',
+    category: 'Beheer',
+    text: 'Gebiedsbeheerder en coördinator beheren vrijwilligers in hun gebied; vrijwilligers koppelen aan deelgebieden; kaart opent op je deelgebied'
+  },
   {
     version: 'Fix 305', date: '2026-12-20',
     category: 'Gebieden',
