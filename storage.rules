@@ -1,4 +1,10 @@
-// storage.rules — Fix 296 (eerder: Fix 212/213)
+// storage.rules — Fix 312 (eerder: Fix 296, 212/213)
+// Wijziging t.o.v. Fix 296:
+// - Foto's downloaden alleen voor ingelogde gebruikers (was: iedereen, ook niet ingelogd)
+// - De lijst van alle foto's opvragen alleen voor de admin (nodig voor opruimen)
+// - Verwijderen ook door de admin bij niet-gekoppelde foto's (was al zo)
+//
+// Fix 296:
 // Wijziging t.o.v. Fix 213:
 // - Uploaden alleen met je eigen uid als 'uploadedBy' in de metadata
 // - Een bestaande foto overschrijven kan niet meer
@@ -11,14 +17,21 @@ service firebase.storage {
 
     function isSignedIn() { return request.auth != null; }
 
+    function isAdmin() {
+      return isSignedIn() &&
+        firestore.get(/databases/(default)/documents/roles/$(request.auth.uid)).data.role == 'admin';
+    }
+
     function isAdminOrManager() {
       return isSignedIn() &&
         firestore.get(/databases/(default)/documents/roles/$(request.auth.uid)).data.role in ['admin', 'manager'];
     }
 
     match /action-photos/{fileName} {
-      // Lezen: de app toont foto's via de download-link (met token); dit blijft zoals het was
-      allow read: if true;
+      // Fix 312: losse foto ophalen alleen ingelogd; download-links met token blijven werken
+      allow get: if isSignedIn();
+      // Fix 312: de hele lijst opvragen alleen door de admin (opruimen)
+      allow list: if isAdmin();
       // Nieuwe foto: ingelogd, max 8MB, echt een afbeelding, jezelf als uploader
       allow create: if isSignedIn()
         && request.resource.size < 8 * 1024 * 1024

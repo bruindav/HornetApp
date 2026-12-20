@@ -1,4 +1,4 @@
-// app-core.js — Fix 311
+// app-core.js — Fix 313
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -69,6 +69,14 @@ import {
   listComments, addComment, deleteComment, // Fix 310
   saveSearchCircleToCloud, deleteSearchCircleFromCloud
 } from "./sync-engine.js";
+// ======================= Fix 313: testversie nieuw beheerscherm =======================
+// Aan met ?beheer=nieuw achter het adres, uit met ?beheer=oud (onthouden op dit toestel).
+try {
+  const _bp = new URLSearchParams(location.search).get('beheer');
+  if (_bp === 'nieuw') localStorage.setItem('hz_beheer_nieuw', '1');
+  if (_bp === 'oud') localStorage.removeItem('hz_beheer_nieuw');
+  if (_bp) { const u = new URL(location.href); u.searchParams.delete('beheer'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
+} catch {}
 // ======================= Kleine helpers =======================
 function $(id) { return document.getElementById(id); }
 function on(el, ev, fn) { if (el) el.addEventListener(ev, fn, { passive: true }); }
@@ -3630,6 +3638,18 @@ function _subareasOf(uid){
   return _areaPolygons().filter(l => (l._props?.volunteerUids || []).includes(uid) || l._props?.coordUid === uid);
 }
 window.__hzSubareasOf = (uid) => _subareasOf(uid).map(l => l._props?.label || '(geen naam)');
+// Fix 313: deelgebieden van het open gebied voor het nieuwe beheerscherm, en (ont)koppelen
+window.__hzSubareasAll = () => _areaPolygons().map(l => ({ id: l._props?.id, label: l._props?.label || '(geen naam)', coordUid: l._props?.coordUid || null, volunteerUids: [...(l._props?.volunteerUids || [])] }));
+window.__hzToggleVolunteer = async (polyId, uid, on) => {
+  const l = _areaPolygons().find(x => x._props?.id === polyId);
+  if (!l || !_canLinkVolunteers(l)) throw new Error('geen recht');
+  const set = new Set(l._props.volunteerUids || []);
+  if (on) set.add(uid); else set.delete(uid);
+  const uids = [...set].slice(0, 300);
+  await patchPolygonInCloud(polyId, { volunteerUids: uids });
+  l._props.volunteerUids = uids;
+};
+window.__hzMyUid = () => auth.currentUser?.uid || null;
 // Fix 306: kaart opent op het eigen deelgebied (één keer per gebied/jaar na het laden)
 let _fitDoneFor = null;
 function _maybeFitToMySubareas(){
@@ -5865,6 +5885,15 @@ async function _loadZoneManagers() {
       }
     });
     console.log('[app] zone managers geladen:', Object.keys(_zoneManagers).length, 'zones');
+    // Fix 313 (testversie): rood tellertje op ⚙️ bij nieuwe aanmeldingen voor jouw gebied
+    if (localStorage.getItem('hz_beheer_nieuw') === '1') setTimeout(() => {
+      if (!isStaff()) return;
+      let n = 0;
+      snap.forEach(d => { const x = d.data(); if (x.role === 'pending' && (_currentRole === 'admin' || _currentZones.includes(normalizeZone(x.requestedZone || '')))) n++; });
+      const btn = document.getElementById('btn-admin'); if (!btn) return;
+      btn.querySelector('.hz-badge')?.remove();
+      if (n) { const b = document.createElement('span'); b.className = 'hz-badge'; b.textContent = String(n); btn.appendChild(b); }
+    }, 2500);
   } catch(e) {
     console.warn('[app] _loadZoneManagers fout:', e);
   }

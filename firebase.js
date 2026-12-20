@@ -1,9 +1,9 @@
-// firebase.js — Fix 298
+// firebase.js — Fix 312
 import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup,
          createUserWithEmailAndPassword, signInWithEmailAndPassword,
          sendPasswordResetEmail } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject }
+import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject, list, getMetadata }
   from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js';
 import { firebaseConfig } from './config.js';
 
@@ -75,4 +75,18 @@ export async function uploadActionPhoto(blob, path) {
 }
 export async function deleteActionPhoto(path) {
   try { await deleteObject(ref(storage, path)); } catch { /* al weg, of nooit bestaan — negeren */ }
+}
+
+// Fix 312: alle foto's in de opslag opsommen (alleen admin mag 'list'), met grootte en datum
+export async function listActionPhotos() {
+  const out = []; let pageToken;
+  do {
+    const res = await list(ref(storage, 'action-photos'), { maxResults: 1000, pageToken });
+    for (const it of res.items) {
+      try { const m = await getMetadata(it); out.push({ path: it.fullPath, size: m.size || 0, created: Date.parse(m.timeCreated) || 0 }); }
+      catch { out.push({ path: it.fullPath, size: 0, created: 0 }); }
+    }
+    pageToken = res.nextPageToken;
+  } while (pageToken);
+  return out;
 }
