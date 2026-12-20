@@ -3,7 +3,7 @@
 // Zo ja: een melding die blijft staan tot de gebruiker op "Bijwerken" tikt. Bijwerken haalt
 // alle app-bestanden vers op (de browser bewaart ze anders tot 10 minuten) en herlaadt.
 const FILES = [
-  './index.html', './changelog.js', './app.css', './main.js', './app-core.js', './admin.js',
+  './index.html', './changelog.js', './app.css', './admin.css', './main.js', './app-core.js', './admin.js',
   './sync-engine.js', './firebase.js', './escape.js', './icons.js', './config.js', './update-check.js'
 ];
 function currentVersion() {

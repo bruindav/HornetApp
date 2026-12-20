@@ -1,4 +1,4 @@
-// app-core.js — Fix 310
+// app-core.js — Fix 311
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -9,11 +9,11 @@
 // 
 // ----------------------------------------------------------------------------
 import { auth, uploadActionPhoto, deleteActionPhoto } from './firebase.js';
-import { getFirestore, doc, getDoc, setDoc, collection, getDocs, addDoc, query, orderBy, where, limit, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, doc, getDoc, setDoc, collection, getDocs, addDoc, query, orderBy, where, limit, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { app } from './firebase.js';
 import { MAPBOX_TOKEN } from './config.js';
 import { IMG, iconHtml } from './icons.js';
-import { escHtml, safeColor, safeUrl } from './escape.js'; // Fix 295
+import { escHtml, safeColor, safeUrl, emailHash } from './escape.js'; // Fix 295 / 311
 const _db = getFirestore(app);
 
 // displayName van ingelogde gebruiker (opgehaald uit roles/{uid})
@@ -1865,7 +1865,8 @@ async function _persistAction(type, meta, markerId, latlng, memEntry) {
     await addDoc(collection(_db, 'activity', uid, 'log'), _entry);
     // Fix 306: kopie per gebied, zodat beheerders/coördinatoren alleen acties van hún gebied
     // kunnen lezen (de regels zijn dan afdwingbaar op het pad zoneActivity/<gebied>)
-    if (zone) { try { await addDoc(collection(_db, 'zoneActivity', zone, 'log'), { ..._entry, uid }); } catch {} }
+    // Fix 311: verloopt na 30 dagen (Firestore TTL-beleid op veld expireAt ruimt hem op)
+    if (zone) { try { await addDoc(collection(_db, 'zoneActivity', zone, 'log'), { ..._entry, uid, expireAt: Timestamp.fromMillis(Date.now() + 30 * 86400000) }); } catch {} }
   } catch(e) { console.warn('[activity] opslaan mislukt'); }
 }
 
@@ -5849,16 +5850,16 @@ async function _loadZoneManagers() {
     snap.forEach(d => {
       const data = d.data();
       if (data.role === 'volunteer') { // Fix 306
-        _volunteers[d.id] = { name: data.displayName || data.email || '?', zones: (data.zones || []).map(z => normalizeZone(z)) };
+        _volunteers[d.id] = { name: data.displayName || '?', zones: (data.zones || []).map(z => normalizeZone(z)) };
       }
       if (data.role === 'coordinator') { // Fix 303
-        _coordinators[d.id] = { name: data.displayName || data.email || '?', zones: (data.zones || []).map(z => normalizeZone(z)) };
+        _coordinators[d.id] = { name: data.displayName || '?', zones: (data.zones || []).map(z => normalizeZone(z)) };
       }
       if (data.role === 'manager' && Array.isArray(data.zones)) {
         data.zones.forEach(z => {
           const norm = normalizeZone(z);
           if (norm && !_zoneManagers[norm]) {
-            _zoneManagers[norm] = data.displayName || data.email || '?';
+            _zoneManagers[norm] = data.displayName || '?';
           }
         });
       }
@@ -6080,9 +6081,12 @@ async function _initUserRole() {
           email: email || '', createdAt: new Date().toISOString(),
         });
       } catch (e) { console.warn('[app] aanvraaggegevens opslaan mislukt', e); }
+      // Fix 311: e-mailadres niet meer in de openbare rollenlijst, maar afgeschermd in userPrivate
+      try { await setDoc(doc(_db, 'userPrivate', uid), { email: email || '' }); }
+      catch (e) { console.warn('[app] privégegevens opslaan mislukt'); }
       await setDoc(ref, {
         role:        'pending',
-        email:       email || '',
+        emailHash:   await emailHash(email || ''),
         displayName: auth.currentUser?.displayName || reqInfo.name || '',
         requestedZone: reqInfo.zone || '', // Fix 308
         createdAt:   new Date().toISOString(),
