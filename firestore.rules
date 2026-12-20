@@ -1,4 +1,9 @@
-// firestore.rules — Fix 318
+// firestore.rules — Fix 320
+// Wijziging t.o.v. Fix 318:
+// - Oude registraties zonder veld zoneId: het gebied komt dan uit het pad (maps/<jaar>/<gebied>);
+//   zo kunnen oude lokpotten, lijnen en zoekbogen weer bijgewerkt worden. zoneId mag niet wijzigen.
+//
+// Fix 318:
 // Wijziging t.o.v. Fix 315:
 // - Lokpot: iedereen in het gebied mag 'veel activiteit' en 'betrouwbare hoornaar' bijwerken
 //
@@ -138,8 +143,10 @@ service cloud.firestore {
       return resource.data.get('createdAt', null) is timestamp
         && request.time < resource.data.createdAt + duration.value(7, 'd');
     }
-    function sameZone() {
-      return canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId);
+    // Fix 320: gebied uit het pad; oude documenten zonder zoneId tellen als dat gebied
+    function sameZone(group) {
+      return canWriteZone(group)
+        && request.resource.data.get('zoneId', group) == resource.data.get('zoneId', group);
     }
 
     // Fix 296: opmerking maximaal 5000 tekens (leeg/ontbrekend mag)
@@ -239,14 +246,14 @@ service cloud.firestore {
       allow read: if isAccepted() && canWriteZone(group);
       allow create: if isAdmin() || noteOk() && isMemberIn(request.resource.data.zoneId) && createdOk()
         && inBounds(year, group);
-      allow update: if isAdmin() || noteOk() && isAccepted() && sameZone() && keepsCreator()
+      allow update: if isAdmin() || noteOk() && isAccepted() && sameZone(group) && keepsCreator()
         && (samePlace() || inBounds(year, group))
         // lokpot met zichtlijnen mag niet verplaatst worden (zichtlijnen verliezen dan hun waarde)
         && (resource.data.type != 'lokpot'
             || resource.data.get('hasLines', false) != true
             || (request.resource.data.lat == resource.data.lat && request.resource.data.lng == resource.data.lng))
         && (
-        isStaffIn(resource.data.zoneId)
+        isStaffIn(resource.data.get('zoneId', group))
         || resource.data.type in ['vlag', 'vpin']
         // iedereen in het gebied mag de vlag 'heeft zichtlijnen' op een lokpot zetten
         || (resource.data.type == 'lokpot' && onlyChanges(['hasLines']) && request.resource.data.hasLines is bool)
@@ -255,8 +262,8 @@ service cloud.firestore {
             && onlyChanges(['activityAt', 'activityBy', 'reliable', 'reliableAt', 'reliableBy']))
         || (isOwner() && (withinWeek() || resource.data.type in ['val', 'lokpot']))
       );
-      allow delete: if isAdmin() || isMemberIn(resource.data.zoneId) && (
-        isStaffIn(resource.data.zoneId)
+      allow delete: if isAdmin() || isMemberIn(resource.data.get('zoneId', group)) && (
+        isStaffIn(resource.data.get('zoneId', group))
         || resource.data.type in ['vlag', 'vpin']
         || (isOwner() && withinWeek())
       );
@@ -268,11 +275,11 @@ service cloud.firestore {
       allow create: if isAdmin() || noteOk() && isMemberIn(request.resource.data.zoneId) && createdOk()
         && (request.resource.data.get('potMarkerId', null) == null
             || get(/databases/$(database)/documents/maps/$(year)/$(group)/data/markers/$(request.resource.data.potMarkerId)).data.get('hasLines', false) == true);
-      allow update: if isAdmin() || noteOk() && isAccepted() && sameZone() && keepsCreator() && (
-        isStaffIn(resource.data.zoneId) || (isOwner() && withinWeek())
+      allow update: if isAdmin() || noteOk() && isAccepted() && sameZone(group) && keepsCreator() && (
+        isStaffIn(resource.data.get('zoneId', group)) || (isOwner() && withinWeek())
       );
-      allow delete: if isAdmin() || isMemberIn(resource.data.zoneId) && (
-        isStaffIn(resource.data.zoneId) || (isOwner() && withinWeek())
+      allow delete: if isAdmin() || isMemberIn(resource.data.get('zoneId', group)) && (
+        isStaffIn(resource.data.get('zoneId', group)) || (isOwner() && withinWeek())
         // de lokpot is verwijderd → zichtlijnen (ook van anderen) mogen mee
         || (resource.data.get('potMarkerId', null) is string
             && !exists(/databases/$(database)/documents/maps/$(year)/$(group)/data/markers/$(resource.data.potMarkerId)))
@@ -283,11 +290,11 @@ service cloud.firestore {
     match /maps/{year}/{group}/data/sectors/{docId} {
       allow read: if isAccepted() && canWriteZone(group);
       allow create: if isAdmin() || isMemberIn(request.resource.data.zoneId) && createdOk();
-      allow update: if isAdmin() || isAccepted() && sameZone() && keepsCreator() && (
-        isStaffIn(resource.data.zoneId) || (isOwner() && withinWeek())
+      allow update: if isAdmin() || isAccepted() && sameZone(group) && keepsCreator() && (
+        isStaffIn(resource.data.get('zoneId', group)) || (isOwner() && withinWeek())
       );
-      allow delete: if isAdmin() || isMemberIn(resource.data.zoneId) && (
-        isStaffIn(resource.data.zoneId) || (isOwner() && withinWeek())
+      allow delete: if isAdmin() || isMemberIn(resource.data.get('zoneId', group)) && (
+        isStaffIn(resource.data.get('zoneId', group)) || (isOwner() && withinWeek())
         // de zichtlijn is verwijderd → de zoekboog mag mee
         || (resource.data.get('flightId', null) is string
             && !exists(/databases/$(database)/documents/maps/$(year)/$(group)/data/lines/$(resource.data.flightId)))
@@ -330,9 +337,9 @@ service cloud.firestore {
       allow read: if isAccepted() && canWriteZone(group);
       allow create: if isAdmin() || isMemberIn(request.resource.data.zoneId) && createdOk()
         && inBounds(year, group);
-      allow update: if isAdmin() || isAccepted() && sameZone() && keepsCreator()
+      allow update: if isAdmin() || isAccepted() && sameZone(group) && keepsCreator()
         && (samePlace() || inBounds(year, group));
-      allow delete: if isAdmin() || isMemberIn(resource.data.zoneId);
+      allow delete: if isAdmin() || isMemberIn(resource.data.get('zoneId', group));
     }
 
     match /roles/{uid} {
