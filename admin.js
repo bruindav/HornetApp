@@ -1,4 +1,4 @@
-// admin.js — Fix 308
+// admin.js — Fix 309
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -903,7 +903,7 @@ async function _renderGebiedenTab(body) {
 
       <!-- Fix 304: marge rond het gebied (gebiedsgrens) -->
       <div style="margin-top:20px;padding-top:16px;border-top:1px solid #e2e8f0">
-        <h3 style="margin:0 0 8px;font-size:14px;color:#1e293b">📏 Marge rond het gebied</h3>
+        <h3 style="margin:0 0 8px;font-size:14px;color:#1e293b">📏 Marge rond het gebied · 🌍 GBIF</h3>
         <p style="font-size:12px;color:#64748b;margin:0 0 10px">
           Meldingen kunnen alleen binnen de deelgebieden plus deze marge. Gebieden met een groot
           buitengebied kunnen een ruimere marge krijgen. Standaard 2 km; 0 = alleen binnen de deelgebieden.
@@ -914,6 +914,9 @@ async function _renderGebiedenTab(body) {
             <select id="margin-zone" style="display:block;margin-top:4px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">
               ${visibleZones.map(z => `<option value="${_escHtml(z.key)}">${_escHtml(z.label)}</option>`).join('')}
             </select>
+          </label>
+          <label style="font-size:13px;display:flex;align-items:center;gap:6px;align-self:center">
+            <input id="gbif-show" type="checkbox" checked/> 🌍 GBIF-waarnemingen tonen
           </label>
           <label style="font-size:13px">
             Marge (km)
@@ -968,6 +971,7 @@ async function _renderGebiedenTab(body) {
       const s = await getDoc(doc(db, 'config', `settings_${zoneKey}`));
       const km = s.exists() ? Number(s.data().marginKm) : NaN;
       if (mKm) mKm.value = Number.isFinite(km) ? km : 2;
+      const gb = body.querySelector('#gbif-show'); if (gb) gb.checked = !(s.exists() && s.data().showGbif === false); // Fix 309
       if (mInfo) { mInfo.textContent = ''; mInfo.style.color = '#64748b'; }
     } catch {}
   }
@@ -979,7 +983,8 @@ async function _renderGebiedenTab(body) {
     if (!Number.isFinite(v) || v < 0 || v > 25) { alert('Vul een marge in tussen 0 en 25 km'); return; }
     if (!zoneKey) { alert('Selecteer een gebied'); return; }
     try {
-      await setDoc(doc(db, 'config', `settings_${zoneKey}`), { marginKm: v }, { merge: true });
+      const showGbif = !!body.querySelector('#gbif-show')?.checked; // Fix 309: geldt voor iedereen in het gebied
+      await setDoc(doc(db, 'config', `settings_${zoneKey}`), { marginKm: v, showGbif }, { merge: true });
       const zoneName = visibleZones.find(z => z.key === zoneKey)?.label || zoneKey;
       mInfo.textContent = `✅ Opgeslagen voor ${zoneName}. De grens wordt bijgewerkt zodra dit gebied op de kaart open staat.`;
       mInfo.style.color = '#0aa879';

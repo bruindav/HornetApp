@@ -1,4 +1,4 @@
-// app-core.js — Fix 308
+// app-core.js — Fix 309
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -803,6 +803,7 @@ function initUIBindings(){
   window.addEventListener('resize', updateHeaderHeightVar, {passive:true});
   document.getElementById('btn-changelog')?.addEventListener('click', openChangelog);
   document.getElementById('btn-simple-mode')?.addEventListener('click', () => _swShowFromSidebar());
+  document.getElementById('chk-simple-default')?.addEventListener('change', (e) => _setOwnSimpleDefault(e.target.checked)); // Fix 309
   // Fix 251: opsporingsmodus-knop verhuisd naar het filtermenu, zie openFilterModal()
   const lineWeightSlider = document.getElementById('line-weight-slider');
   const lineWeightVal = document.getElementById('line-weight-val');
@@ -1676,7 +1677,6 @@ function openFilterModal(){
             </div>
           </div>
           <label style="display:flex;align-items:center;gap:8px;border-top:1px solid #e2e8f0;padding-top:10px"><input type="checkbox" id="fm_poly_outline"/> Polygonen alleen omtrek</label>
-          <label style="display:flex;align-items:center;gap:8px;padding-top:4px"><input type="checkbox" id="fm_show_gbif"/> 🌍 Verberg GBIF waarnemingen</label>
         </div>
         <div style="display:flex;gap:8px;margin-top:16px">
           <button id="fm_reset" style="flex:1;padding:8px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;font-size:13px">Reset</button>
@@ -1694,7 +1694,7 @@ function openFilterModal(){
       ['fm_hoornaar','fm_nest','fm_nest_geruimd','fm_lokpot','fm_val','fm_show_lines','fm_show_polygons'].forEach(id=>{ const el=modal.querySelector('#'+id); if(el) el.checked=true; });
       sl.value='0'; lb.textContent='Alles';
       modal.querySelector('#fm_poly_outline').checked = false;
-      modal.querySelector('#fm_show_gbif').checked = false; // uit = GBIF zichtbaar
+      // Fix 309: GBIF is geen filter meer voor de gebruiker (instelling per gebied)
     });
     // Apply
     modal.querySelector('#fm_apply').addEventListener('click', ()=>{
@@ -1706,7 +1706,7 @@ function openFilterModal(){
       });
       const dstSlider=$('f_period_slider'); if(dstSlider){ dstSlider.value=sl.value; updatePeriodLabel(+sl.value); }
       const dstOutline=$('f_poly_outline'); if(dstOutline) dstOutline.checked=modal.querySelector('#fm_poly_outline').checked;
-      const dstGbif=$('f_show_gbif'); if(dstGbif) dstGbif.checked=modal.querySelector('#fm_show_gbif').checked;
+
       applyFilters();
       refreshZoomVisibility();
       _closeFilterModal();
@@ -1727,8 +1727,6 @@ function openFilterModal(){
   if(sl && fmSl){ fmSl.value=sl.value; modal.querySelector('#fm_period_label').textContent=(PERIOD_STEPS[+sl.value]||PERIOD_STEPS[0]).label; }
   const fo=$('f_poly_outline'); const fmFo=modal.querySelector('#fm_poly_outline');
   if(fo && fmFo) fmFo.checked=fo.checked;
-  const fmGbif=modal.querySelector('#fm_show_gbif'); const dstGbifEl=$('f_show_gbif');
-  if(fmGbif && dstGbifEl) fmGbif.checked=dstGbifEl.checked;
   _updateTrackingModeButton(); // knop-uiterlijk in het (net gemaakte of hergebruikte) modal bijwerken
   modal.style.display='flex';
 }
@@ -1736,7 +1734,7 @@ function _closeFilterModal(){ const m=document.getElementById('filter-modal'); i
 function _updateFilterBadge(){
   const allTypes = ['f_type_hoornaar','f_type_nest','f_type_nest_geruimd','f_type_lokpot','f_type_val'].every(id=>$(id)?.checked!==false);
   const period = +($('f_period_slider')?.value||0);
-  const gbifOn = !!$('f_show_gbif')?.checked;
+  const gbifOn = false; // Fix 309: geen gebruikersfilter meer
   const linesOff = $('f_show_lines')?.checked===false;
   const polygonsOff = $('f_show_polygons')?.checked===false;
   const active = !allTypes || period>0 || gbifOn || linesOff || polygonsOff || _trackingMode;
@@ -2266,6 +2264,7 @@ function _areaBBox(extraM = 0){
   return { s: r6(s - dLat), n: r6(n + dLat), w: r6(w - dLng), e: r6(e + dLng) };
 }
 let _areaBoundsStored;      // undefined = nog niet geladen; null = geen grens
+let _gbifVisible = true;    // Fix 309: GBIF-waarnemingen tonen in dit gebied (config/settings_<gebied>.showGbif)
 let _areaSyncTimer = null;
 function _onPolygonsChanged(){
   clearTimeout(_areaSyncTimer);
@@ -2307,6 +2306,8 @@ async function _loadAreaBounds(zone, year){
     const km = Number(d.marginKm);
     _areaMarginM = Number.isFinite(km) && km >= 0 && km <= 25 ? km * 1000 : 2000;
     _areaBoundsStored = d[`bounds_${year}`] ?? null;
+    const g = d.showGbif !== false;
+    if (g !== _gbifVisible) { _gbifVisible = g; try { applyFilters(); } catch {} }
   } catch { _areaBoundsStored = undefined; }
 }
 function persistMarker(marker){
@@ -3737,7 +3738,7 @@ function getActiveFilters(){
     nest_geruimd: !!$('f_type_nest_geruimd')?.checked,
     lokpot: !!$('f_type_lokpot')?.checked,
     val: !!$('f_type_val')?.checked,
-    showGbif: !$('f_show_gbif')?.checked,  // checkbox = verberg, dus omgekeerd
+    showGbif: _gbifVisible,  // Fix 309: per gebied ingesteld door gebiedsbeheerder/admin
     dateFrom: isToday ? todayStr : getDateFrom(step.days),
     dateOnlyToday: isToday,
     todayStr: todayStr
@@ -4101,7 +4102,7 @@ function applyFilters(){
 // Fix 256: laatst ingestelde filters onthouden tussen sessies (lokaal per toestel).
 const FILTER_STATE_KEY = 'hornetapp_filter_state';
 const FILTER_STATE_IDS = ['f_type_hoornaar','f_type_nest','f_type_nest_geruimd','f_type_lokpot',
-  'f_type_val','f_show_lines','f_show_polygons','f_poly_outline','f_show_gbif'];
+  'f_type_val','f_show_lines','f_show_polygons','f_poly_outline'];
 function _saveFilterState(){
   try {
     const state = {};
@@ -4787,6 +4788,19 @@ function _swHide() {
   _swUpdateFab();
 }
 // Aanroepbaar vanuit de zijbalk of de FAB om terug te schakelen naar eenvoudige modus
+// Fix 309: vrijwilliger kiest zelf of de app standaard in de eenvoudige modus start
+function _syncSimpleDefaultCheckbox(){
+  const cb = document.getElementById('chk-simple-default');
+  if (cb) cb.checked = _swEffectiveSimple();
+}
+async function _setOwnSimpleDefault(on){
+  _simpleModeDefault = !!on;
+  _swSetOverride(null); // toestel-keuze vervalt: de eigen standaard geldt
+  _swUpdateFab?.();
+  try { await setDoc(doc(_db, 'roles', auth.currentUser.uid), { simpleMode: !!on }, { merge: true }); }
+  catch { alert('Opslaan mislukt.'); }
+  _syncSimpleDefaultCheckbox();
+}
 function _swShowFromSidebar() {
   _swSetOverride('simple');
   const overlay = document.getElementById('simple-wizard-overlay');
@@ -6031,6 +6045,7 @@ async function _initUserRole() {
     // Rol en zones opslaan — zones eerst herladen zodat nieuwe zones beschikbaar zijn
     _currentRole  = data?.role || '';
     _simpleModeDefault = data?.simpleMode === true; // Fix 209: door beheer ingestelde standaard (Eenvoudige modus)
+    setTimeout(_syncSimpleDefaultCheckbox, 0); // Fix 309
     updateHeaderRole(_currentRole, data?.displayName || auth.currentUser?.displayName || '');
     const rawZones = Array.isArray(data?.zones) ? data.zones : [];
     // Zones herladen om nieuwe gebieden mee te nemen, daarna filteren

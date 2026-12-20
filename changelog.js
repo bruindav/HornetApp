@@ -1,4 +1,4 @@
-// changelog.js — Fix 308 — HoornaarZoeken
+// changelog.js — Fix 309 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 309', date: '2026-12-20',
+    category: 'Algemeen',
+    text: 'Zelf kiezen of de app in de eenvoudige modus start; GBIF tonen is nu een instelling per gebied'
+  },
   {
     version: 'Fix 308', date: '2026-12-20',
     category: 'Privacy',

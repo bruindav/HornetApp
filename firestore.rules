@@ -1,4 +1,9 @@
-// firestore.rules — Fix 308
+// firestore.rules — Fix 309
+// Wijziging t.o.v. Fix 308:
+// - Gebruiker mag zijn eigen standaard 'eenvoudige modus' (simpleMode) zetten
+// - Gebiedsinstelling showGbif (ja/nee)
+//
+// Fix 308:
 // Wijziging t.o.v. Fix 307:
 // - Aanmelder kiest een gebied (roles.requestedZone, accessRequests.zone). Staf leest en accepteert
 //   alleen aanmeldingen voor zijn eigen gebied; zonder gebied ziet alleen de admin de aanvraag.
@@ -143,9 +148,10 @@ service cloud.firestore {
     }
     // Fix 304: marge rond het gebied 0–25 km
     function marginOk() {
-      return !('marginKm' in request.resource.data)
+      return (!('marginKm' in request.resource.data)
         || (request.resource.data.marginKm is number
-            && request.resource.data.marginKm >= 0 && request.resource.data.marginKm <= 25);
+            && request.resource.data.marginKm >= 0 && request.resource.data.marginKm <= 25))
+        && (!('showGbif' in request.resource.data) || request.resource.data.showGbif is bool);
     }
     // bij wijzigen alleen controleren als de plek verandert (oude meldingen blijven bewerkbaar)
     function samePlace() {
@@ -304,6 +310,8 @@ service cloud.firestore {
       allow update: if isAdmin()
         || (isSignedIn() && request.auth.uid == uid
             && onlyChanges(['deletionRequested','deletionRequestedAt']))
+        || (isAccepted() && request.auth.uid == uid
+            && onlyChanges(['simpleMode']) && request.resource.data.simpleMode is bool)
         || (isAccepted() && staffUserEditOk(uid)); // Fix 306
       allow delete: if isAdmin();
     }
