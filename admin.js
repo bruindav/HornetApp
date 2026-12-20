@@ -1,4 +1,4 @@
-// admin.js — Fix 307
+// admin.js — Fix 308
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -319,17 +319,31 @@ function startListening() {
   // Fix 285: aanvraaggegevens staan in een aparte collectie (alleen beheer kan die lezen)
   if (_unsubRequests) _unsubRequests();
   _requests = {};
-  _unsubRequests = onSnapshot(query(collection(db, 'accessRequests')), snap => {
+  // Fix 308: staf mag niet de hele collectie lezen — per aanmelding in eigen gebied apart ophalen
+  if (_staffView()) { _unsubRequests = null; }
+  else _unsubRequests = onSnapshot(query(collection(db, 'accessRequests')), snap => {
     _requests = {};
     snap.docs.forEach(d => { _requests[d.id] = d.data(); });
     if (_lastUsers) renderTable(_lastUsers.map(u => ({ ...u, requestInfo: _requests[u.uid] })));
   }, () => { /* geen leesrechten (niet-admin): aanvraaggegevens simpelweg niet tonen */ });
   _unsubUsers = onSnapshot(query(collection(db, 'roles')), snap => {
     _lastUsers = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+    if (_staffView()) _fetchStaffRequests(); // Fix 308
     renderTable(_lastUsers.map(u => ({ ...u, requestInfo: _requests[u.uid] })));
   }, err => {
     setAdminBody(`<p style="color:red;padding:12px">Fout: ${err.code} — ${err.message}</p>`);
   });
+}
+
+// Fix 308: aanvraaggegevens van aanmeldingen in eigen gebied(en) één voor één ophalen
+async function _fetchStaffRequests() {
+  const mine = _myZones().map(_zNorm);
+  const pend = (_lastUsers || []).filter(u => (!u.role || u.role === 'pending') && mine.includes(_zNorm(u.requestedZone)) && !_requests[u.uid]);
+  let changed = false;
+  for (const u of pend) {
+    try { const s = await getDoc(doc(db, 'accessRequests', u.uid)); if (s.exists()) { _requests[u.uid] = s.data(); changed = true; } } catch {}
+  }
+  if (changed) renderTable(_lastUsers.map(u => ({ ...u, requestInfo: _requests[u.uid] })));
 }
 
 // ======================= Tabel =======================
@@ -351,7 +365,8 @@ function renderTable(users) {
   if (staff) {
     const roleOk = isMgr ? ['volunteer', 'coordinator'] : ['volunteer'];
     users = users.filter(u => u.uid !== _adminUid && (
-      !u.role || u.role === 'pending' ||
+      // Fix 308: alleen aanmeldingen die voor jouw gebied gekozen hebben
+      ((!u.role || u.role === 'pending') && myZonesNorm.includes(_zNorm(u.requestedZone))) ||
       (roleOk.includes(u.role) && ((u.zones || []).some(z => myZonesNorm.includes(_zNorm(z))) || _foundVolunteers.has(u.uid)))
     ));
   }
@@ -395,6 +410,7 @@ function renderTable(users) {
             <div><strong>Naam:</strong> ${_escHtml(u.requestInfo.name)}</div>
             <div><strong>Plaats:</strong> ${_escHtml(u.requestInfo.place)}</div>
             <div><strong>Reden:</strong> ${_escHtml(u.requestInfo.reason)}</div>
+            <div><strong>Gebied:</strong> ${u.requestInfo.zone ? _escHtml(_zNorm(u.requestInfo.zone)) : 'weet niet / niet opgegeven'}</div>
             <div style="margin-top:4px;color:#92400e;font-size:11px">Wordt gewist na accepteren of weigeren.</div>
           </div>` : '<div class="adm-muted" style="margin-top:6px">Geen aanvraaggegevens opgegeven</div>'}
           <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
@@ -496,11 +512,13 @@ window.adminOpenAcceptDialog = async (uid, email, currentName) => {
   } catch{}
 
   const staff = _staffView(); // Fix 306
+  const reqZone = (_lastUsers || []).find(x => x.uid === uid)?.requestedZone || '';
   const zonesOptions = (staff ? _myZones() : KNOWN_ZONES).map(z => {
     const mgr = managerMap[z];
     const hint = mgr ? `<span style="font-size:11px;color:#94a3b8;margin-left:4px">(${_escHtml(mgr)})</span>` : '';
+    const pre = _zNorm(reqZone) && _zNorm(reqZone) === _zNorm(z) ? 'checked' : ''; // Fix 308
     return `<label style="display:block;margin:3px 0">
-      <input type="checkbox" name="adz" value="${_escHtml(z)}"> ${_escHtml(z.replace('Hoornaar_',''))}${hint}
+      <input type="checkbox" name="adz" value="${_escHtml(z)}" ${pre}> ${_escHtml(z.replace('Hoornaar_',''))}${hint}
      </label>`;
   }).join('');
 

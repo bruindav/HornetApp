@@ -1,4 +1,9 @@
-// firestore.rules — Fix 307
+// firestore.rules — Fix 308
+// Wijziging t.o.v. Fix 307:
+// - Aanmelder kiest een gebied (roles.requestedZone, accessRequests.zone). Staf leest en accepteert
+//   alleen aanmeldingen voor zijn eigen gebied; zonder gebied ziet alleen de admin de aanvraag.
+//
+// Fix 307:
 // Wijziging t.o.v. Fix 306:
 // - Bij accepteren mag ook simpleMode (nieuwe vrijwilligers starten in de eenvoudige modus)
 //
@@ -164,6 +169,7 @@ service cloud.firestore {
         && (
           // aanmelding accepteren
           (resource.data.get('role', 'pending') == 'pending'
+            && canWriteZone(resource.data.get('requestedZone', ''))
             && onlyChanges(['role', 'zones', 'displayName', 'simpleMode'])
             && request.resource.data.get('simpleMode', false) is bool
             && after.size() > 0
@@ -287,7 +293,9 @@ service cloud.firestore {
       allow read: if isSignedIn();
       // Fix 295: alleen jezelf aanmaken, altijd als 'pending' en met vaste velden
       allow create: if isSignedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['role','email','displayName','createdAt'])
+        && request.resource.data.keys().hasOnly(['role','email','displayName','createdAt','requestedZone'])
+        && request.resource.data.get('requestedZone', '') is string
+        && request.resource.data.get('requestedZone', '').size() <= 60
         && request.resource.data.role == 'pending'
         && request.resource.data.email is string && request.resource.data.email.size() <= 200
         && request.resource.data.displayName is string && request.resource.data.displayName.size() <= 100;
@@ -305,16 +313,20 @@ service cloud.firestore {
     // Verwijderen: beheerder (bij accepteren/weigeren). Geen updates.
     match /accessRequests/{uid} {
       // Fix 306: ook gebiedsbeheerder en coördinator lezen aanvragen (om te beoordelen)
-      allow read: if isAdmin() || (isAccepted() && myRole() in ['manager', 'coordinator'])
-        || (isSignedIn() && request.auth.uid == uid);
+      // Fix 308: staf alleen voor aanmeldingen in zijn eigen gebied
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid)
+        || (isAccepted() && myRole() in ['manager', 'coordinator']
+            && canWriteZone(resource.data.get('zone', '')));
       allow create: if isSignedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name','place','reason','email','createdAt'])
+        && request.resource.data.keys().hasOnly(['name','place','reason','email','createdAt','zone'])
+        && request.resource.data.get('zone', '') is string && request.resource.data.get('zone', '').size() <= 60
         && request.resource.data.name is string && request.resource.data.name.size() <= 100
         && request.resource.data.place is string && request.resource.data.place.size() <= 100
         && request.resource.data.reason is string && request.resource.data.reason.size() <= 500;
       // Fix 306: staf mag wissen zodra de aanvraag geaccepteerd is
       allow delete: if isAdmin()
         || (isAccepted() && myRole() in ['manager', 'coordinator']
+            && canWriteZone(resource.data.get('zone', ''))
             && get(/databases/$(database)/documents/roles/$(uid)).data.get('role', 'pending') != 'pending');
     }
 
