@@ -1,4 +1,4 @@
-// admin.js — Fix 312
+// admin.js — Fix 313
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -173,6 +173,7 @@ function createOverlay() {
     if (_adminRole === 'admin') delBtn.style.display = 'none';
     else delBtn.addEventListener('click', () => window._requestAccountDeletion?.());
   }
+  if (_beheerNieuw()) { const hl = delBtn?.parentElement; if (hl) hl.style.display = 'none'; } // Fix 313: links staan onderaan Overzicht
   el.addEventListener('click', e => { if (e.target === el) closeAdminOverlay(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAdminOverlay(); });
   // Tab wisselen
@@ -317,6 +318,7 @@ async function _fetchStaffRequests() {
 // ======================= Tabel =======================
 function renderTable(users) {
   users = (users || []).map(_withEmail); // Fix 311
+  if (_beheerNieuw()) { const t = document.querySelector('.adm-tab[data-tab="users"]'); if (t && t.classList.contains('active')) _renderCards(users); return; } // Fix 313
   // Alleen renderen als de gebruikers-tab actief is
   const usersTabActive = document.querySelector('.adm-tab[data-tab="users"]')?.classList.contains('active');
   if (!usersTabActive) return;
@@ -754,6 +756,7 @@ const GBIF_TAXON_KEY = 1311477;
 const GBIF_API = 'https://api.gbif.org/v1/occurrence/search';
 
 function openGebiedenTab() {
+  if (_beheerNieuw() && _adminRole === 'manager') { const b = document.getElementById('admin-body'); if (b) { _renderGebiedenNieuw(b); return; } } // Fix 313
   const body = document.getElementById('admin-body');
   if (!body) return;
   _renderGebiedenTab(body);
@@ -1750,10 +1753,10 @@ window.adminProcessDeletion = async (uid, name) => {
 };
 
 // ======================= Zones =======================
-window.adminAddZone = async (uid) => {
+window.adminAddZone = async (uid, zoneArg) => {
   const sel = document.getElementById(`zadd-${uid}`);
-  if (!sel) return;
-  const zone = sel.value;
+  if (!sel && !zoneArg) return;
+  const zone = zoneArg || sel.value; // Fix 313: ook direct aan te roepen met een gebied
   try {
     // Controleer of dit gebied al aan een andere manager is toegewezen
     const thisSnap = await getDoc(doc(db, 'roles', uid));
@@ -1944,6 +1947,7 @@ function openOverzichtTab() {
       </div>` : ''}
     </div>`;
   body.querySelector('#photo-scan')?.addEventListener('click', _scanOrphanPhotos); // Fix 312
+  if (_beheerNieuw()) _appendAccountLinks(body); // Fix 313
 
   body.querySelectorAll('.adm-rpt-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -2008,4 +2012,242 @@ function _triggerReportLoad(days) {
   window.dispatchEvent(new CustomEvent('hornet:loadReport', {
     detail: { days, targetId: 'report-content-modal', excludeGbif, year }
   }));
+}
+
+
+// ======================= Fix 313: nieuw beheerscherm (testversie) =======================
+// Aan met ?beheer=nieuw achter het adres. Kaartjes onder elkaar i.p.v. een tabel, zodat het
+// op een telefoon past. Alles via DOM + textContent (geen gebruikersdata in HTML).
+function _beheerNieuw() { try { return localStorage.getItem('hz_beheer_nieuw') === '1'; } catch { return false; } }
+let _bnOpen = null, _bnFilter = 'alle', _bnSearch = '';
+function _el(tag, css, text) { const e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; }
+function _btn(text, css, fn) { const b = _el('button', css, text); b.type = 'button'; b.addEventListener('click', fn); return b; }
+const _BN = {
+  sect: 'font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#64748b;margin:14px 0 6px',
+  green: 'height:44px;padding:0 16px;border:0;border-radius:10px;background:#0aa879;color:#fff;font-weight:700;font-size:15px;cursor:pointer',
+  ghost: 'height:44px;padding:0 14px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#475569;font-size:14px;cursor:pointer',
+  chipOn: 'min-height:36px;padding:0 12px;border-radius:18px;border:0;background:#0aa879;color:#fff;font-size:13px;font-weight:600;cursor:pointer',
+  chipOff: 'min-height:36px;padding:0 12px;border-radius:18px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:13px;cursor:pointer',
+  chipRo: 'min-height:30px;padding:0 10px;border-radius:15px;border:1px solid #e2e8f0;background:#f8fafc;color:#64748b;font-size:12px;display:inline-flex;align-items:center',
+};
+function _initials(n) { return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?'; }
+function _roleTxt(r) { return { volunteer: 'Vrijwilliger', coordinator: 'Coördinator', manager: 'Gebiedsbeheerder', admin: 'Admin' }[r] || r || ''; }
+
+function _renderCards(users) {
+  const body = document.getElementById('admin-body'); if (!body) return;
+  const isAdmin = _adminRole === 'admin', isMgr = _adminRole === 'manager', isCoord = _adminRole === 'coordinator';
+  const myZones = isAdmin ? KNOWN_ZONES : _myZones();
+  const myNorm = myZones.map(_zNorm);
+  const me = window.__hzMyUid?.();
+  const subs = window.__hzSubareasAll?.() || [];
+  const inMine = (u) => (u.zones || []).some(z => myNorm.includes(_zNorm(z))) || _foundVolunteers.has(u.uid);
+  let pend = users.filter(u => (!u.role || u.role === 'pending') && (isAdmin || myNorm.includes(_zNorm(u.requestedZone))));
+  let people = users.filter(u => u.uid !== _adminUid && u.role && u.role !== 'pending' && (
+    isAdmin || (isMgr ? ['volunteer', 'coordinator'].includes(u.role) : u.role === 'volunteer') && inMine(u)));
+  const q = _bnSearch.trim().toLowerCase();
+  const match = (u) => !q || (u.displayName || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q);
+  pend = pend.filter(match); people = people.filter(match);
+  const coords = people.filter(u => u.role === 'coordinator');
+  const sortN = (a, b) => (a.displayName || '').localeCompare(b.displayName || '');
+  people.sort(sortN); pend.sort(sortN);
+
+  // tellertje op het tabblad
+  const tab = document.querySelector('.adm-tab[data-tab="users"]');
+  if (tab) { tab.querySelector('.hz-badge')?.remove(); const n = users.filter(u => (!u.role || u.role === 'pending') && (isAdmin || myNorm.includes(_zNorm(u.requestedZone)))).length; if (n) tab.appendChild(_el('span', null, String(n))).className = 'hz-badge'; }
+
+  const ft = document.getElementById('admin-footer'); if (ft) ft.style.display = 'none'; // ruimte op kleine schermen
+  const wrap = _el('div', 'padding:12px 14px;display:flex;flex-direction:column;gap:10px;max-width:640px;margin:0 auto');
+  const info = _el('div', 'display:flex;align-items:center;gap:8px;font-size:13px;color:#475569');
+  info.textContent = isAdmin ? 'Alle gebieden' : (myZones.map(_zNorm).join(', ') || 'Nog geen gebied toegewezen');
+  const ib = _btn('ⓘ', 'border:1px solid #cbd5e1;background:#fff;border-radius:50%;width:26px;height:26px;font-size:13px;cursor:pointer;color:#0aa879', () => {
+    alert(isCoord ? 'Je ziet aanmeldingen en vrijwilligers in je gebied. Accepteren kan als vrijwilliger. Iemand uit het gebied halen doet de gebiedsbeheerder.\n\nDeelgebieden koppelen: tik op een vrijwilliger en tik de deelgebieden aan (alleen jouw eigen deelgebied).'
+      : 'Tik op een persoon om rol, deelgebieden en gebied aan te passen. Zoek op e-mailadres om iemand uit een ander gebied toe te voegen.');
+  });
+  ib.setAttribute('aria-label', 'Uitleg'); info.appendChild(ib); wrap.appendChild(info);
+
+  // zoeken
+  const sl = _el('label', 'display:flex;align-items:center;gap:8px;border:1px solid #cbd5e1;border-radius:10px;padding:0 12px;height:44px;background:#fff');
+  const si = _el('input', 'border:0;outline:none;font-size:15px;flex:1;min-width:0;background:transparent');
+  si.placeholder = 'Zoek op naam of e-mailadres'; si.value = _bnSearch; si.maxLength = 200; si.id = 'bn-search';
+  si.addEventListener('input', () => { _bnSearch = si.value; _rerender(); });
+  si.addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter' || !si.value.includes('@')) return;
+    const h = await _emailHash(si.value);
+    const u = (_lastUsers || []).find(x => x.emailHash === h || (x.email || '').toLowerCase() === si.value.trim().toLowerCase());
+    const ok = isMgr ? ['volunteer', 'coordinator'] : ['volunteer'];
+    if (!u) { alert('Geen gebruiker met dit e-mailadres. Laat de persoon zich eerst registreren.'); return; }
+    if (!isAdmin && !ok.includes(u.role)) { alert('Deze persoon heeft een andere rol; dat regelt de admin.'); return; }
+    _foundVolunteers.add(u.uid); _bnOpen = u.uid; _bnSearch = ''; _rerender();
+  });
+  sl.append(_el('span', 'color:#64748b', '🔎'), si); wrap.appendChild(sl);
+
+  // filters (beheerder/admin)
+  if (!isCoord) {
+    const fr = _el('div', 'display:flex;gap:6px;flex-wrap:wrap');
+    [['alle', `Alle (${people.length + pend.length})`], ['aanm', `Aanmeldingen (${pend.length})`], ['coord', `Coördinatoren (${coords.length})`]].forEach(([k, t]) => {
+      fr.appendChild(_btn(t, _bnFilter === k ? 'height:36px;padding:0 12px;border-radius:18px;border:0;background:#0f172a;color:#fff;font-size:13px;font-weight:600;cursor:pointer' : _BN.chipOff, () => { _bnFilter = k; _rerender(); }));
+    });
+    wrap.appendChild(fr);
+  }
+  const showPend = isCoord || _bnFilter !== 'coord';
+  const list = isCoord ? people : (_bnFilter === 'coord' ? coords : (_bnFilter === 'aanm' ? [] : people));
+
+  if (showPend && pend.length) {
+    wrap.appendChild(_el('div', _BN.sect, `Nieuwe aanmeldingen (${pend.length})`));
+    pend.forEach(u => {
+      const c = _el('div', 'border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px');
+      const top = _el('div', 'display:flex;justify-content:space-between;align-items:baseline;gap:8px');
+      top.append(_el('strong', 'font-size:15px', u.displayName || u.email || 'Onbekend'), _el('span', 'font-size:12px;color:#92400e', u.requestedZone ? _zNorm(u.requestedZone) : 'gebied onbekend'));
+      c.appendChild(top);
+      const ri = u.requestInfo;
+      if (ri) c.appendChild(_el('div', 'font-size:13px;color:#78350f;line-height:1.4', `${ri.place || ''} · "${ri.reason || ''}"`));
+      const row = _el('div', 'display:flex;gap:8px;flex-wrap:wrap');
+      row.appendChild(_btn('Accepteren', _BN.green + ';flex:1', () => window.adminOpenAcceptDialog(u.uid, u.email || '', u.displayName || '')));
+      if (isAdmin) row.appendChild(_btn('Weigeren', _BN.ghost, () => window.adminRejectUser(u.uid, u.displayName || u.email || '')));
+      c.appendChild(row); wrap.appendChild(c);
+    });
+  }
+
+  if (list.length || !pend.length) {
+    wrap.appendChild(_el('div', _BN.sect, `${isCoord ? 'Mijn vrijwilligers' : (_bnFilter === 'coord' ? 'Coördinatoren' : (isAdmin ? 'Gebruikers' : 'Vrijwilligers en coördinatoren'))} (${list.length})`));
+    const box = _el('div', 'display:flex;flex-direction:column;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;background:#fff');
+    if (!list.length) box.appendChild(_el('div', 'padding:14px;font-size:13px;color:#64748b', 'Niemand gevonden.'));
+    list.forEach(u => {
+      const open = _bnOpen === u.uid;
+      const mySubs = subs.filter(s => (s.volunteerUids || []).includes(u.uid) || s.coordUid === u.uid).map(s => s.label);
+      const head = _el('button', `display:flex;align-items:center;gap:10px;padding:0 12px;min-height:56px;border:0;border-bottom:1px solid #f1f5f9;background:${open ? '#f8fafc' : '#fff'};text-align:left;cursor:pointer;width:100%`);
+      head.type = 'button'; head.setAttribute('aria-expanded', open ? 'true' : 'false');
+      head.appendChild(_el('span', `width:34px;height:34px;border-radius:17px;flex:none;background:${u.role === 'coordinator' ? '#fef3c7' : '#e6f7f1'};color:${u.role === 'coordinator' ? '#92400e' : '#0e7c5b'};font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center`, _initials(u.displayName)));
+      const t = _el('span', 'flex:1;min-width:0;display:flex;flex-direction:column');
+      t.append(_el('span', 'font-size:15px;font-weight:600;color:#0f172a', u.displayName || u.email || 'Onbekend'),
+        _el('span', 'font-size:12px;color:#64748b', (u.role !== 'volunteer' ? _roleTxt(u.role) + (mySubs.length ? ' · ' : '') : '') + (mySubs.length ? mySubs.join(' · ') : (u.role === 'volunteer' ? 'nog geen deelgebied' : ''))));
+      head.append(t, _el('span', 'color:#94a3b8;font-size:16px', open ? '▾' : '›'));
+      head.addEventListener('click', () => { _bnOpen = open ? null : u.uid; _rerender(); });
+      box.appendChild(head);
+      if (open) box.appendChild(_detail(u, { isAdmin, isMgr, isCoord, myZones, subs, me }));
+    });
+    wrap.appendChild(box);
+  }
+  body.replaceChildren(wrap);
+  const f = document.getElementById('bn-search'); if (f && q) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+}
+function _rerender() { _renderCards((_lastUsers || []).map(u => ({ ...u, requestInfo: _requests[u.uid] })).map(_withEmail)); }
+
+function _detail(u, o) {
+  const d = _el('div', 'background:#f8fafc;border-bottom:1px solid #e2e8f0;padding:12px;display:flex;flex-direction:column;gap:12px');
+  if (u.email) d.appendChild(_el('div', 'font-size:12px;color:#64748b;word-break:break-all', u.email));
+  // rol
+  const rl = _el('div'); rl.appendChild(_el('div', 'font-size:12px;font-weight:600;color:#475569;margin-bottom:6px', 'Rol'));
+  if (o.isAdmin) {
+    const sel = _el('select', 'width:100%;height:40px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;padding:0 8px;background:#fff');
+    ['volunteer', 'coordinator', 'manager', 'admin'].forEach(r => { const op = _el('option', null, _roleTxt(r)); op.value = r; if (u.role === r) op.selected = true; sel.appendChild(op); });
+    sel.disabled = u.uid === _adminUid;
+    sel.addEventListener('change', () => window.adminSetRole(u.uid, sel.value));
+    rl.appendChild(sel);
+  } else if (o.isMgr) {
+    const seg = _el('div', 'display:flex;border:1px solid #cbd5e1;border-radius:10px;overflow:hidden');
+    ['volunteer', 'coordinator'].forEach(r => seg.appendChild(_btn(_roleTxt(r), `flex:1;height:40px;border:0;font-size:14px;cursor:pointer;${u.role === r ? 'background:#0aa879;color:#fff;font-weight:600' : 'background:#fff;color:#334155'}`, () => { if (u.role !== r) window.adminSetRole(u.uid, r); })));
+    rl.appendChild(seg);
+  } else rl.appendChild(_el('div', 'font-size:14px', _roleTxt(u.role)));
+  d.appendChild(rl);
+  // deelgebieden (alleen vrijwilligers; van het gebied dat op de kaart open staat)
+  if (u.role === 'volunteer') {
+    const sw = _el('div');
+    sw.appendChild(_el('div', 'font-size:12px;font-weight:600;color:#475569;margin-bottom:6px', o.subs.length ? 'Deelgebieden (tik om te koppelen)' : 'Deelgebieden'));
+    const chips = _el('div', 'display:flex;flex-wrap:wrap;gap:6px');
+    if (!o.subs.length) chips.appendChild(_el('span', 'font-size:12px;color:#64748b', 'Geen deelgebieden in het gebied dat op de kaart open staat.'));
+    o.subs.forEach(s => {
+      const on = (s.volunteerUids || []).includes(u.uid);
+      const may = o.isAdmin || o.isMgr || (o.isCoord && s.coordUid === o.me);
+      if (!may) { chips.appendChild(_el('span', _BN.chipRo, (on ? '✓ ' : '') + s.label)); return; }
+      const b = _btn((on ? '✓ ' : '') + s.label, on ? _BN.chipOn : _BN.chipOff, async () => {
+        b.disabled = true;
+        try { await window.__hzToggleVolunteer(s.id, u.uid, !on); } catch { alert('Koppelen mislukt.'); }
+        _rerender();
+      });
+      chips.appendChild(b);
+    });
+    sw.appendChild(chips); d.appendChild(sw);
+  }
+  // gebieden
+  const zw = _el('div');
+  zw.appendChild(_el('div', 'font-size:12px;font-weight:600;color:#475569;margin-bottom:6px', 'Gebied'));
+  const zc = _el('div', 'display:flex;flex-wrap:wrap;gap:6px');
+  const has = (u.zones || []);
+  if (o.isAdmin) {
+    KNOWN_ZONES.forEach(z => { const on = has.includes(z); zc.appendChild(_btn((on ? '✓ ' : '') + _zNorm(z), on ? _BN.chipOn : _BN.chipOff, () => on ? window.adminRemoveZone(u.uid, z) : window.adminAddZone(u.uid, z))); });
+  } else {
+    has.forEach(z => zc.appendChild(_el('span', _BN.chipRo, _zNorm(z))));
+    o.myZones.filter(z => !has.includes(z)).forEach(z => zc.appendChild(_btn('+ ' + _zNorm(z), _BN.chipOff, () => window.adminAddZone(u.uid, z))));
+  }
+  zw.appendChild(zc); d.appendChild(zw);
+  d.appendChild(_el('div', 'font-size:12px;color:#64748b', `Start in eenvoudige modus: ${u.simpleMode ? 'ja' : 'nee'} (kiest de vrijwilliger zelf)`));
+  if (o.isMgr) has.filter(z => o.myZones.includes(z)).forEach(z => d.appendChild(_btn(`Uit gebied ${_zNorm(z)} halen`, 'height:44px;border:1px solid #fecaca;border-radius:10px;background:#fff;color:#b91c1c;font-size:14px;font-weight:600;cursor:pointer', () => {
+    if (confirm(`${u.displayName || 'Deze persoon'} uit gebied ${_zNorm(z)} halen?`)) window.adminRemoveZone(u.uid, z);
+  })));
+  if (o.isAdmin && u.deletionRequested) d.appendChild(_btn('⚠️ Verwijderverzoek verwerken', 'height:44px;border:1px solid #fca5a5;border-radius:10px;background:#fff;color:#dc2626;font-size:14px;cursor:pointer', () => window.adminProcessDeletion(u.uid, u.displayName || u.email || '')));
+  if (o.isAdmin && u.uid !== _adminUid) d.appendChild(_btn('Account verwijderen', 'height:44px;border:1px solid #fecaca;border-radius:10px;background:#fff;color:#b91c1c;font-size:14px;cursor:pointer', () => window.adminDeleteUser(u.uid, u.displayName || u.email || '')));
+  return d;
+}
+
+// Gebieden-tab voor de gebiedsbeheerder: per gebied één kaart met de instellingen
+async function _renderGebiedenNieuw(body) {
+  const wrap = _el('div', 'padding:14px;display:flex;flex-direction:column;gap:14px;max-width:560px;margin:0 auto');
+  body.replaceChildren(wrap);
+  for (const z of _myZones()) {
+    const key = _zNorm(z);
+    let d = {};
+    try { const s = await getDoc(doc(db, 'config', `settings_${key}`)); d = s.exists() ? s.data() : {}; } catch {}
+    let meters = Math.round(240 / (parseFloat(d.secondsPerMeter) || 0.6) / 20) * 20;
+    let margin = Number.isFinite(Number(d.marginKm)) ? Number(d.marginKm) : 2;
+    let gbif = d.showGbif !== false;
+    const card = _el('div', 'border:1px solid #e2e8f0;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:16px;background:#fff');
+    const nSub = (window.__hzSubareasAll?.() || []).length;
+    const hd = _el('div', 'display:flex;align-items:center;justify-content:space-between');
+    hd.append(_el('div', 'font-size:18px;font-weight:700', key), _el('span', 'font-size:12px;color:#0e7c5b;background:#e6f7f1;border-radius:10px;padding:3px 9px', `${nSub} deelgebieden op de kaart`));
+    card.appendChild(hd);
+    // vliegtijd
+    const vt = _el('div', 'display:flex;flex-direction:column;gap:6px');
+    vt.append(_el('div', 'font-size:14px;font-weight:600', 'Vliegtijd'), _el('div', 'font-size:13px;color:#475569', 'Hoeveel meter vliegt een hoornaar in 4 minuten?'));
+    const vr = _el('div', 'display:flex;align-items:center;gap:8px');
+    const val = _el('div', 'flex:1;height:44px;border:1px solid #cbd5e1;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600', `${meters} m`);
+    const step = (dlt) => { meters = Math.max(100, Math.min(1000, meters + dlt)); val.textContent = `${meters} m`; };
+    const minus = _btn('−', 'width:44px;height:44px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;font-size:20px;cursor:pointer', () => step(-20)); minus.setAttribute('aria-label', 'Minder');
+    const plus = _btn('+', 'width:44px;height:44px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;font-size:20px;cursor:pointer', () => step(20)); plus.setAttribute('aria-label', 'Meer');
+    vr.append(minus, val, plus); vt.appendChild(vr); card.appendChild(vt);
+    // marge
+    const mg = _el('div', 'display:flex;flex-direction:column;gap:6px');
+    mg.append(_el('div', 'font-size:14px;font-weight:600', 'Marge rond het gebied'), _el('div', 'font-size:13px;color:#475569', 'Melden kan tot zo ver buiten de deelgebieden.'));
+    const mr = _el('div', 'display:flex;gap:6px');
+    const drawM = () => { mr.replaceChildren(); [0, 1, 2, 5].forEach(k => mr.appendChild(_btn(`${k} km`, `flex:1;height:40px;border-radius:10px;font-size:13px;white-space:nowrap;padding:0 4px;cursor:pointer;${margin === k ? 'border:0;background:#0aa879;color:#fff;font-weight:700' : 'border:1px solid #cbd5e1;background:#fff'}`, () => { margin = k; drawM(); })));
+      const other = ![0, 1, 2, 5].includes(margin);
+      mr.appendChild(_btn(other ? `${margin} km` : 'Anders', `flex:1.3;height:40px;border-radius:10px;font-size:13px;white-space:nowrap;padding:0 4px;cursor:pointer;${other ? 'border:0;background:#0aa879;color:#fff;font-weight:700' : 'border:1px solid #cbd5e1;background:#fff'}`, () => { const v = Number(String(prompt('Marge in km (0–25):', margin) ?? '').replace(',', '.')); if (Number.isFinite(v) && v >= 0 && v <= 25) { margin = v; drawM(); } })); };
+    drawM(); mg.appendChild(mr); card.appendChild(mg);
+    // GBIF
+    const gl = _el('label', 'display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;cursor:pointer');
+    const gt = _el('span'); gt.append(_el('span', 'display:block;font-size:14px;font-weight:600', 'GBIF-waarnemingen tonen'), _el('span', 'font-size:13px;color:#475569', `Externe meldingen op de kaart, voor iedereen in ${key}`));
+    const gc = _el('input', 'width:22px;height:22px;accent-color:#0aa879'); gc.type = 'checkbox'; gc.checked = gbif; gc.addEventListener('change', () => { gbif = gc.checked; });
+    gl.append(gt, gc); card.appendChild(gl);
+    const msg = _el('div', 'font-size:12px;color:#0aa879;min-height:14px');
+    card.appendChild(_btn('Opslaan', 'height:48px;border:0;border-radius:12px;background:#0aa879;color:#fff;font-size:16px;font-weight:700;cursor:pointer', async () => {
+      try {
+        await setDoc(doc(db, 'config', `settings_${key}`), { secondsPerMeter: Math.round(240 / meters * 1000) / 1000, marginKm: margin, showGbif: gbif }, { merge: true });
+        msg.textContent = '✅ Opgeslagen';
+        window.dispatchEvent(new CustomEvent('hz-area-settings', { detail: { zone: key } }));
+      } catch { msg.style.color = '#b91c1c'; msg.textContent = 'Opslaan mislukt.'; }
+    }));
+    card.appendChild(msg);
+    wrap.appendChild(card);
+  }
+  if (!_myZones().length) wrap.appendChild(_el('div', 'font-size:14px;color:#64748b', 'Je hebt nog geen gebied toegewezen gekregen. Dat doet de admin.'));
+  wrap.appendChild(_el('div', 'font-size:13px;color:#64748b;line-height:1.45', 'Deelgebieden teken en koppel je op de kaart: lang drukken op een deelgebied.'));
+}
+
+// Privacy en Account verwijderen onderaan het Overzicht (i.p.v. in de kopregel)
+function _appendAccountLinks(body) {
+  const row = _el('div', 'margin:6px 12px 14px;border-top:1px solid #e2e8f0;padding-top:12px;display:flex;gap:16px;font-size:14px;align-items:center');
+  const a = _el('a', 'color:#0aa879', 'Privacybeleid'); a.href = './privacy.html'; a.target = '_blank'; a.rel = 'noopener';
+  row.appendChild(a);
+  if (_adminRole !== 'admin') row.appendChild(_btn('Account verwijderen', 'background:none;border:0;color:#b91c1c;font-size:14px;cursor:pointer;padding:0', () => window._requestAccountDeletion?.()));
+  body.appendChild(row);
 }

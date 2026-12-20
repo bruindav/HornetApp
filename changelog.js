@@ -1,4 +1,4 @@
-// changelog.js — Fix 312 — HoornaarZoeken
+// changelog.js — Fix 313 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 313', date: '2026-12-20',
+    category: 'Beheer',
+    text: 'Testversie van een nieuw, telefoonvriendelijk beheerscherm (aan met ?beheer=nieuw achter het adres)'
+  },
   {
     version: 'Fix 312', date: '2026-12-20',
     category: 'Beheer',

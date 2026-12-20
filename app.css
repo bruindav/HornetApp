@@ -199,3 +199,6 @@ button { margin-right: .5rem; }
         #help-panel { width:100%; max-width:100%; border-radius:14px 14px 0 0; max-height:90vh; }
         #help-overlay { padding-top:0; align-items:flex-end; }
       }
+
+/* Fix 313: tellertje bij nieuwe aanmeldingen */
+.hz-badge { display:inline-block; margin-left:5px; background:#e11d48; color:#fff; font-size:11px; font-weight:700; line-height:1; border-radius:10px; padding:3px 6px; vertical-align:middle; }
