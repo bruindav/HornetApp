@@ -1,4 +1,4 @@
-// changelog.js — Fix 311 — HoornaarZoeken
+// changelog.js — Fix 312 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 312', date: '2026-12-20',
+    category: 'Beheer',
+    text: 'Admin: niet meer gekoppelde foto\'s opsporen en opruimen; foto\'s alleen nog zichtbaar voor ingelogde gebruikers'
+  },
   {
     version: 'Fix 311', date: '2026-12-20',
     category: 'Privacy',

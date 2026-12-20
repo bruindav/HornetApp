@@ -1,4 +1,4 @@
-// admin.js — Fix 311
+// admin.js — Fix 312
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -1849,6 +1849,61 @@ window.adminRemoveZone = async (uid, zone) => {
 // Fix 102: overzicht rapport vanuit app-core weergeven in beheer scherm
 let _overzichtLoaded = false;
 
+// ======================= Fix 312: niet-gekoppelde foto's opruimen (admin) =======================
+function _pathFromPhoto(d) {
+  if (d.photoPath) return String(d.photoPath);
+  const u = String(d.photoUrl || '');
+  const m = u.match(/\/o\/([^?]+)/);
+  try { return m ? decodeURIComponent(m[1]) : null; } catch { return null; }
+}
+async function _scanOrphanPhotos() {
+  const out = document.getElementById('photo-scan-result');
+  const btn = document.getElementById('photo-scan');
+  const say = (t) => { if (out) out.textContent = t; };
+  if (_adminRole !== 'admin') return;
+  btn.disabled = true; say('Bezig met tellen…');
+  try {
+    const { listActionPhotos, deleteActionPhoto } = await import('./firebase.js');
+    const files = await listActionPhotos();
+    // alle gebruikte foto's verzamelen: meldingen en zichtlijnen, alle jaren en gebieden
+    const used = new Set();
+    const curY = new Date().getFullYear();
+    const zones = [...new Set(KNOWN_ZONES.flatMap(z => [z, 'Hoornaar_' + _zNorm(z), _zNorm(z)]))];
+    for (let y = 2020; y <= curY + 1; y++) {
+      for (const z of zones) {
+        for (const col of ['markers', 'lines']) {
+          try {
+            const snap = await getDocs(collection(db, 'maps', String(y), z, 'data', col));
+            snap.forEach(d => { const p = _pathFromPhoto(d.data()); if (p) used.add(p); });
+          } catch { /* geen data of geen toegang */ }
+        }
+      }
+    }
+    const dayAgo = Date.now() - 24 * 3600 * 1000;
+    const orphans = files.filter(f => !used.has(f.path) && f.created && f.created < dayAgo);
+    const mb = (orphans.reduce((a, f) => a + f.size, 0) / 1048576).toFixed(1);
+    out.replaceChildren();
+    const p = document.createElement('div');
+    p.textContent = `${files.length} foto's in de opslag, ${used.size} in gebruik. Niet meer gekoppeld: ${orphans.length} (${mb} MB).`;
+    out.appendChild(p);
+    if (orphans.length) {
+      const del = document.createElement('button');
+      del.textContent = `🗑️ ${orphans.length} foto's verwijderen`;
+      del.style.cssText = 'margin-top:8px;padding:6px 12px;border-radius:6px;border:1px solid #dc2626;background:#fff;color:#dc2626;font-size:12px;cursor:pointer';
+      del.addEventListener('click', async () => {
+        if (!confirm(`${orphans.length} niet-gekoppelde foto's (${mb} MB) definitief verwijderen?\n\nDit kan niet ongedaan worden gemaakt.`)) return;
+        del.disabled = true;
+        let n = 0;
+        for (const f of orphans) { try { await deleteActionPhoto(f.path); n++; del.textContent = `Bezig… ${n}/${orphans.length}`; } catch {} }
+        say(`${n} van ${orphans.length} foto's verwijderd.`);
+      });
+      out.appendChild(del);
+    }
+  } catch (e) {
+    say('Controleren mislukt. Zijn de nieuwe opslagregels al geplakt?');
+  } finally { btn.disabled = false; }
+}
+
 function openOverzichtTab() {
   const body = document.getElementById('admin-body');
   if (!body) return;
@@ -1880,7 +1935,15 @@ function openOverzichtTab() {
       <div id="report-content-modal" style="font-size:12px">
         <span style="color:#94a3b8">Laden...</span>
       </div>
+      ${isAdmin ? `
+      <div style="margin-top:14px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc">
+        <div style="font-size:13px;font-weight:600;color:#1e293b;margin-bottom:4px">🧹 Opslag opruimen</div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:8px">Foto's die bij geen enkele melding of zichtlijn meer horen (bijv. vervangen foto's). Foto's van de laatste 24 uur blijven altijd staan.</div>
+        <button id="photo-scan" style="padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;cursor:pointer">Controleren</button>
+        <div id="photo-scan-result" style="font-size:12px;margin-top:8px;color:#334155"></div>
+      </div>` : ''}
     </div>`;
+  body.querySelector('#photo-scan')?.addEventListener('click', _scanOrphanPhotos); // Fix 312
 
   body.querySelectorAll('.adm-rpt-btn').forEach(btn => {
     btn.addEventListener('click', () => {
