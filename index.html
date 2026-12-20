@@ -6,7 +6,7 @@
     <!-- Fix 295: Content Security Policy — alleen deze bronnen mogen scripts, data en kaarttegels leveren.
          Nieuwe externe dienst nodig? Voeg het domein hier toe.
          Fix 296: geen 'unsafe-inline' meer voor scripts — gebruik nooit onclick= e.d. in HTML, maar addEventListener of data-call. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://cdn.jsdelivr.net https://apis.google.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org https://server.arcgisonline.com https://api.mapbox.com https://firebasestorage.googleapis.com https://www.gstatic.com https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://europe-west4-hornet-mapper.cloudfunctions.net https://api.gbif.org https://nominatim.openstreetmap.org https://photon.komoot.io https://geocode.maps.co https://api.mapbox.com https://api.emailjs.com; frame-src https://hornet-mapper.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://cdn.jsdelivr.net https://apis.google.com; style-src 'self' 'unsafe-inline' https://unpkg.com; style-src-elem 'self' https://unpkg.com; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org https://server.arcgisonline.com https://api.mapbox.com https://firebasestorage.googleapis.com https://www.gstatic.com https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://europe-west4-hornet-mapper.cloudfunctions.net https://api.gbif.org https://nominatim.openstreetmap.org https://photon.komoot.io https://geocode.maps.co https://api.mapbox.com https://api.emailjs.com; frame-src https://hornet-mapper.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>HoornaarZoeken</title>
     <meta name="description" content="Monitoring en coördinatie van Aziatische hoornaar voor vrijwilligers en coördinatoren." />
@@ -33,7 +33,8 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="msapplication-TileColor" content="#0f172a" />
     <meta name="msapplication-TileImage" content="./icons/icon-144x144.png" />
-    <link rel="stylesheet" href="./app.css?v=307" />
+    <link rel="stylesheet" href="./app.css?v=311" />
+    <link rel="stylesheet" href="./admin.css?v=311" />
 
     <!-- Leaflet & Geoman (volgorde is belangrijk)
          Fix 295: vaste versies + SRI-hash. Bij een update: nieuwe versie én nieuwe hash invullen. -->
@@ -44,134 +45,6 @@
     <link rel="stylesheet" href="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.20.9/dist/leaflet-geoman.css" integrity="sha384-++juJE6hRzkkV4Ri9H2C+3yjCTdEk4PaZxptm3cpgKKjuMcAHErn35Q/0sGitZCR" crossorigin="anonymous" />
     <script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.20.9/dist/leaflet-geoman.min.js" integrity="sha384-CtV/nxayDMRlDEsj59fOiHgZYntsdivGwdwPGXj7mwCL3at5XZEe9k9bmmvx8uCj" crossorigin="anonymous"></script>
 
-    <style>
-      :root { --header-h: 58px; }
-      html, body { margin:0; height:100%; overflow:hidden; font-family: system-ui, Arial, sans-serif; }
-      .hidden { display: none !important; }
-      /* App shell vult volledig scherm — header fixed zodat hij nooit verdwijnt */
-      #app-shell { display:flex; flex-direction:column; height:100vh; height:100dvh; overflow:hidden; }
-      header { position:relative; z-index:5; background:#0f172a; color:#fff; padding:10px 12px; display:flex; align-items:center; gap:6px; flex-shrink:0; }
-      /* Mobiel: knoppen compact, tekst verbergen */
-      /* Statusbalk onder header — alleen mobiel */
-      #hdr-statusbar {
-        display: none;
-        background: #1e293b;
-        color: #94a3b8;
-        font-size: 12px;
-        padding: 4px 12px;
-        flex-shrink: 0;
-        align-items: center;
-        gap: 8px;
-        border-bottom: 1px solid #334155;
-      }
-      #hdr-statusbar.visible { display: flex; }
-      #hdr-statusbar .sb-role { color: #e2e8f0; font-weight: 600; }
-      #hdr-statusbar .sb-scope { color: #0aa879; font-weight: 600; }
-      @media (max-width:540px) {
-        header { padding:8px 10px; gap:4px; }
-        header strong { font-size:14px; }
-        .hdr-text-label { display:none; }
-        #hdr-role-wrap { display:none !important; } /* op mobiel via statusbalk */
-        header button { padding:6px 8px !important; font-size:15px; margin-left:2px !important; }
-        #btn-admin { font-size:13px !important; padding:5px 7px !important; }
-        #hdr-statusbar { display:none; } /* wordt 'visible' via JS als ingelogd */
-        #hdr-statusbar.visible { display:flex; }
-      }
-      @media (min-width:541px) {
-        #hdr-statusbar { display:none !important; } /* desktop: nooit tonen */
-      }
-      header .spacer { flex:1; }
-      /* .app vult resterende ruimte onder header */
-      .app { display:flex; flex:1; overflow:hidden; min-height:0; position:relative; }
-      #sidebar-collapse-btn {
-        position:absolute; top:70px; left:300px; z-index:50;
-        width:20px; height:44px; border-radius:0 8px 8px 0;
-        background:#fff; border:1px solid #cbd5e1; border-left:none;
-        display:flex; align-items:center; justify-content:center;
-        cursor:pointer; box-shadow:2px 0 4px rgba(0,0,0,.1);
-        transition:left 0.25s ease, opacity 0.2s ease;
-        font-size:13px; color:#475569; padding:0;
-      }
-      #sidebar-collapse-btn:hover { background:#f1f5f9; }
-      .sidebar-collapsed #sidebar-collapse-btn { left:0; opacity:0; pointer-events:none; }
-      .sidebar { width:300px; background:#f1f5f9; border-right:1px solid #cbd5e1; padding:12px; overflow:auto; transition:width 0.25s ease, padding 0.25s ease, opacity 0.25s ease; flex-shrink:0; }
-      .sidebar-collapsed .sidebar { width:0; padding:0; overflow:hidden; opacity:0; }
-      .content { flex:1; position:relative; overflow:hidden; min-width:0; }
-      #map { position:absolute; inset:0; width:100%; height:100%; }
-      .hidden { display:none !important; }
-      .ctx-menu {
-        position:fixed; background:#fff; border:1px solid #cbd5e1;
-        border-radius:10px; padding:6px; box-shadow:0 6px 24px rgba(15,23,42,.2);
-        z-index:9999; max-height:85vh; overflow-y:auto;
-      }
-      .ctx-menu h4 {
-        margin:0 0 4px; padding:4px 8px 6px; font-size:12px;
-        color:#64748b; border-bottom:1px solid #e2e8f0; font-weight:600;
-      }
-      .ctx-menu button {
-        display:block; width:100%; text-align:left;
-        padding:9px 12px; border:0; background:none;
-        border-radius:6px; cursor:pointer; font-size:14px;
-        white-space:nowrap; color:#1e293b;
-      }
-      .ctx-menu button:hover, .ctx-menu button:active { background:#f1f5f9; }
-      .ctx-menu hr { border:0; border-top:1px solid #e2e8f0; margin:4px 0; }
-      @media (max-width:600px) {
-        .ctx-menu { border-radius:14px 14px 14px 14px; padding:8px; min-width:200px; }
-        .ctx-menu button { padding:12px 14px; font-size:15px; }
-        .ctx-menu h4 { font-size:13px; padding:6px 10px 8px; }
-      }
-      .poly-label { background:#fff; border:2px solid #0aa879; color:#111; font-weight:600; }
-      .line-label { background:#111; color:#fff; border:0; font-size:10px; padding:1px 5px; line-height:1.4; }
-      .line-handle div { width:100%; height:100%; border-radius:50%; background:#111; border:2px solid #fff; box-shadow:0 0 0 2px #111; box-sizing:border-box; }
-      .login { display:grid; place-items:center; min-height: 70vh; }
-      .login .card { padding:24px; border:1px solid #e2e8f0; border-radius:8px; }
-      .status { font-size: 12px; color:#475569; }
-      .grid { display:grid; gap:8px; }
-      .only-hoornaar { display:none; grid-template-columns: 1fr 1fr; gap:8px; }
-      .tab-btn { color: #64748b; border-bottom: 2px solid transparent; }
-
-      /* Geoman sateliet knop */
-      .pm-icon-sat { background-image: none !important; font-size: 16px; line-height: 30px; }
-      .pm-icon-sat::after { content: '🎨'; } /* toont wat je NA een klik krijgt */
-      .pm-icon-sat-osm::after { content: '🎨'; }      /* nu OSM → volgende is Mapbox Streets */
-      .pm-icon-sat-mapbox::after { content: '🛰️'; }  /* nu Mapbox → volgende is Satelliet */
-      .pm-icon-sat-sat::after { content: '🗺️'; }      /* nu Satelliet → volgende is OSM */
-      .pm-icon-sat-mapbox, .pm-icon-sat-mapbox a,
-      .pm-icon-sat-sat, .pm-icon-sat-sat a { background-color: #e8f5f0 !important; }
-      .pm-icon-filter { background-image: none !important; line-height: 30px; }
-      .pm-icon-filter::after { content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24'%3E%3Cpath fill='%23d97706' d='M3 4h18l-7 9v6l-4-2v-4Z'/%3E%3C/svg%3E"); display:block; line-height:1; }
-      .pm-icon-filter.filter-active, .pm-icon-filter.filter-active a { background-color: #e8f5f0 !important; }
-      .pm-icon-filter.filter-active::after { content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24'%3E%3Cpath fill='%230aa879' d='M3 4h18l-7 9v6l-4-2v-4Z'/%3E%3C/svg%3E"); }
-
-      /* Kompas control */
-      .compass-control { border-radius: 4px; overflow: hidden; }
-
-      /* Schaalregel iets opgetild boven de toggle knop */
-      .leaflet-control-scale { margin-bottom: 8px !important; }
-
-      /* Voorkom dat browser "afbeelding opslaan" popup toont bij lang indrukken op markers */
-      .leaflet-marker-icon img,
-      .leaflet-div-icon img,
-      .custom-div-icon img {
-        -webkit-touch-callout: none !important;
-        -webkit-user-select: none !important;
-        user-select: none !important;
-        pointer-events: none !important;  /* overlay div vangt events op */
-        draggable: false;
-      }
-      .leaflet-marker-icon,
-      .leaflet-div-icon,
-      .custom-div-icon {
-        -webkit-touch-callout: none !important;
-        touch-action: none;
-      }
-      .leaflet-marker-pane img {
-        -webkit-touch-callout: none !important;
-        pointer-events: none !important;
-      }
-      .tab-btn.active { color: #0aa879; border-bottom-color: #0aa879; }
-    </style>
   </head>
   <body class="sidebar-collapsed">
     <!-- Login screen -->
@@ -503,8 +376,8 @@
     </section>
 
     <!-- App entry (auth-gated) -->
-    <script src="./changelog.js?v=310"></script>
-    <script type="module" src="./main.js?v=610r21f310"></script>
+    <script src="./changelog.js?v=311"></script>
+    <script type="module" src="./main.js?v=610r21f311"></script>
 
     <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
     <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">
@@ -893,20 +766,6 @@
       </div>
     </div>
 
-    <style>
-      #help-overlay.open { display:flex !important; }
-      .help-tab { transition: color .15s, border-color .15s; }
-      .help-tab.active { color:#0aa879 !important; border-bottom-color:#0aa879 !important; }
-      .help-section { padding:0 20px 4px; border-bottom:1px solid #f1f5f9; margin-bottom:4px; }
-      .help-section:last-child { border-bottom:0; }
-      .help-section-title { font-weight:700; font-size:13px; color:#0f172a; margin:14px 0 10px; display:flex; align-items:center; gap:6px; }
-      .help-row { display:flex; gap:12px; align-items:flex-start; margin-bottom:10px; font-size:13px; color:#334155; line-height:1.5; }
-      .help-icon { width:28px; height:28px; background:#f1f5f9; border-radius:7px; display:flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0; margin-top:1px; }
-      @media (max-width:600px) {
-        #help-panel { width:100%; max-width:100%; border-radius:14px 14px 0 0; max-height:90vh; }
-        #help-overlay { padding-top:0; align-items:flex-end; }
-      }
-    </style>
 
   </body>
 </html>

@@ -1,4 +1,4 @@
-// admin.js — Fix 309
+// admin.js — Fix 311
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -6,7 +6,7 @@
 // - EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY bovenaan instellen
 
 import { auth } from './firebase.js';
-import { getFirestore, collection, doc, setDoc, onSnapshot, query, where, getDoc, deleteDoc, getDocs, serverTimestamp }
+import { getFirestore, collection, doc, setDoc, onSnapshot, query, where, getDoc, deleteDoc, getDocs, serverTimestamp, deleteField }
   from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { getFunctions, httpsCallable }
   from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
@@ -22,7 +22,7 @@ function _importStamp() {
 }
 
 // Fix 295: escapen komt uit escape.js (één plek). _esc = JS-string in onclick, _escHtml = HTML-tekst.
-import { escHtml as _escHtml } from './escape.js';
+import { escHtml as _escHtml, emailHash as _emailHash } from './escape.js';
 
 // Fix 296: geen onclick=/onchange= meer in de HTML (zodat de CSP zonder 'unsafe-inline' kan).
 // Knoppen krijgen data-call/data-change met een naam uit ADMIN_ACTIONS en de argumenten als
@@ -31,7 +31,7 @@ import { escHtml as _escHtml } from './escape.js';
 const ADMIN_ACTIONS = new Set([
   'adminEditName', 'adminProcessDeletion', 'adminOpenAcceptDialog', 'adminRejectUser',
   'adminDeleteUser', 'adminSetRole', 'adminSetSimpleMode', 'adminRemoveZone', 'adminAddZone',
-  'adminCloseAcceptDialog', '_editZone', '_deleteZone', 'adminFindVolunteer',
+  'adminCloseAcceptDialog', '_editZone', '_deleteZone', 'adminFindVolunteer', 'adminMigrateEmails',
 ]);
 // Klik-actie: <button ${_call('adminEditName', uid, naam)}>
 function _call(name, ...args) {
@@ -121,6 +121,9 @@ const ACCEPTED_ROLES = ['volunteer', 'coordinator', 'manager', 'admin']; // Fix 
 
 let _unsubUsers = null;
 let _unsubRequests = null, _requests = {}, _lastUsers = null; // Fix 285
+// Fix 311: e-mailadressen staan afgeschermd in userPrivate/{uid} (niet meer in roles)
+let _emails = {}, _unsubEmails = null;
+const _withEmail = (u) => ({ ...u, email: _emails[u.uid] || u.email || '' });
 let _adminUid   = null;
 let _adminRole  = '';
 // Fix 306: gebiedsbeheerder en deelgebied-coördinator beheren vrijwilligers in hun eigen gebieden
@@ -136,59 +139,7 @@ const _zNorm = z => String(z || '').replace('Hoornaar_', '');
 function createOverlay() {
   if (document.getElementById('admin-overlay')) return;
 
-  // Injecteer CSS zodat overlay altijd werkt ongeacht app.css
-  if (!document.getElementById('admin-css')) {
-    const style = document.createElement('style');
-    style.id = 'admin-css';
-    style.textContent = `
-      #admin-overlay {
-        display: none;
-        position: fixed; inset: 0; z-index: 9000;
-        background: rgba(0,0,0,.5);
-        align-items: flex-start; justify-content: center;
-        padding-top: 60px;
-      }
-      #admin-overlay.open { display: flex; }
-      #admin-panel {
-        background: #fff; border-radius: 10px; width: 90%; max-width: 860px;
-        max-height: 80vh; display: flex; flex-direction: column;
-        box-shadow: 0 8px 32px rgba(0,0,0,.25);
-      }
-      #admin-header {
-        display: flex; align-items: center; justify-content: space-between;
-        padding: 14px 18px; border-bottom: 1px solid #e2e8f0; font-size: 16px;
-      }
-      #admin-body { overflow-y: auto; flex: 1; padding: 8px; }
-      #admin-footer { padding: 10px 18px; color: #64748b; font-size: 12px; border-top: 1px solid #e2e8f0; margin: 0; }
-      #admin-close { background: none; border: 0; font-size: 18px; cursor: pointer; color: #64748b; }
-      .adm-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-      .adm-table th { text-align: left; padding: 8px 10px; background: #f8fafc; border-bottom: 2px solid #e2e8f0; }
-      .adm-table td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
-      .adm-row-pending { background: #fffbeb; }
-      .adm-muted { color: #94a3b8; font-size: 12px; }
-      .adm-sel { padding: 4px 6px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 12px; }
-      .adm-tag { display: inline-flex; align-items: center; gap: 3px; background: #e0f2fe; color: #0369a1; border-radius: 4px; padding: 2px 6px; font-size: 12px; margin: 2px; }
-      .adm-tag-rm { background: none; border: 0; cursor: pointer; color: #64748b; font-size: 14px; line-height: 1; padding: 0 2px; }
-      .adm-zone-add { display: flex; gap: 4px; margin-top: 4px; }
-      .adm-zone-add select { font-size: 12px; padding: 3px; border: 1px solid #cbd5e1; border-radius: 4px; }
-      .adm-zone-add button { font-size: 12px; padding: 3px 8px; border: 1px solid #cbd5e1; border-radius: 4px; cursor: pointer; background: #f8fafc; }
-      .adm-btn-accept { background: #0aa879; color: #fff; border: 0; border-radius: 5px; padding: 5px 10px; cursor: pointer; font-size: 12px; }
-      .adm-btn-reject { background: #fee2e2; color: #991b1b; border: 0; border-radius: 5px; padding: 5px 10px; cursor: pointer; font-size: 12px; }
-      .adm-btn-delete { background: #fee2e2; color: #991b1b; border: 0; border-radius: 5px; padding: 5px 10px; cursor: pointer; font-size: 12px; }
-      .adm-btn-icon { background: none; border: 0; cursor: pointer; font-size: 14px; padding: 2px; }
-      .adm-tabs { display: flex; gap: 0; border-bottom: 2px solid #e2e8f0; margin-bottom: 0; flex-wrap: wrap; }
-      .adm-tab { padding: 8px 12px; border: 0; background: none; cursor: pointer; font-size: 12px; font-weight: 600; color: #64748b; border-bottom: 3px solid transparent; margin-bottom: -2px; white-space: nowrap; }
-      .adm-tab.active { color: #0aa879; border-bottom-color: #0aa879; }
-      .adm-sync-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-      .adm-sync-input { flex: 1; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; font-family: monospace; }
-      .adm-sync-btn { padding: 7px 16px; background: #0aa879; color: #fff; border: 0; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 13px; white-space: nowrap; }
-      .adm-sync-btn:disabled { background: #94a3b8; cursor: not-allowed; }
-      .adm-sync-log { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; font-size: 12px; max-height: 300px; overflow-y: auto; line-height: 1.6; }
-      .adm-sync-obs { border-bottom: 1px solid #f1f5f9; padding: 6px 0; }
-      .adm-sync-obs:last-child { border-bottom: 0; }
-    `;
-    document.head.appendChild(style);
-  }
+  // Fix 311: CSS staat in admin.css (gelinkt in index.html) — geen <style> meer vanuit JS (CSP)
 
   const el = document.createElement('div');
   el.id = 'admin-overlay';
@@ -312,6 +263,7 @@ function closeAdminOverlay() {
   document.getElementById('admin-overlay')?.classList.remove('open');
   if (_unsubUsers) { _unsubUsers(); _unsubUsers = null; }
   if (_unsubRequests) { _unsubRequests(); _unsubRequests = null; }
+  if (_unsubEmails) { _unsubEmails(); _unsubEmails = null; }
 }
 
 function startListening() {
@@ -326,6 +278,14 @@ function startListening() {
     snap.docs.forEach(d => { _requests[d.id] = d.data(); });
     if (_lastUsers) renderTable(_lastUsers.map(u => ({ ...u, requestInfo: _requests[u.uid] })));
   }, () => { /* geen leesrechten (niet-admin): aanvraaggegevens simpelweg niet tonen */ });
+  if (_unsubEmails) { _unsubEmails(); _unsubEmails = null; }
+  if (!_staffView()) {
+    _unsubEmails = onSnapshot(query(collection(db, 'userPrivate')), snap => {
+      _emails = {};
+      snap.docs.forEach(d => { _emails[d.id] = d.data().email || ''; });
+      if (_lastUsers) renderTable(_lastUsers.map(u => ({ ...u, requestInfo: _requests[u.uid] })));
+    }, () => {});
+  }
   _unsubUsers = onSnapshot(query(collection(db, 'roles')), snap => {
     _lastUsers = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
     if (_staffView()) _fetchStaffRequests(); // Fix 308
@@ -343,11 +303,20 @@ async function _fetchStaffRequests() {
   for (const u of pend) {
     try { const s = await getDoc(doc(db, 'accessRequests', u.uid)); if (s.exists()) { _requests[u.uid] = s.data(); changed = true; } } catch {}
   }
+  // Fix 311: e-mailadressen van aanmeldingen en leden in eigen gebied(en), één voor één
+  const shown = (_lastUsers || []).filter(u => u.uid !== _adminUid && !(u.uid in _emails) && (
+    ((!u.role || u.role === 'pending') && mine.includes(_zNorm(u.requestedZone))) ||
+    (u.zones || []).some(z => mine.includes(_zNorm(z)))));
+  for (const u of shown) {
+    try { const s = await getDoc(doc(db, 'userPrivate', u.uid)); _emails[u.uid] = s.exists() ? (s.data().email || '') : ''; changed = true; }
+    catch { _emails[u.uid] = ''; }
+  }
   if (changed) renderTable(_lastUsers.map(u => ({ ...u, requestInfo: _requests[u.uid] })));
 }
 
 // ======================= Tabel =======================
 function renderTable(users) {
+  users = (users || []).map(_withEmail); // Fix 311
   // Alleen renderen als de gebruikers-tab actief is
   const usersTabActive = document.querySelector('.adm-tab[data-tab="users"]')?.classList.contains('active');
   if (!usersTabActive) return;
@@ -488,7 +457,14 @@ function renderTable(users) {
       <button ${_call('adminFindVolunteer')} style="padding:7px 14px;border:0;border-radius:6px;background:#0aa879;color:#fff;font-weight:600;cursor:pointer">Zoeken</button>
     </div>
     <div id="adm-find-msg" class="adm-muted" style="margin-bottom:10px"></div>` : '';
-  setAdminBody(`${staffHeader}
+  // Fix 311: eenmalige migratie — e-mailadressen uit de openbare rollenlijst halen
+  const legacy = !staff ? (_lastUsers || []).filter(u => u.email) : [];
+  const migrateBox = legacy.length ? `
+    <div style="padding:10px 12px;margin:4px 0 12px;background:#fef3c7;border:1px solid #fde68a;border-radius:8px;font-size:13px;color:#78350f;line-height:1.5">
+      🔒 Bij ${legacy.length} gebruiker(s) staat het e-mailadres nog in de rollenlijst, die alle ingelogde gebruikers kunnen lezen.
+      <button ${_call('adminMigrateEmails')} style="margin-left:6px;padding:5px 10px;border:0;border-radius:6px;background:#0aa879;color:#fff;font-weight:600;cursor:pointer">Afschermen</button>
+    </div>` : '';
+  setAdminBody(`${migrateBox}${staffHeader}
     ${rows ? `<table class="adm-table">
       <thead><tr><th>Gebruiker</th><th>Rol</th><th>Gebieden</th></tr></thead>
       <tbody>${rows}</tbody>
@@ -1718,6 +1694,7 @@ window.adminRejectUser = async (uid, name) => {
   try {
     await deleteDoc(doc(db, 'roles', uid));
     try { await deleteDoc(doc(db, 'accessRequests', uid)); } catch {}  // Fix 285
+    try { await deleteDoc(doc(db, 'userPrivate', uid)); } catch {}     // Fix 311
   } catch (e) {
     alert(`Weigeren mislukt: ${e.message}`);
     return;
@@ -1734,6 +1711,7 @@ window.adminDeleteUser = async (uid, name) => {
     const deleteAuthUser = httpsCallable(functions, 'deleteAuthUser');
     await deleteAuthUser({ uid });
     await deleteDoc(doc(db, 'roles', uid));
+    try { await deleteDoc(doc(db, 'userPrivate', uid)); } catch {} // Fix 311
   } catch (e) {
     alert(`Verwijderen mislukt: ${e.message}`);
   }
@@ -1757,6 +1735,7 @@ window.adminProcessDeletion = async (uid, name) => {
         console.warn('[admin] Auth verwijdering mislukt, roles doc wordt wel verwijderd:', e.message);
       }
       await deleteDoc(doc(db, 'roles', uid));
+      try { await deleteDoc(doc(db, 'userPrivate', uid)); } catch {} // Fix 311
       alert(`Account van "${name}" is verwijderd. Kaartdata blijft bewaard.`);
     } catch(e) {
       alert(`Verwijderen mislukt: ${e.message}`);
@@ -1824,19 +1803,36 @@ Doorgaan?`
 };
 
 // Fix 306: staf zoekt een vrijwilliger op e-mailadres om aan zijn gebied toe te voegen
-window.adminFindVolunteer = () => {
+window.adminFindVolunteer = async () => {
   const inp = document.getElementById('adm-find-email');
   const say = (t) => { const m = document.getElementById('adm-find-msg'); if (m) m.textContent = t; };
   const email = (inp?.value || '').trim().toLowerCase();
   if (!email) { say('Vul een e-mailadres in.'); return; }
-  const u = (_lastUsers || []).find(x => (x.email || '').toLowerCase() === email);
+  const h = await _emailHash(email); // Fix 311: zoeken via hash, adressen zelf zijn afgeschermd
+  const u = (_lastUsers || []).find(x => x.emailHash === h || (x.email || '').toLowerCase() === email);
   if (!u) { say('Geen gebruiker met dit e-mailadres. Laat de persoon zich eerst registreren in de app.'); return; }
   if (!u.role || u.role === 'pending') { say('Deze persoon wacht nog op acceptatie — zie de aanmeldingen in de lijst.'); return; }
   const ok = _adminRole === 'manager' ? ['volunteer', 'coordinator'] : ['volunteer'];
   if (!ok.includes(u.role)) { say('Deze persoon heeft een andere rol; dat regelt de admin.'); return; }
   _foundVolunteers.add(u.uid);
   renderTable((_lastUsers || []).map(x => ({ ...x, requestInfo: _requests[x.uid] })));
-  say(`Gevonden: ${u.displayName || u.email}. Kies hieronder een gebied en klik op "+ Gebied".`);
+  say(`Gevonden: ${u.displayName || email}. Kies hieronder een gebied en klik op "+ Gebied".`);
+};
+
+// Fix 311: e-mailadressen uit roles verplaatsen naar userPrivate (alleen admin, eenmalig)
+window.adminMigrateEmails = async () => {
+  const legacy = (_lastUsers || []).filter(u => u.email);
+  if (!legacy.length) return;
+  if (!confirm(`E-mailadressen van ${legacy.length} gebruiker(s) afschermen?\n\nZe worden verplaatst naar een afgeschermd deel dat alleen de gebruiker zelf, de admin en de staf van zijn gebied kunnen lezen.`)) return;
+  let ok = 0;
+  for (const u of legacy) {
+    try {
+      await setDoc(doc(db, 'userPrivate', u.uid), { email: u.email }, { merge: true });
+      await setDoc(doc(db, 'roles', u.uid), { email: deleteField(), emailHash: await _emailHash(u.email) }, { merge: true });
+      ok++;
+    } catch { /* volgende */ }
+  }
+  alert(`${ok} van ${legacy.length} afgeschermd.`);
 };
 
 window.adminRemoveZone = async (uid, zone) => {

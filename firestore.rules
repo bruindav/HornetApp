@@ -1,4 +1,10 @@
-// firestore.rules — Fix 310
+// firestore.rules — Fix 311
+// Wijziging t.o.v. Fix 310:
+// - E-mailadressen niet meer in roles (alleen emailHash); adres staat in userPrivate/{uid},
+//   leesbaar voor jezelf, de admin en de staf van het gebied van die gebruiker
+// - zoneActivity: verplicht verloopveld expireAt (max ~31 dagen), opgeruimd via Firestore TTL
+//
+// Fix 310:
 // Wijziging t.o.v. Fix 309:
 // - Reacties bij meldingen (data/comments): alleen toevoegen, max 100 tekens, nooit wijzigen;
 //   staf van het gebied mag wissen
@@ -319,11 +325,11 @@ service cloud.firestore {
       allow read: if isSignedIn();
       // Fix 295: alleen jezelf aanmaken, altijd als 'pending' en met vaste velden
       allow create: if isSignedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['role','email','displayName','createdAt','requestedZone'])
+        && request.resource.data.keys().hasOnly(['role','emailHash','displayName','createdAt','requestedZone'])
+        && request.resource.data.get('emailHash', '') is string && request.resource.data.get('emailHash', '').size() <= 64
         && request.resource.data.get('requestedZone', '') is string
         && request.resource.data.get('requestedZone', '').size() <= 60
         && request.resource.data.role == 'pending'
-        && request.resource.data.email is string && request.resource.data.email.size() <= 200
         && request.resource.data.displayName is string && request.resource.data.displayName.size() <= 100;
       // Admin alles. Manager: eigen zones (gebied-toewijzing aan zichzelf).
       // Iedereen: eigen verwijderverzoek. Nooit je eigen rol.
@@ -339,6 +345,20 @@ service cloud.firestore {
     // Fix 285: aanvraaggegevens bij registratie (naam, plaats, reden) — alleen om de aanvraag te
     // beoordelen. Lezen: beheerder of de aanvrager zelf. Aanmaken: alleen eigen document.
     // Verwijderen: beheerder (bij accepteren/weigeren). Geen updates.
+    // Fix 311: e-mailadres afgeschermd — jezelf, admin, en staf van het gebied van deze gebruiker
+    function staffSeesUser(uid) {
+      let r = get(/databases/$(database)/documents/roles/$(uid)).data;
+      return isAccepted() && myRole() in ['manager', 'coordinator']
+        && (r.get('zones', []).hasAny(userZones()) || canWriteZone(r.get('requestedZone', '')));
+    }
+    match /userPrivate/{uid} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid) || staffSeesUser(uid);
+      allow create, update: if isAdmin()
+        || (isSignedIn() && request.auth.uid == uid
+            && request.resource.data.keys().hasOnly(['email'])
+            && request.resource.data.email == request.auth.token.email);
+      allow delete: if isAdmin();
+    }
     match /accessRequests/{uid} {
       // Fix 306: ook gebiedsbeheerder en coördinator lezen aanvragen (om te beoordelen)
       // Fix 308: staf alleen voor aanmeldingen in zijn eigen gebied
@@ -384,7 +404,9 @@ service cloud.firestore {
     match /zoneActivity/{zone}/log/{logId} {
       allow create: if isMemberIn(zone) && request.resource.data.uid == request.auth.uid
         && request.resource.data.zone == zone && noteOk()
-        && request.resource.data.keys().size() <= 20;
+        && request.resource.data.keys().size() <= 20
+        && request.resource.data.expireAt is timestamp
+        && request.resource.data.expireAt < request.time + duration.value(32, 'd');
       allow read: if isStaffIn(zone);
       allow delete: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
     }

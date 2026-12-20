@@ -23,3 +23,11 @@ export function safeUrl(u) {
     return (url.protocol === 'https:' || url.protocol === 'http:') ? url.href : '';
   } catch { return ''; }
 }
+
+// Fix 311: SHA-256 van het (kleingeschreven) e-mailadres. Staat in de openbare rollenlijst
+// i.p.v. het adres zelf, zodat staf op e-mailadres kan zoeken zonder dat adressen leesbaar zijn.
+export async function emailHash(email) {
+  const data = new TextEncoder().encode(String(email || '').trim().toLowerCase());
+  const buf = await crypto.subtle.digest('SHA-256', data);
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
