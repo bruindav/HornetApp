@@ -1,4 +1,4 @@
-// sync-engine.js — Fix 306
+// sync-engine.js — Fix 310
 // Firestore sync voor HornetApp
 // Wijziging t.o.v. Fix 12: zoneId wordt nu automatisch meegegeven
 // aan alle saveDoc-aanroepen, zodat Firestore rules canWriteZone() correct
@@ -10,7 +10,7 @@ import {
   collection, doc,
   setDoc, deleteDoc,
   onSnapshot,
-  query,
+  query, where, limit, getDocs, addDoc, // Fix 310: reacties
   serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
@@ -150,3 +150,17 @@ export function saveSearchCircleToCloud(data) {
   return saveDoc('searchcircles', data.id, { ...data, zoneId: data.zoneId || _group });
 }
 export function deleteSearchCircleFromCloud(id) { return deleteDocument('searchcircles', id); }
+
+// ======================= Reacties (Fix 310) =======================
+// Reacties bij een melding: alleen toevoegen (max 100 tekens), nooit wijzigen. Staf mag wissen.
+export async function listComments(markerId) {
+  const snap = await getDocs(query(collection(db, _base, 'comments'), where('markerId', '==', markerId), limit(200)));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.markerId === markerId);
+}
+export async function addComment(markerId, text, by) {
+  return addDoc(collection(db, _base, 'comments'), {
+    markerId, text, by: String(by || '').slice(0, 100), uid: auth.currentUser?.uid || null,
+    zoneId: _group, createdAt: serverTimestamp()
+  });
+}
+export async function deleteComment(id) { return deleteDoc(doc(db, _base, 'comments', id)); }

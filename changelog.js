@@ -1,4 +1,4 @@
-// changelog.js — Fix 309 — HoornaarZoeken
+// changelog.js — Fix 310 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 310', date: '2026-12-20',
+    category: 'Acties',
+    text: 'Reacties bij meldingen: iedereen in het gebied kan een regel toevoegen (max 100 tekens)'
+  },
   {
     version: 'Fix 309', date: '2026-12-20',
     category: 'Algemeen',
