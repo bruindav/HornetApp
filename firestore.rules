@@ -1,6 +1,7 @@
 // firestore.rules — Fix 304
 // Wijziging t.o.v. Fix 303:
-// - Gebiedsgrens: meldingen en zoekcirkels alleen binnen de rechthoek om de deelgebieden + 2 km
+// - Gebiedsgrens: meldingen en zoekcirkels alleen binnen de rechthoek om de deelgebieden + marge
+//   (marge per gebied instelbaar, marginKm 0–25, standaard 2 km)
 //   (config/settings_<gebied>.bounds_<jaar>); geen grens ingesteld = geen beperking; admin uitgezonderd
 //
 // Fix 303:
@@ -118,6 +119,12 @@ service cloud.firestore {
         request.resource.data.lat is number && request.resource.data.lng is number
         && request.resource.data.lat >= b.s && request.resource.data.lat <= b.n
         && request.resource.data.lng >= b.w && request.resource.data.lng <= b.e);
+    }
+    // Fix 304: marge rond het gebied 0–25 km
+    function marginOk() {
+      return !('marginKm' in request.resource.data)
+        || (request.resource.data.marginKm is number
+            && request.resource.data.marginKm >= 0 && request.resource.data.marginKm <= 25);
     }
     // bij wijzigen alleen controleren als de plek verandert (oude meldingen blijven bewerkbaar)
     function samePlace() {
@@ -257,8 +264,10 @@ service cloud.firestore {
       // Zones config: leesbaar voor iedereen ingelogd
       // Schrijven: admin altijd, manager alleen voor zones-document en eigen settings
       allow read: if isSignedIn();
-      allow write: if isAdmin()
-        || (isManager() && docId.matches('settings_.+') && canWriteZone(docId[9:]));
+      allow create, update: if (isAdmin()
+        || (isManager() && docId.matches('settings_.+') && canWriteZone(docId[9:])))
+        && marginOk();
+      allow delete: if isAdmin();
     }
 
     match /activity/{uid} {

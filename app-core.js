@@ -2178,8 +2178,10 @@ function _isDemoAccount(){
 // ======================= Fix 304: gebiedsgrens =======================
 // Meldingen mogen alleen binnen de deelgebieden van het actieve gebied, plus 2 km marge.
 // Zonder deelgebieden geldt (nog) geen grens. De admin is uitgezonderd (zelfde als de regels).
-const AREA_MARGIN_M = 2000;
-const _AREA_MSG = '🚫 Deze plek ligt meer dan 2 km buiten het gebied. Meld dit in het gebied waar het hoort (kies dat gebied bovenin).';
+// marge per gebied instelbaar door admin/gebiedsbeheerder (config/settings_<gebied>.marginKm), standaard 2 km
+let _areaMarginM = 2000;
+function _kmTxt(m){ return (Math.round(m / 100) / 10).toString().replace('.', ',') + ' km'; }
+function _areaMsg(){ return `🚫 Deze plek ligt meer dan ${_kmTxt(_areaMarginM)} buiten het gebied. Meld dit in het gebied waar het hoort (kies dat gebied bovenin).`; }
 function _areaPolygons(){
   const zone = normalizeZone($('sel-group')?.value || '');
   return polygonsGroup.getLayers().filter(l => l._props && (!l._props.zoneId || normalizeZone(l._props.zoneId) === zone));
@@ -2209,7 +2211,7 @@ function _inArea(latlng){
       if (_pointInPolygonLayer(p, l)) return true;
       const r = _ringOf(l);
       for (let i = 0; i < r.length; i++) {
-        if (_distToSegM(p, r[i], r[(i + 1) % r.length]) <= AREA_MARGIN_M) return true;
+        if (_distToSegM(p, r[i], r[(i + 1) % r.length]) <= _areaMarginM) return true;
       }
     }
     return false;
@@ -2217,7 +2219,7 @@ function _inArea(latlng){
 }
 function _showAreaBlocked(){
   document.getElementById('subarea-toast')?.remove();
-  const t = document.createElement('div'); t.id = 'subarea-toast'; t.textContent = _AREA_MSG;
+  const t = document.createElement('div'); t.id = 'subarea-toast'; t.textContent = _areaMsg();
   t.style.cssText = 'position:fixed;left:50%;top:120px;transform:translateX(-50%);z-index:9300;background:#dc2626;color:#fff;font-weight:600;font-size:14px;padding:10px 16px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.25);max-width:90vw;text-align:center';
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 5000);
@@ -2227,7 +2229,7 @@ function _areaBBox(extraM = 0){
   const polys = _areaPolygons(); if (!polys.length) return null;
   let s = 90, n = -90, w = 180, e = -180;
   polys.forEach(l => _ringOf(l).forEach(q => { s = Math.min(s, q.lat); n = Math.max(n, q.lat); w = Math.min(w, q.lng); e = Math.max(e, q.lng); }));
-  const m = AREA_MARGIN_M + extraM, dLat = m / 111320, dLng = m / (111320 * Math.cos(((s + n) / 2) * Math.PI / 180));
+  const m = _areaMarginM + extraM, dLat = m / 111320, dLng = m / (111320 * Math.cos(((s + n) / 2) * Math.PI / 180));
   const r6 = v => Math.round(v * 1e6) / 1e6;
   return { s: r6(s - dLat), n: r6(n + dLat), w: r6(w - dLng), e: r6(e + dLng) };
 }
@@ -2258,11 +2260,20 @@ async function _syncAreaBoundsToCloud(){
     _areaBoundsStored = b;
   } catch (e) { console.warn('[app] gebiedsgrens opslaan mislukt'); }
 }
+// admin.js meldt een gewijzigde marge → opnieuw laden en grens bijwerken (alleen als dat gebied open staat)
+window.addEventListener('hz-area-settings', (ev) => {
+  const zone = normalizeZone($('sel-group')?.value || '');
+  if (normalizeZone(ev.detail?.zone || '') !== zone) return;
+  _loadAreaBounds(zone, $('sel-year')?.value || DEFAULT_YEAR).then(() => _onPolygonsChanged());
+});
 async function _loadAreaBounds(zone, year){
   _areaBoundsStored = undefined;
   try {
     const snap = await getDoc(doc(_db, 'config', `settings_${zone}`));
-    _areaBoundsStored = snap.exists() ? (snap.data()[`bounds_${year}`] ?? null) : null;
+    const d = snap.exists() ? snap.data() : {};
+    const km = Number(d.marginKm);
+    _areaMarginM = Number.isFinite(km) && km >= 0 && km <= 25 ? km * 1000 : 2000;
+    _areaBoundsStored = d[`bounds_${year}`] ?? null;
   } catch { _areaBoundsStored = undefined; }
 }
 function persistMarker(marker){
@@ -4942,7 +4953,7 @@ function _swRenderLocationConfirm(body) {
   if (_sw.latlng && !_inArea(_sw.latlng)) { // Fix 304: GPS-plek ver buiten het gebied
     const warn = document.createElement('div');
     warn.style.cssText = 'background:#fee2e2;border:2px solid #dc2626;border-radius:14px;padding:14px;font-size:15px;color:#7f1d1d';
-    warn.textContent = _AREA_MSG;
+    warn.textContent = _areaMsg();
     body.appendChild(warn);
   } else
   body.appendChild(_swBigButton('Ja, dit is de juiste plek', '✅', () => _swGoto('detail'), 'border-color:#0aa879;background:#0aa879;color:#fff'));

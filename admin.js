@@ -1,4 +1,4 @@
-// admin.js — Fix 302
+// admin.js — Fix 304
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -821,6 +821,30 @@ async function _renderGebiedenTab(body) {
           Voorbeelden: 0.6 s/m = 4 min→400m · 0.5 s/m = 5 min→600m · 1.0 s/m = 4 min→240m
         </div>
       </div>
+
+      <!-- Fix 304: marge rond het gebied (gebiedsgrens) -->
+      <div style="margin-top:20px;padding-top:16px;border-top:1px solid #e2e8f0">
+        <h3 style="margin:0 0 8px;font-size:14px;color:#1e293b">📏 Marge rond het gebied</h3>
+        <p style="font-size:12px;color:#64748b;margin:0 0 10px">
+          Meldingen kunnen alleen binnen de deelgebieden plus deze marge. Gebieden met een groot
+          buitengebied kunnen een ruimere marge krijgen. Standaard 2 km; 0 = alleen binnen de deelgebieden.
+        </p>
+        <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+          <label style="font-size:13px">
+            Gebied
+            <select id="margin-zone" style="display:block;margin-top:4px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">
+              ${visibleZones.map(z => `<option value="${_escHtml(z.key)}">${_escHtml(z.label)}</option>`).join('')}
+            </select>
+          </label>
+          <label style="font-size:13px">
+            Marge (km)
+            <input id="margin-km" type="number" min="0" max="25" step="0.5" value="2"
+              style="display:block;margin-top:4px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;width:90px"/>
+          </label>
+          <button id="margin-save" style="padding:8px 16px;border-radius:6px;border:none;background:#0aa879;color:#fff;font-size:13px;font-weight:600;cursor:pointer">Opslaan</button>
+        </div>
+        <div style="font-size:12px;color:#64748b;margin-top:6px" id="margin-info"></div>
+      </div>
     </div>`;
 
   document.getElementById('zone-add-btn')?.addEventListener('click', () => window._editZone(-1));
@@ -856,6 +880,32 @@ async function _renderGebiedenTab(body) {
       spmInfo.textContent = `✅ Opgeslagen voor ${zoneName}`;
       spmInfo.style.color = '#0aa879';
     } catch(e) { alert('Opslaan mislukt: ' + e.message); }
+  });
+
+  // Fix 304: marge rond het gebied laden/opslaan
+  const mZone = body.querySelector('#margin-zone'), mKm = body.querySelector('#margin-km'), mInfo = body.querySelector('#margin-info');
+  async function loadMargin(zoneKey) {
+    try {
+      const s = await getDoc(doc(db, 'config', `settings_${zoneKey}`));
+      const km = s.exists() ? Number(s.data().marginKm) : NaN;
+      if (mKm) mKm.value = Number.isFinite(km) ? km : 2;
+      if (mInfo) { mInfo.textContent = ''; mInfo.style.color = '#64748b'; }
+    } catch {}
+  }
+  mZone?.addEventListener('change', () => loadMargin(mZone.value));
+  if (mZone?.value) loadMargin(mZone.value);
+  body.querySelector('#margin-save')?.addEventListener('click', async () => {
+    const v = Number(mKm?.value);
+    const zoneKey = mZone?.value;
+    if (!Number.isFinite(v) || v < 0 || v > 25) { alert('Vul een marge in tussen 0 en 25 km'); return; }
+    if (!zoneKey) { alert('Selecteer een gebied'); return; }
+    try {
+      await setDoc(doc(db, 'config', `settings_${zoneKey}`), { marginKm: v }, { merge: true });
+      const zoneName = visibleZones.find(z => z.key === zoneKey)?.label || zoneKey;
+      mInfo.textContent = `✅ Opgeslagen voor ${zoneName}. De grens wordt bijgewerkt zodra dit gebied op de kaart open staat.`;
+      mInfo.style.color = '#0aa879';
+      window.dispatchEvent(new CustomEvent('hz-area-settings', { detail: { zone: zoneKey } }));
+    } catch(e) { alert('Opslaan mislukt'); }
   });
 
   // Edit/delete handlers

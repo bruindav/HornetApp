@@ -15,7 +15,7 @@ const CHANGELOG = [
   {
     version: 'Fix 304', date: '2026-12-20',
     category: 'Gebieden',
-    text: 'Meldingen alleen binnen het gebied: de deelgebieden plus 2 km; de kaart blijft binnen het gebied'
+    text: 'Meldingen alleen binnen het gebied: de deelgebieden plus een instelbare marge (standaard 2 km); de kaart blijft binnen het gebied'
   },
   {
     version: 'Fix 303', date: '2026-12-20',
