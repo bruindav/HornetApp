@@ -1,4 +1,4 @@
-// app-core.js — Fix 303
+// app-core.js — Fix 304
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -151,6 +151,12 @@ function _clearSignalFlags(){
 function persistSearchCircle(circle){
   const m = circle._meta || {}; if(!m.id) m.id = genId('circle'); circle._meta = m;
   const ll = circle.getLatLng();
+  if(!_inArea(ll)){ // Fix 304
+    _showAreaBlocked();
+    if(circle._savedLL) circle.setLatLng(circle._savedLL);
+    return;
+  }
+  circle._savedLL = L.latLng(ll.lat, ll.lng);
   const doc = {
     id: m.id, lat: ll.lat, lng: ll.lng, radius: circle.getRadius(),
     color: m.color || '#dc2626', by: m.by || null, date: m.date || null
@@ -600,6 +606,7 @@ function initMap(){
       polygonsGroup.addLayer(layer);
       initPolygon(layer);
       persistPolygon(layer);
+      _onPolygonsChanged(); // Fix 304
     } else {
       layer.remove();
     }
@@ -1163,6 +1170,7 @@ function closeContextMenuOnce(){ closeContextMenu(); }
 function openMapContextMenu(latlng, x, y){
   if(!canWrite()) return;  // volunteer mag iconen plaatsen, pending/andere niet
   closeContextMenu();
+  if(!_inArea(latlng)){ _showAreaBlocked(); return; } // Fix 304
   const el=document.createElement('div');
   el.className='ctx-menu';
   // Fix 267/268: tijdens opsporingsmodus ÉN opsporing-bij-één-potje tonen we ALLEEN de
@@ -1784,6 +1792,7 @@ async function _persistAction(type, meta, markerId, latlng, memEntry) {
 }
 
 function _logAction(type, meta, marker){
+  if(marker && marker._areaBlocked) return; // Fix 304: niet opgeslagen (buiten gebied) → niet loggen
   const labels = { hoornaar:'Waarneming', nest:'Nest', nest_geruimd:'Nest geruimd', lokpot:'Lokpot', val:'Val', polygon:'Polygoon', vpin:'Vrijwilliger-pin', vlag:'Signaal-vlaggetje', searchcircle:'Zoekcirkel' };
   const icons  = { hoornaar: iconHtml('hoornaar'), nest: iconHtml('nest'), nest_geruimd: iconHtml('nest_geruimd'), lokpot: iconHtml('lokpot'), val: iconHtml('val'), polygon:'⬡', vpin:'📍', vlag:'🚩', searchcircle:'⭕' };
   const label  = labels[type] || type;
@@ -2166,9 +2175,112 @@ function _isDemoAccount(){
   return (auth.currentUser?.email || '').toLowerCase() === DEMO_EMAIL;
 }
 
+// ======================= Fix 304: gebiedsgrens =======================
+// Meldingen mogen alleen binnen de deelgebieden van het actieve gebied, plus 2 km marge.
+// Zonder deelgebieden geldt (nog) geen grens. De admin is uitgezonderd (zelfde als de regels).
+const AREA_MARGIN_M = 2000;
+const _AREA_MSG = '🚫 Deze plek ligt meer dan 2 km buiten het gebied. Meld dit in het gebied waar het hoort (kies dat gebied bovenin).';
+function _areaPolygons(){
+  const zone = normalizeZone($('sel-group')?.value || '');
+  return polygonsGroup.getLayers().filter(l => l._props && (!l._props.zoneId || normalizeZone(l._props.zoneId) === zone));
+}
+function _ringOf(layer){
+  let ring = layer.getLatLngs();
+  while (Array.isArray(ring) && ring.length && Array.isArray(ring[0])) ring = ring[0];
+  return Array.isArray(ring) ? ring : [];
+}
+// afstand (meter) van punt tot lijnstuk a-b, in een lokale vlakke projectie (ruim nauwkeurig genoeg voor 2 km)
+function _distToSegM(p, a, b){
+  const k = 111320, kx = k * Math.cos(p.lat * Math.PI / 180);
+  const ax = (a.lng - p.lng) * kx, ay = (a.lat - p.lat) * k;
+  const bx = (b.lng - p.lng) * kx, by = (b.lat - p.lat) * k;
+  const dx = bx - ax, dy = by - ay, len2 = dx*dx + dy*dy;
+  let t = len2 ? -(ax*dx + ay*dy) / len2 : 0; t = Math.max(0, Math.min(1, t));
+  const cx = ax + t*dx, cy = ay + t*dy;
+  return Math.sqrt(cx*cx + cy*cy);
+}
+function _inArea(latlng){
+  try {
+    if (_currentRole === 'admin' || !latlng) return true;
+    const polys = _areaPolygons();
+    if (!polys.length) return true;
+    const p = L.latLng(latlng.lat, latlng.lng);
+    for (const l of polys) {
+      if (_pointInPolygonLayer(p, l)) return true;
+      const r = _ringOf(l);
+      for (let i = 0; i < r.length; i++) {
+        if (_distToSegM(p, r[i], r[(i + 1) % r.length]) <= AREA_MARGIN_M) return true;
+      }
+    }
+    return false;
+  } catch { return true; }
+}
+function _showAreaBlocked(){
+  document.getElementById('subarea-toast')?.remove();
+  const t = document.createElement('div'); t.id = 'subarea-toast'; t.textContent = _AREA_MSG;
+  t.style.cssText = 'position:fixed;left:50%;top:120px;transform:translateX(-50%);z-index:9300;background:#dc2626;color:#fff;font-weight:600;font-size:14px;padding:10px 16px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.25);max-width:90vw;text-align:center';
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 5000);
+}
+// rechthoek om alle deelgebieden + marge (voor kaartgrens en voor de controle in de regels)
+function _areaBBox(extraM = 0){
+  const polys = _areaPolygons(); if (!polys.length) return null;
+  let s = 90, n = -90, w = 180, e = -180;
+  polys.forEach(l => _ringOf(l).forEach(q => { s = Math.min(s, q.lat); n = Math.max(n, q.lat); w = Math.min(w, q.lng); e = Math.max(e, q.lng); }));
+  const m = AREA_MARGIN_M + extraM, dLat = m / 111320, dLng = m / (111320 * Math.cos(((s + n) / 2) * Math.PI / 180));
+  const r6 = v => Math.round(v * 1e6) / 1e6;
+  return { s: r6(s - dLat), n: r6(n + dLat), w: r6(w - dLng), e: r6(e + dLng) };
+}
+let _areaBoundsStored;      // undefined = nog niet geladen; null = geen grens
+let _areaSyncTimer = null;
+function _onPolygonsChanged(){
+  clearTimeout(_areaSyncTimer);
+  _areaSyncTimer = setTimeout(() => {
+    // kaart begrenzen (admin niet): gebied + 2 km + 3 km kijkruimte
+    try {
+      const vb = _currentRole === 'admin' ? null : _areaBBox(3000);
+      if (vb) { map.setMaxBounds(L.latLngBounds([vb.s, vb.w], [vb.n, vb.e])); map.options.maxBoundsViscosity = 0.8; }
+      else map.setMaxBounds(null);
+    } catch {}
+    _syncAreaBoundsToCloud();
+  }, 1500);
+}
+// gebiedsbeheerder/admin bewaart de rechthoek per jaar in config/settings_<gebied>, zodat ook de
+// Firestore-regels meldingen ver buiten het gebied tegenhouden
+async function _syncAreaBoundsToCloud(){
+  if (!canEdit() || _areaBoundsStored === undefined) return;
+  const zone = normalizeZone($('sel-group')?.value || ''); const year = $('sel-year')?.value || DEFAULT_YEAR;
+  if (!zone) return;
+  const b = _areaBBox(0);
+  if (JSON.stringify(b) === JSON.stringify(_areaBoundsStored)) return;
+  try {
+    await setDoc(doc(_db, 'config', `settings_${zone}`), { [`bounds_${year}`]: b }, { merge: true });
+    _areaBoundsStored = b;
+  } catch (e) { console.warn('[app] gebiedsgrens opslaan mislukt'); }
+}
+async function _loadAreaBounds(zone, year){
+  _areaBoundsStored = undefined;
+  try {
+    const snap = await getDoc(doc(_db, 'config', `settings_${zone}`));
+    _areaBoundsStored = snap.exists() ? (snap.data()[`bounds_${year}`] ?? null) : null;
+  } catch { _areaBoundsStored = undefined; }
+}
 function persistMarker(marker){
   const m=marker._meta||{}; if(!m.id) m.id=genId('mk'); marker._meta=m;
-  const ll=marker.getLatLng();
+  let ll=marker.getLatLng();
+  // Fix 304: buiten gebied + 2 km → niet opslaan; nieuw icoon weghalen of terugzetten
+  if(!_inArea(ll)){
+    _showAreaBlocked();
+    if(marker._savedLL){
+      marker.setLatLng(marker._savedLL);
+      if(m.type==='lokpot' && m.potId) movePotLines(m.potId, marker._savedLL);
+    } else {
+      marker._areaBlocked = true;
+      deleteMarkerAndAssociations(marker, true);
+    }
+    return;
+  }
+  marker._savedLL = L.latLng(ll.lat, ll.lng);
   const doc = {
     id:m.id, type:m.type, lat:ll.lat, lng:ll.lng,
     date:m.date||null, by:m.by||null, aantal:m.aantal!=null? m.aantal:null,
@@ -3375,6 +3487,7 @@ function _showSubareaToast(msg){
   setTimeout(() => t.remove(), 4000);
 }
 function persistPolygon(layer){
+  _onPolygonsChanged(); // Fix 304: vorm kan gewijzigd zijn
   const id = layer._props?.id || genId('poly'); layer._props.id = id;
   const latlngs = layer.getLatLngs().flat(3).map(p=>({lat:p.lat,lng:p.lng}));
   // zoneId meeopslaan — nodig voor beheerder-opzoeken en zone filtering
@@ -3464,7 +3577,7 @@ function openUnifiedContextMenu(opts){
       }
       else if(act==='poly_copy'){ _copyPolygonToYear(opts.polygonLayer); }
       else if(act==='poly_coord'){ _linkCoordinator(opts.polygonLayer); }
-      else if(act==='poly_delete'){ const id=opts.polygonLayer._props?.id; if(id){ deletePolygonFromCloud(id); } _removePolygonLayer(opts.polygonLayer); }
+      else if(act==='poly_delete'){ const id=opts.polygonLayer._props?.id; if(id){ deletePolygonFromCloud(id); } _removePolygonLayer(opts.polygonLayer); _onPolygonsChanged(); }
     },0);
   });
   document.body.appendChild(el); contextMenuEl=el; positionMenu(el, opts.x||0, opts.y||0);
@@ -3972,6 +4085,7 @@ function upsertMarkerFromCloud(doc){
     m._meta.hasLines = doc.hasLines===true; // Fix 301
     m.setIcon(getIconForMarker(m._meta));
   }
+  if(Number.isFinite(doc.lat) && Number.isFinite(doc.lng)) m._savedLL = L.latLng(doc.lat, doc.lng); // Fix 304: laatst opgeslagen plek
   attachMarkerPopup(m);
   applyFilters();
 }
@@ -4066,6 +4180,7 @@ function upsertPolygonFromCloud(doc){
   // Label altijd opslaan — refreshPolygonLabel bepaalt zichtbaarheid op basis van actief gebied
   lp._props = { id: doc.id, label: doc.label||'', color: doc.color||'#0aa879', zoneId: doc.zoneId||'', demo: doc.demo === true, coordUid: doc.coordUid || null }; // Fix 303: gekoppelde coördinator
   initPolygon(lp);
+  _onPolygonsChanged(); // Fix 304
 }
 function _removePolygonLayer(p){
   if(!p) return;
@@ -4075,6 +4190,7 @@ function _removePolygonLayer(p){
 function deletePolygonFromCloudLocal(id){
   const p = polygonsGroup.getLayers().find(x=>x._props?.id===id);
   _removePolygonLayer(p);
+  _onPolygonsChanged(); // Fix 304
 }
 // ======================= Scope & opstart =======================
 const LS_SCOPE = "hornet_scope_v610"; // {year, group}
@@ -4240,6 +4356,8 @@ function activateScope(year, group, reload=false){
   allMarkers=[]; allLines=[]; allSectors=[];
   }
   setStatus(statusSW, `Scope: ${base}`, 'ok');
+  try { map.setMaxBounds(null); } catch {} // Fix 304: grens van vorig gebied loslaten
+  _loadAreaBounds(normalizeZone(group), String(year)).then(() => _onPolygonsChanged());
   zoomToZone(group);
   updateHeaderScope(group, year);
 }
@@ -4821,6 +4939,12 @@ function _swRenderLocationConfirm(body) {
   const addrTxt = _sw.address || (_sw.latlng ? `${_sw.latlng.lat.toFixed(5)}, ${_sw.latlng.lng.toFixed(5)}` : '📍 adres ophalen…');
   card.innerHTML = `<span style="font-size:26px;flex:0 0 auto">📍</span><span>${escHtml(addrTxt)}</span>`;
   body.appendChild(card);
+  if (_sw.latlng && !_inArea(_sw.latlng)) { // Fix 304: GPS-plek ver buiten het gebied
+    const warn = document.createElement('div');
+    warn.style.cssText = 'background:#fee2e2;border:2px solid #dc2626;border-radius:14px;padding:14px;font-size:15px;color:#7f1d1d';
+    warn.textContent = _AREA_MSG;
+    body.appendChild(warn);
+  } else
   body.appendChild(_swBigButton('Ja, dit is de juiste plek', '✅', () => _swGoto('detail'), 'border-color:#0aa879;background:#0aa879;color:#fff'));
   body.appendChild(_swBigButton('Nee, ik wijs het zelf aan', '🗺️', () => _swGoto('location_map')));
 }
@@ -4851,6 +4975,7 @@ function _swRenderLocationMap(body) {
 
   body.appendChild(_swBigButton('Bevestig deze plek', '✅', () => {
     const center = pickMap.getCenter();
+    if (!_inArea(center)) { _showAreaBlocked(); return; } // Fix 304
     _sw.latlng = center;
     _sw.address = null;
     _swGoto('detail');

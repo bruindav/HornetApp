@@ -1,4 +1,4 @@
-// changelog.js — Fix 303 — HoornaarZoeken
+// changelog.js — Fix 304 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 304', date: '2026-12-20',
+    category: 'Gebieden',
+    text: 'Meldingen alleen binnen het gebied: de deelgebieden plus 2 km; de kaart blijft binnen het gebied'
+  },
   {
     version: 'Fix 303', date: '2026-12-20',
     category: 'Gebieden',
