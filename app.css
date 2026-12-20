@@ -36,3 +36,24 @@ button { margin-right: .5rem; }
   border-color: #9b2c2c !important;
   box-shadow: 0 0 0 7px rgba(229, 62, 62, .35);
 }
+
+/* Fix 305: knoppenbalk bij vorm bewerken + vaste hulpregel (tekenen en bewerken) */
+#hz-poly-bar {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  z-index: 1000; display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+#hz-poly-bar .hz-poly-row { display: flex; gap: 6px; }
+.hz-poly-btn {
+  background: rgba(15, 23, 42, .78); color: #fff; border: none; border-radius: 18px;
+  padding: 0 16px; height: 36px; font-size: 14px; font-weight: 600; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,.25); white-space: nowrap;
+}
+.hz-poly-hint {
+  background: rgba(255,255,255,.9); color: #334155; font-size: 12px; padding: 3px 10px;
+  border-radius: 10px; pointer-events: none; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.15);
+}
+#hz-draw-hint {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(62px + env(safe-area-inset-bottom, 0px)); z-index: 1000;
+}

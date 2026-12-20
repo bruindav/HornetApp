@@ -1,4 +1,4 @@
-// app-core.js — Fix 304
+// app-core.js — Fix 306
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -20,6 +20,7 @@ const _db = getFirestore(app);
 let _currentDisplayName = '';
 let _currentRole   = '';
 let _currentZones  = [];   // genormaliseerde zones van ingelogde gebruiker
+let _volunteers     = {};   // Fix 306: { uid: { name, zones } } — vrijwilligers (voor koppelen aan deelgebied)
 let _coordinators   = {};   // Fix 303: { uid: { name, zones:[...] } } — deelgebied-coördinatoren
 let _zoneManagers  = {};   // { 'Zeist': 'Jan de Vries', ... } — geladen bij boot
 let _simpleModeDefault = false; // Fix 209: door beheer ingestelde standaard (roles/{uid}.simpleMode)
@@ -64,7 +65,7 @@ import {
   saveMarkerToCloud, deleteMarkerFromCloud, patchMarkerInCloud,
   saveLineToCloud, deleteLineFromCloud,
   saveSectorToCloud, deleteSectorFromCloud,
-  savePolygonToCloud, deletePolygonFromCloud,
+  savePolygonToCloud, deletePolygonFromCloud, patchPolygonInCloud,
   saveSearchCircleToCloud, deleteSearchCircleFromCloud
 } from "./sync-engine.js";
 // ======================= Kleine helpers =======================
@@ -523,6 +524,7 @@ function initMap(){
   });
   map.pm.setGlobalOptions({
     finishOn: 'dblclick', allowSelfIntersection: false,
+    tooltips: false,      // Fix 305: zwevende hulptekst zat in de weg; vaste regel boven de knoppen
     snappable: true,
     snapDistance: 30,     // was standaard 20px — groter vangbereik, makkelijker exact aan laten sluiten
     snapSegment: true,    // snap ook naar lijnstukken van andere polygonen, niet alleen hoekpunten
@@ -613,8 +615,14 @@ function initMap(){
   });
   // Kaart‑click/contextmenu → nieuw‑icoon menu (alleen wanneer niet aan het tekenen)
   let drawing=false;
-  map.on('pm:drawstart',()=>drawing=true);
-  map.on('pm:drawend', ()=>drawing=false);
+  map.on('pm:drawstart',()=>{ drawing=true; if(_editingPoly) _endPolyEdit(true);
+    // Fix 305: vaste hulpregel boven de Geoman-knoppen (pointer-events uit, zit nooit in de weg)
+    document.getElementById('hz-draw-hint')?.remove();
+    const h=document.createElement('div'); h.id='hz-draw-hint'; h.className='hz-poly-hint';
+    h.textContent='Tik de hoekpunten aan · sluit af op het rode punt of ✓ Klaar';
+    document.body.appendChild(h);
+  });
+  map.on('pm:drawend', ()=>{ drawing=false; document.getElementById('hz-draw-hint')?.remove(); });
   // Desktop: contextmenu (rechtermuisknop)
   map.on('contextmenu', e=>{
     if(shouldDebounce()) return;
@@ -1773,7 +1781,7 @@ async function _persistAction(type, meta, markerId, latlng, memEntry) {
   }
 
   try {
-    await addDoc(collection(_db, 'activity', uid, 'log'), {
+    const _entry = {
       type,
       markerId: markerId || null,
       note:     meta?.note   || '',
@@ -1786,9 +1794,12 @@ async function _persistAction(type, meta, markerId, latlng, memEntry) {
       address,
       lat: latlng?.lat || null,
       lng: latlng?.lng || null,
-    });
-    console.log('[activity] opgeslagen:', type);
-  } catch(e) { console.warn('[activity] opslaan mislukt:', e.code, e.message); }
+    };
+    await addDoc(collection(_db, 'activity', uid, 'log'), _entry);
+    // Fix 306: kopie per gebied, zodat beheerders/coördinatoren alleen acties van hún gebied
+    // kunnen lezen (de regels zijn dan afdwingbaar op het pad zoneActivity/<gebied>)
+    if (zone) { try { await addDoc(collection(_db, 'zoneActivity', zone, 'log'), { ..._entry, uid }); } catch {} }
+  } catch(e) { console.warn('[activity] opslaan mislukt'); }
 }
 
 function _logAction(type, meta, marker){
@@ -1826,7 +1837,7 @@ async function _loadActivityLog() {
   try {
     let entries = [];
 
-    if (effectiveScope === 'own' || !canEdit()) {
+    if (effectiveScope === 'own' || !isStaff()) { // Fix 306: ook deelgebied-coördinator
       let snap;
       try {
         snap = await getDocs(query(collection(_db, 'activity', uid, 'log'),
@@ -1838,7 +1849,7 @@ async function _loadActivityLog() {
         } else { throw qErr; } // permissions of andere fout — gooi door
       }
       snap.forEach(d => { const data=d.data(); if(data.date>=cutoffStr) entries.push({...data,uid}); });
-    } else {
+    } else if (_currentRole === 'admin') {
       const allUids = await _getAllUidsInZones();
       for (const u of allUids) {
         let snap;
@@ -1851,6 +1862,27 @@ async function _loadActivityLog() {
           } else { continue; }
         }
         snap.forEach(d => { const data=d.data(); if(data.date>=cutoffStr) entries.push({...data,uid:u}); });
+      }
+    } else {
+      // Fix 306: gebiedsbeheerder/coördinator — eigen acties + de gebiedskopie van zijn gebieden
+      const loadInto = async (ref, tag) => {
+        let snap;
+        try {
+          snap = await getDocs(query(ref, where('date','>=', cutoffStr), orderBy('date','desc'), orderBy('ts','desc'), limit(200)));
+        } catch(qErr) {
+          if (qErr.code === 'failed-precondition' || qErr.message?.includes('index')) {
+            try { snap = await getDocs(ref); } catch { return; }
+          } else { return; }
+        }
+        snap.forEach(d => { const data=d.data(); if(data.date>=cutoffStr) entries.push({...data, uid: data.uid || tag}); });
+      };
+      await loadInto(collection(_db, 'activity', uid, 'log'), uid);
+      for (const z of _currentZones) {
+        const before = entries.length;
+        await loadInto(collection(_db, 'zoneActivity', z, 'log'), null);
+        // eigen acties staan al in de lijst → dubbele uit de gebiedskopie weghalen
+        const added = entries.splice(before).filter(e => e.uid && e.uid !== uid);
+        entries.push(...added);
       }
     }
 
@@ -2245,6 +2277,7 @@ function _onPolygonsChanged(){
       else map.setMaxBounds(null);
     } catch {}
     _syncAreaBoundsToCloud();
+    _maybeFitToMySubareas(); // Fix 306
   }, 1500);
 }
 // gebiedsbeheerder/admin bewaart de rechthoek per jaar in config/settings_<gebied>, zodat ook de
@@ -3473,6 +3506,73 @@ function _linkCoordinator(layer){
     modal.remove();
   };
 }
+// Fix 306: vrijwilligers aan een deelgebied koppelen (meerdere deelgebieden per vrijwilliger mag).
+// Door gebiedsbeheerder/admin, of door de coördinator van dát deelgebied.
+function _canLinkVolunteers(layer){
+  return canEdit() || (_currentRole === 'coordinator' && layer?._props?.coordUid === auth.currentUser?.uid);
+}
+function _linkVolunteers(layer){
+  if(!_canLinkVolunteers(layer)) return;
+  const zone = normalizeZone(layer._props?.zoneId || $('sel-group')?.value || '');
+  const cur = new Set(layer._props?.volunteerUids || []);
+  const list = Object.entries(_volunteers).filter(([, v]) => v.zones.includes(zone))
+    .sort((a, b) => a[1].name.localeCompare(b[1].name));
+  document.getElementById('poly-vol-modal')?.remove();
+  const modal = document.createElement('div'); modal.id = 'poly-vol-modal';
+  modal.style.cssText = 'position:fixed;inset:0;z-index:9200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)';
+  const box = document.createElement('div');
+  box.style.cssText = 'background:#fff;border-radius:12px;padding:20px 24px;min-width:260px;max-width:90vw;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 8px 32px rgba(0,0,0,.25)';
+  const h = document.createElement('h3'); h.style.cssText = 'margin:0 0 6px;font-size:15px'; h.textContent = '👥 Vrijwilligers koppelen';
+  const p = document.createElement('p'); p.style.cssText = 'font-size:13px;color:#475569;margin:0 0 10px';
+  p.textContent = `Deelgebied: ${layer._props?.label || '(geen naam)'} — een vrijwilliger mag in meerdere deelgebieden staan.`;
+  const wrap = document.createElement('div'); wrap.id = 'poly-vol-list';
+  wrap.style.cssText = 'overflow:auto;border:1px solid #e2e8f0;border-radius:8px;padding:6px 10px;margin-bottom:12px;min-height:40px';
+  if(!list.length){ const e = document.createElement('div'); e.style.cssText = 'font-size:13px;color:#64748b;padding:6px 0'; e.textContent = 'Nog geen vrijwilligers in dit gebied.'; wrap.appendChild(e); }
+  list.forEach(([uid, v]) => {
+    const lab = document.createElement('label'); lab.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:14px;padding:4px 0';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = uid; cb.checked = cur.has(uid);
+    const t = document.createElement('span'); t.textContent = v.name;
+    lab.append(cb, t); wrap.appendChild(lab);
+  });
+  const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px';
+  const cancel = document.createElement('button'); cancel.textContent = 'Annuleren';
+  cancel.style.cssText = 'flex:1;padding:8px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer';
+  const ok = document.createElement('button'); ok.id = 'poly-vol-ok'; ok.textContent = 'Opslaan';
+  ok.style.cssText = 'flex:2;padding:8px;border-radius:6px;border:none;background:#0aa879;color:#fff;cursor:pointer;font-weight:600';
+  row.append(cancel, ok); box.append(h, p, wrap, row); modal.appendChild(box); document.body.appendChild(modal);
+  cancel.onclick = () => modal.remove();
+  modal.addEventListener('click', ev => { if (ev.target === modal) modal.remove(); });
+  ok.onclick = async () => {
+    // vrijwilligers die we hier niet zien (bijv. elders actief) blijven gekoppeld
+    const shown = new Set(list.map(([u]) => u));
+    const keep = [...cur].filter(u => !shown.has(u));
+    const picked = [...wrap.querySelectorAll('input:checked')].map(i => i.value);
+    const uids = [...new Set([...keep, ...picked])].slice(0, 300);
+    layer._props.volunteerUids = uids;
+    modal.remove();
+    try { await patchPolygonInCloud(layer._props.id, { volunteerUids: uids }); }
+    catch { alert('Opslaan mislukt.'); }
+  };
+}
+// Fix 306: welke deelgebieden horen bij deze gebruiker (als vrijwilliger of als coördinator)
+function _subareasOf(uid){
+  return _areaPolygons().filter(l => (l._props?.volunteerUids || []).includes(uid) || l._props?.coordUid === uid);
+}
+window.__hzSubareasOf = (uid) => _subareasOf(uid).map(l => l._props?.label || '(geen naam)');
+// Fix 306: kaart opent op het eigen deelgebied (één keer per gebied/jaar na het laden)
+let _fitDoneFor = null;
+function _maybeFitToMySubareas(){
+  const key = `${$('sel-year')?.value}|${normalizeZone($('sel-group')?.value || '')}`;
+  if (_fitDoneFor === key) return;
+  if (!['volunteer', 'coordinator'].includes(_currentRole)) return;
+  const mine = _subareasOf(auth.currentUser?.uid);
+  if (!mine.length) return;
+  _fitDoneFor = key;
+  try {
+    let b = mine[0].getBounds(); mine.slice(1).forEach(l => b = b.extend(l.getBounds()));
+    map.fitBounds(b, { padding: [24, 24], maxZoom: 16 });
+  } catch {}
+}
 // Fix 303: melding "niet jouw deelgebied" voor een deelgebied-coördinator. Alleen een
 // waarschuwing — de wijziging gaat gewoon door. Geen melding als er (nog) geen deelgebied
 // aan hem gekoppeld is. Maximaal één melding per 20 seconden.
@@ -3497,6 +3597,50 @@ function _showSubareaToast(msg){
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 4000);
 }
+// Fix 305: vorm bewerken met een vaste knoppenbalk (✓ Klaar / ✕ Stop). Er is maar één
+// deelgebied tegelijk in bewerking; na Klaar of Stop verdwijnen de hoekpunt-bolletjes.
+let _editingPoly = null, _editingOrig = null;
+function _cloneLatLngs(ll){ return Array.isArray(ll) ? ll.map(_cloneLatLngs) : L.latLng(ll.lat, ll.lng); }
+function _startPolyEdit(layer){
+  if(!canEdit() || !layer?.pm) return;
+  if(_editingPoly && _editingPoly !== layer) _endPolyEdit(true);
+  try { map.pm.disableDraw(); } catch {}
+  _editingPoly = layer;
+  _editingOrig = _cloneLatLngs(layer.getLatLngs());
+  layer.pm.enable();
+  const endOnDbl = (ev) => {
+    if (!_pointInPolygonLayer(ev.latlng, layer)) return; // Fix 208: dubbelklik binnen de vorm = klaar
+    if (ev.originalEvent) L.DomEvent.preventDefault(ev.originalEvent);
+    _endPolyEdit(true);
+  };
+  layer._pmEndEditHandler = endOnDbl;
+  map.on('dblclick', endOnDbl);
+  _showPolyBar([
+    { txt: '✓ Klaar', fn: () => _endPolyEdit(true) },
+    { txt: '✕ Stop',  fn: () => _endPolyEdit(false) }
+  ], 'Versleep de bolletjes · tik daarna op ✓ Klaar');
+}
+function _endPolyEdit(save){
+  const layer = _editingPoly; if(!layer) return;
+  _editingPoly = null;
+  try { layer.pm.disable(); } catch {}
+  if(layer._pmEndEditHandler){ map.off('dblclick', layer._pmEndEditHandler); layer._pmEndEditHandler = null; }
+  _hidePolyBar();
+  if(save){ persistPolygon(layer); }
+  else if(_editingOrig){ layer.setLatLngs(_editingOrig); refreshPolygonLabel(layer); }
+  _editingOrig = null;
+}
+// knoppenbalk + korte vaste hulpregel onderin (zelfde stijl als bij tekenen; nooit over de kaart)
+function _showPolyBar(buttons, hint){
+  _hidePolyBar();
+  const bar = document.createElement('div'); bar.id = 'hz-poly-bar';
+  if(hint){ const h = document.createElement('div'); h.className = 'hz-poly-hint'; h.textContent = hint; bar.appendChild(h); }
+  const row = document.createElement('div'); row.className = 'hz-poly-row';
+  (buttons||[]).forEach(b => { const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'hz-poly-btn'; btn.textContent = b.txt; btn.addEventListener('click', b.fn); row.appendChild(btn); });
+  bar.appendChild(row);
+  document.body.appendChild(bar);
+}
+function _hidePolyBar(){ document.getElementById('hz-poly-bar')?.remove(); }
 function persistPolygon(layer){
   _onPolygonsChanged(); // Fix 304: vorm kan gewijzigd zijn
   const id = layer._props?.id || genId('poly'); layer._props.id = id;
@@ -3504,7 +3648,7 @@ function persistPolygon(layer){
   // zoneId meeopslaan — nodig voor beheerder-opzoeken en zone filtering
   const zoneId = layer._props.zoneId || normalizeZone($('sel-group')?.value || '');
   if(!layer._props.zoneId) layer._props.zoneId = zoneId;
-  const doc = { id, label:layer._props.label||'', color:layer._props.color||'#0aa879', latlngs, zoneId, coordUid: layer._props.coordUid || null }; // Fix 303
+  const doc = { id, label:layer._props.label||'', color:layer._props.color||'#0aa879', latlngs, zoneId, coordUid: layer._props.coordUid || null, volunteerUids: layer._props.volunteerUids || [] }; // Fix 303/306
   if(_isDemoAccount()) doc.demo = true;
   savePolygonToCloud(doc);
 }
@@ -3519,10 +3663,15 @@ function openUnifiedContextMenu(opts){
     // Fix 303: gekoppelde deelgebied-coördinator tonen
     const _cu = opts.polygonLayer._props?.coordUid;
     const _cName = _cu ? (_coordinators[_cu]?.name || 'geen coördinator meer') : null;
-    const _coordTxt = `<div style="font-size:12px;color:#475569;padding:0 8px 6px">🧭 Coördinator: ${_cName ? escHtml(_cName) : '<em>niet gekoppeld</em>'}</div>`;
+    const _vu = (opts.polygonLayer._props?.volunteerUids || []);
+    const _isMyCoordPoly = _currentRole === 'coordinator' && _cu === auth.currentUser?.uid;
+    const _volTxt = (canEdit() || _isMyCoordPoly)
+      ? `<div style="font-size:12px;color:#475569;padding:0 8px 6px">👥 Vrijwilligers: ${_vu.length ? escHtml(_vu.map(u => _volunteers[u]?.name || '?').join(', ')) : '<em>geen</em>'}</div>` : '';
+    const _coordTxt = `<div style="font-size:12px;color:#475569;padding:0 8px 6px">🧭 Coördinator: ${_cName ? escHtml(_cName) : '<em>niet gekoppeld</em>'}</div>${_volTxt}`;
     if(canEdit()){
       html += `<h4>Deelgebied${_mgrTxt}</h4>${_coordTxt}
     <button data-act="poly_coord">🧭 Coördinator koppelen…</button>
+    <button data-act="poly_vols">👥 Vrijwilligers koppelen…</button>
     <button data-act="poly_label">✏️ Label wijzigen</button>
     <button data-act="poly_color">🎨 Kleur wijzigen</button>
     <button data-act="poly_edit">✍️ Vorm bewerken aan/uit</button>
@@ -3530,7 +3679,7 @@ function openUnifiedContextMenu(opts){
     <button data-act="poly_delete">🗑️ Verwijderen</button>
     <hr/>`;
     } else {
-      html += `<h4>Deelgebied${_mgrTxt}</h4>${_coordTxt}<hr/>`;
+      html += `<h4>Deelgebied${_mgrTxt}</h4>${_coordTxt}${_isMyCoordPoly ? '<button data-act="poly_vols">👥 Vrijwilligers koppelen…</button>' : ''}<hr/>`;
     }
   }
   if(canWrite()){
@@ -3565,29 +3714,11 @@ function openUnifiedContextMenu(opts){
       else if(act==='poly_color'){ openColorModal(opts.polygonLayer._props?.color||'#0aa879', col=>{ opts.polygonLayer._props.color=col; opts.polygonLayer.setStyle({ color: col, fillColor: col }); refreshPolygonLabel(opts.polygonLayer); persistPolygon(opts.polygonLayer); }); }
       else if(act==='poly_edit'){
         const layer = opts.polygonLayer;
-        if(layer.pm?.enabled()) {
-          layer.pm.disable();
-          if(layer._pmEndEditHandler){ map.off('dblclick', layer._pmEndEditHandler); layer._pmEndEditHandler=null; }
-          persistPolygon(layer);
-        } else {
-          layer.pm.enable();
-          // Fix 208: luister op de KAART i.p.v. op de polygoonlaag zelf — tijdens bewerken
-          // maakt Geoman het vlak van de polygoon vaak niet-interactief (alleen de hoekpunten
-          // reageren dan nog), waardoor een dubbelklik middenin de vorm de laag nooit bereikte.
-          const endEdit = (ev) => {
-            if (!_pointInPolygonLayer(ev.latlng, layer)) return; // buiten deze polygoon: negeren, gewoon laten inzoomen
-            if (ev.originalEvent) L.DomEvent.preventDefault(ev.originalEvent);
-            layer.pm.disable();
-            map.off('dblclick', endEdit);
-            layer._pmEndEditHandler = null;
-            persistPolygon(layer);
-          };
-          layer._pmEndEditHandler = endEdit;
-          map.on('dblclick', endEdit);
-        }
+        if(_editingPoly === layer) _endPolyEdit(true); else _startPolyEdit(layer); // Fix 305
       }
       else if(act==='poly_copy'){ _copyPolygonToYear(opts.polygonLayer); }
       else if(act==='poly_coord'){ _linkCoordinator(opts.polygonLayer); }
+      else if(act==='poly_vols'){ _linkVolunteers(opts.polygonLayer); }
       else if(act==='poly_delete'){ const id=opts.polygonLayer._props?.id; if(id){ deletePolygonFromCloud(id); } _removePolygonLayer(opts.polygonLayer); _onPolygonsChanged(); }
     },0);
   });
@@ -4185,16 +4316,19 @@ function deleteSectorFromCloudLocal(id){
 }
 function upsertPolygonFromCloud(doc){
   let p = polygonsGroup.getLayers().find(x=>x._props?.id===doc.id);
-  if(p){ if(p._labelTooltip){ try{map.removeLayer(p._labelTooltip);}catch{} p._labelTooltip=null; } polygonsGroup.removeLayer(p); }
+  if(p && p === _editingPoly) return; // Fix 305: lokaal in bewerking — niet overschrijven
+  if(p){ try { p.pm?.disable(); } catch {} if(p._labelTooltip){ try{map.removeLayer(p._labelTooltip);}catch{} p._labelTooltip=null; } polygonsGroup.removeLayer(p); }
   const latlngs = (doc.latlngs||[]).map(pt=>L.latLng(pt.lat,pt.lng));
   const lp = L.polygon(latlngs).addTo(polygonsGroup);
   // Label altijd opslaan — refreshPolygonLabel bepaalt zichtbaarheid op basis van actief gebied
-  lp._props = { id: doc.id, label: doc.label||'', color: doc.color||'#0aa879', zoneId: doc.zoneId||'', demo: doc.demo === true, coordUid: doc.coordUid || null }; // Fix 303: gekoppelde coördinator
+  lp._props = { id: doc.id, label: doc.label||'', color: doc.color||'#0aa879', zoneId: doc.zoneId||'', demo: doc.demo === true, coordUid: doc.coordUid || null, volunteerUids: Array.isArray(doc.volunteerUids) ? doc.volunteerUids.slice(0, 300) : [] }; // Fix 303/306
   initPolygon(lp);
   _onPolygonsChanged(); // Fix 304
 }
 function _removePolygonLayer(p){
   if(!p) return;
+  if(p === _editingPoly){ _editingPoly = null; _editingOrig = null; _hidePolyBar(); } // Fix 305
+  try { p.pm?.disable(); } catch {}
   if(p._labelTooltip){ try{ map.removeLayer(p._labelTooltip); }catch{} p._labelTooltip = null; }
   polygonsGroup.removeLayer(p);
 }
@@ -5631,6 +5765,9 @@ async function _loadZoneManagers() {
     const snap = await getDocs(collection(_db, 'roles'));
     snap.forEach(d => {
       const data = d.data();
+      if (data.role === 'volunteer') { // Fix 306
+        _volunteers[d.id] = { name: data.displayName || data.email || '?', zones: (data.zones || []).map(z => normalizeZone(z)) };
+      }
       if (data.role === 'coordinator') { // Fix 303
         _coordinators[d.id] = { name: data.displayName || data.email || '?', zones: (data.zones || []).map(z => normalizeZone(z)) };
       }

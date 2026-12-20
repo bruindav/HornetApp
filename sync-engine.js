@@ -1,4 +1,4 @@
-// sync-engine.js — Fix 301
+// sync-engine.js — Fix 306
 // Firestore sync voor HornetApp
 // Wijziging t.o.v. Fix 12: zoneId wordt nu automatisch meegegeven
 // aan alle saveDoc-aanroepen, zodat Firestore rules canWriteZone() correct
@@ -137,6 +137,8 @@ export function saveSectorToCloud(data) {
 export function deleteSectorFromCloud(id) { return deleteDocument('sectors', id); }
 
 // ======================= Polygons =======================
+// Fix 306: alleen enkele velden van een deelgebied bijwerken (bijv. gekoppelde vrijwilligers)
+export function patchPolygonInCloud(id, fields) { return saveDoc('polygons', id, fields); }
 export function savePolygonToCloud(data) {
   return saveDoc('polygons', data.id, { ...data, zoneId: data.zoneId || _group });
 }
