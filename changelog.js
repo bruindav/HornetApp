@@ -1,4 +1,4 @@
-// changelog.js — Fix 315 — HoornaarZoeken
+// changelog.js — Fix 316 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 316', date: '2026-12-20',
+    category: 'Beheer',
+    text: 'Admin: lokpotten met zichtlijnen in één keer goedzetten (niet meer te verplaatsen)'
+  },
   {
     version: 'Fix 315', date: '2026-12-20',
     category: 'Beheer',
