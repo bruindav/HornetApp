@@ -1,4 +1,4 @@
-// changelog.js — Fix 316 — HoornaarZoeken
+// changelog.js — Fix 317 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 317', date: '2026-12-20',
+    category: 'Acties',
+    text: 'Wijzigingen aan deelgebieden (tekenen, vorm, naam, kleur, koppelen, verwijderen) staan in Mijn acties'
+  },
   {
     version: 'Fix 316', date: '2026-12-20',
     category: 'Beheer',

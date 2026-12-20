@@ -1,4 +1,4 @@
-// app-core.js — Fix 315
+// app-core.js — Fix 317
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -611,6 +611,7 @@ function initMap(){
       initPolygon(layer);
       persistPolygon(layer);
       _onPolygonsChanged(); // Fix 304
+      _logPoly(layer, 'Getekend'); // Fix 317
     } else {
       layer.remove();
     }
@@ -1873,7 +1874,7 @@ async function _persistAction(type, meta, markerId, latlng, memEntry) {
 
 function _logAction(type, meta, marker){
   if(marker && marker._areaBlocked) return; // Fix 304: niet opgeslagen (buiten gebied) → niet loggen
-  const labels = { hoornaar:'Waarneming', nest:'Nest', nest_geruimd:'Nest geruimd', lokpot:'Lokpot', val:'Val', polygon:'Polygoon', vpin:'Vrijwilliger-pin', vlag:'Signaal-vlaggetje', searchcircle:'Zoekcirkel' };
+  const labels = { hoornaar:'Waarneming', nest:'Nest', nest_geruimd:'Nest geruimd', lokpot:'Lokpot', val:'Val', polygon:'Deelgebied', vpin:'Vrijwilliger-pin', vlag:'Signaal-vlaggetje', searchcircle:'Zoekcirkel' };
   const icons  = { hoornaar: iconHtml('hoornaar'), nest: iconHtml('nest'), nest_geruimd: iconHtml('nest_geruimd'), lokpot: iconHtml('lokpot'), val: iconHtml('val'), polygon:'⬡', vpin:'📍', vlag:'🚩', searchcircle:'⭕' };
   const label  = labels[type] || type;
   const icon   = icons[type]  || '\u{1F4CD}';
@@ -1962,8 +1963,8 @@ async function _loadActivityLog() {
     }
     entries.sort((a,b) => (b.ts?.seconds||0) - (a.ts?.seconds||0));
 
-    const icons  = { hoornaar: iconHtml('hoornaar'), nest: iconHtml('nest'), nest_geruimd: iconHtml('nest_geruimd'), lokpot: iconHtml('lokpot'), val: iconHtml('val'), polygon:'⬡' };
-    const labels = { hoornaar:'Waarneming', nest:'Nest', nest_geruimd:'Nest geruimd', lokpot:'Lokpot', val:'Val', polygon:'Polygoon' };
+    const icons  = { hoornaar: iconHtml('hoornaar'), nest: iconHtml('nest'), nest_geruimd: iconHtml('nest_geruimd'), lokpot: iconHtml('lokpot'), val: iconHtml('val'), polygon:'⬡', vpin:'📍', vlag:'🚩', searchcircle:'⭕' };
+    const labels = { hoornaar:'Waarneming', nest:'Nest', nest_geruimd:'Nest geruimd', lokpot:'Lokpot', val:'Val', polygon:'Deelgebied', vpin:'Vrijwilliger-pin', vlag:'Signaal-vlaggetje', searchcircle:'Zoekcirkel' };
     _actionLog.length = 0;
     entries.forEach(e => {
       const ts = e.ts?.seconds ? new Date(e.ts.seconds*1000) : new Date();
@@ -1973,7 +1974,7 @@ async function _loadActivityLog() {
         time: ts.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}),
         date: e.date, note: e.note||'', by: e.by||e.displayName||'',
         zone: e.zone||'', type: e.type, markerId: e.markerId,
-        isOwn: e.uid===uid, marker: liveMarker||null, address: e.address||'',
+        isOwn: e.uid===uid, marker: e.type==='polygon' ? null : (liveMarker||null), address: e.address||'',
       });
     });
     _actionLogShowAll = false;
@@ -2084,6 +2085,14 @@ function _renderActionLog(){
   el.querySelectorAll('.al-row').forEach(row => {
     const idx = parseInt(row.dataset.idx);
     const a = _actionLog[idx];
+    // Fix 317: deelgebied-actie → kaart naar dat deelgebied
+    if (a?.type === 'polygon') {
+      const pl = polygonsGroup.getLayers().find(l => l._props?.id === a.markerId);
+      if (!pl) return;
+      row.style.cursor = 'pointer';
+      row.addEventListener('click', () => { window._setSidebar?.(false); try { map.fitBounds(pl.getBounds(), { padding: [30, 30] }); } catch {} });
+      return;
+    }
     if (!a?.marker) return;
     row.addEventListener('mouseenter', ()=>row.style.background='#f1f5f9');
     row.addEventListener('mouseleave', ()=>row.style.background='');
@@ -3514,6 +3523,7 @@ async function _copyPolygonToYear(layer){
       }
     }
     okBtn.textContent = `✅ Klaar (${done} jaar${done!==1?'en':''})`;
+    if (done) _logPoly(layer, `Gekopieerd naar ${checked.join(', ')}`); // Fix 317
     setTimeout(()=>modal.remove(), 1500);
   };
 }
@@ -3575,6 +3585,7 @@ function _linkCoordinator(layer){
   ok.onclick = () => {
     layer._props.coordUid = sel.value || null;
     persistPolygon(layer);
+    _logPoly(layer, sel.value ? `Coördinator gekoppeld: ${_coordinators[sel.value]?.name || '?'}` : 'Coördinator ontkoppeld');
     modal.remove();
   };
 }
@@ -3622,7 +3633,7 @@ function _linkVolunteers(layer){
     const uids = [...new Set([...keep, ...picked])].slice(0, 300);
     layer._props.volunteerUids = uids;
     modal.remove();
-    try { await patchPolygonInCloud(layer._props.id, { volunteerUids: uids }); }
+    try { await patchPolygonInCloud(layer._props.id, { volunteerUids: uids }); _logPoly(layer, `Vrijwilligers gekoppeld (${uids.length})`); }
     catch { alert('Opslaan mislukt.'); }
   };
 }
@@ -3641,6 +3652,7 @@ window.__hzToggleVolunteer = async (polyId, uid, on) => {
   const uids = [...set].slice(0, 300);
   await patchPolygonInCloud(polyId, { volunteerUids: uids });
   l._props.volunteerUids = uids;
+  _logPoly(l, `${on ? 'Vrijwilliger gekoppeld' : 'Vrijwilliger ontkoppeld'}: ${_volunteers[uid]?.name || '?'}`);
 };
 window.__hzMyUid = () => auth.currentUser?.uid || null;
 // Fix 306: kaart opent op het eigen deelgebied (één keer per gebied/jaar na het laden)
@@ -3710,7 +3722,7 @@ function _endPolyEdit(save){
   try { layer.pm.disable(); } catch {}
   if(layer._pmEndEditHandler){ map.off('dblclick', layer._pmEndEditHandler); layer._pmEndEditHandler = null; }
   _hidePolyBar();
-  if(save){ persistPolygon(layer); }
+  if(save){ persistPolygon(layer); _logPoly(layer, 'Vorm aangepast'); }
   else if(_editingOrig){ layer.setLatLngs(_editingOrig); refreshPolygonLabel(layer); }
   _editingOrig = null;
 }
@@ -3725,6 +3737,15 @@ function _showPolyBar(buttons, hint){
   document.body.appendChild(bar);
 }
 function _hidePolyBar(){ document.getElementById('hz-poly-bar')?.remove(); }
+// Fix 317: wijzigingen aan deelgebieden in het actielog (ook zichtbaar voor admin en staf)
+function _logPoly(layer, what){
+  try {
+    const c = layer.getBounds().getCenter();
+    const ref = { _meta: { id: layer._props?.id }, getLatLng: () => c };
+    const lbl = layer._props?.label ? `'${layer._props.label}'` : '(geen naam)';
+    _logAction('polygon', { note: `${what}: ${lbl}`.slice(0, 200) }, ref);
+  } catch {}
+}
 function persistPolygon(layer){
   _onPolygonsChanged(); // Fix 304: vorm kan gewijzigd zijn
   const id = layer._props?.id || genId('poly'); layer._props.id = id;
@@ -3794,8 +3815,8 @@ function openUnifiedContextMenu(opts){
         return;
       }
       if(!opts.polygonLayer) return;
-      if(act==='poly_label'){ const lbl=prompt('Polygoon label:', opts.polygonLayer._props?.label||''); if(lbl===null) return; opts.polygonLayer._props.label=lbl; refreshPolygonLabel(opts.polygonLayer); persistPolygon(opts.polygonLayer); }
-      else if(act==='poly_color'){ openColorModal(opts.polygonLayer._props?.color||'#0aa879', col=>{ opts.polygonLayer._props.color=col; opts.polygonLayer.setStyle({ color: col, fillColor: col }); refreshPolygonLabel(opts.polygonLayer); persistPolygon(opts.polygonLayer); }); }
+      if(act==='poly_label'){ const old=opts.polygonLayer._props?.label||''; const lbl=prompt('Naam deelgebied:', old); if(lbl===null) return; opts.polygonLayer._props.label=lbl; refreshPolygonLabel(opts.polygonLayer); persistPolygon(opts.polygonLayer); _logPoly(opts.polygonLayer, `Naam gewijzigd (was '${old}')`); }
+      else if(act==='poly_color'){ openColorModal(opts.polygonLayer._props?.color||'#0aa879', col=>{ opts.polygonLayer._props.color=col; opts.polygonLayer.setStyle({ color: col, fillColor: col }); refreshPolygonLabel(opts.polygonLayer); persistPolygon(opts.polygonLayer); _logPoly(opts.polygonLayer, 'Kleur gewijzigd'); }); }
       else if(act==='poly_edit'){
         const layer = opts.polygonLayer;
         if(_editingPoly === layer) _endPolyEdit(true); else _startPolyEdit(layer); // Fix 305
@@ -3803,7 +3824,7 @@ function openUnifiedContextMenu(opts){
       else if(act==='poly_copy'){ _copyPolygonToYear(opts.polygonLayer); }
       else if(act==='poly_coord'){ _linkCoordinator(opts.polygonLayer); }
       else if(act==='poly_vols'){ _linkVolunteers(opts.polygonLayer); }
-      else if(act==='poly_delete'){ const id=opts.polygonLayer._props?.id; if(id){ deletePolygonFromCloud(id); } _removePolygonLayer(opts.polygonLayer); _onPolygonsChanged(); }
+      else if(act==='poly_delete'){ const id=opts.polygonLayer._props?.id; _logPoly(opts.polygonLayer, 'Verwijderd'); if(id){ deletePolygonFromCloud(id); } _removePolygonLayer(opts.polygonLayer); _onPolygonsChanged(); }
     },0);
   });
   document.body.appendChild(el); contextMenuEl=el; positionMenu(el, opts.x||0, opts.y||0);
