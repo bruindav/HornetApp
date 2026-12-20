@@ -1,4 +1,8 @@
-// firestore.rules — Fix 302
+// firestore.rules — Fix 303
+// Wijziging t.o.v. Fix 302:
+// - Deelgebieden (polygonen): veld coordUid (gekoppelde coördinator) en label worden gevalideerd
+//
+// Fix 302:
 // Wijziging t.o.v. Fix 301:
 // - Alleen de admin wijst gebieden toe en beheert de gebiedenlijst (config/zones);
 //   een gebiedsbeheerder kan zichzelf geen gebieden meer geven
@@ -93,6 +97,14 @@ service cloud.firestore {
         || (request.resource.data.note is string && request.resource.data.note.size() <= 5000);
     }
 
+    // Fix 303: deelgebied — gekoppelde coördinator (uid of null) en label valideren
+    function polyOk() {
+      return (!('coordUid' in request.resource.data) || request.resource.data.coordUid == null
+              || (request.resource.data.coordUid is string && request.resource.data.coordUid.size() <= 128))
+        && (!('label' in request.resource.data) || request.resource.data.label == null
+              || (request.resource.data.label is string && request.resource.data.label.size() <= 100));
+    }
+
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
@@ -174,8 +186,8 @@ service cloud.firestore {
     // Deelgebieden (polygonen): alleen gebiedsbeheerder en admin
     match /maps/{year}/{group}/data/polygons/{docId} {
       allow read: if isAccepted() && canWriteZone(group);
-      allow create: if isAreaManagerIn(request.resource.data.zoneId);
-      allow update: if isAreaManagerIn(request.resource.data.zoneId) && isAreaManagerIn(resource.data.zoneId);
+      allow create: if isAreaManagerIn(request.resource.data.zoneId) && polyOk();
+      allow update: if isAreaManagerIn(request.resource.data.zoneId) && isAreaManagerIn(resource.data.zoneId) && polyOk();
       allow delete: if isAreaManagerIn(resource.data.zoneId);
     }
 

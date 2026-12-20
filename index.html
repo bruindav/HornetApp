@@ -33,7 +33,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="msapplication-TileColor" content="#0f172a" />
     <meta name="msapplication-TileImage" content="./icons/icon-144x144.png" />
-    <link rel="stylesheet" href="./app.css" />
+    <link rel="stylesheet" href="./app.css?v=303" />
 
     <!-- Leaflet & Geoman (volgorde is belangrijk)
          Fix 295: vaste versies + SRI-hash. Bij een update: nieuwe versie én nieuwe hash invullen. -->
@@ -493,7 +493,7 @@
 
     <!-- App entry (auth-gated) -->
     <script src="./changelog.js"></script>
-    <script type="module" src="./main.js?v=610r21f302"></script>
+    <script type="module" src="./main.js?v=610r21f303"></script>
 
     <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
     <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">
@@ -738,7 +738,7 @@
 
             <div style="padding:16px 20px 0">
               <p style="margin:0 0 16px;color:#475569;font-size:13px;line-height:1.6">
-                Als <strong>gebiedsbeheerder</strong> mag je binnen je eigen gebieden alles: deelgebieden (polygonen) tekenen en alle meldingen wijzigen. Als <strong>deelgebied-coördinator</strong> mag je alle meldingen in je gebied wijzigen. Als <strong>admin</strong> heb je ook gebruikersbeheer, gebiedenbeheer en data-import.
+                Als <strong>gebiedsbeheerder</strong> mag je binnen je eigen gebieden alles: deelgebieden (polygonen) tekenen en alle meldingen wijzigen. Een deelgebied koppel je aan een coördinator via lang drukken op het deelgebied → <em>🧭 Coördinator koppelen</em>. Als <strong>deelgebied-coördinator</strong> mag je alle meldingen in je gebied wijzigen; buiten je eigen deelgebied krijg je de melding <em>niet jouw deelgebied</em> (de wijziging gaat wel door). Als <strong>admin</strong> heb je ook gebruikersbeheer, gebiedenbeheer en data-import.
               </p>
             </div>
 
@@ -830,7 +830,7 @@
               </div>
               <div class="help-row">
                 <div class="help-icon">🗂️</div>
-                <div><strong>Rollen</strong> — <strong>Vrijwilliger</strong>: meldingen plaatsen en eigen meldingen 1 week wijzigen. <strong>Deelgebied-coördinator</strong>: alle meldingen in het gebied wijzigen. <strong>Gebiedsbeheerder</strong>: alles binnen de eigen gebieden, ook deelgebieden tekenen en de vliegtijd instellen. <strong>Admin</strong>: alles, en wijst gebieden toe.</div>
+                <div><strong>Rollen</strong> — <strong>Vrijwilliger</strong>: meldingen plaatsen en eigen meldingen 1 week wijzigen. <strong>Deelgebied-coördinator</strong>: alle meldingen in het gebied wijzigen, met een melding als het buiten het eigen deelgebied is. <strong>Gebiedsbeheerder</strong>: alles binnen de eigen gebieden, ook deelgebieden tekenen, aan een coördinator koppelen en de vliegtijd instellen. Tekenen: tik de hoekpunten aan en sluit af op het rode eerste punt of met <em>✓ Klaar</em>. <strong>Admin</strong>: alles, en wijst gebieden toe.</div>
               </div>
               <div class="help-row">
                 <div class="help-icon">⚠️</div>

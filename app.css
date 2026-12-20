@@ -4,3 +4,35 @@ html, body { height: 100%; margin: 0; }
 #app { max-width: 1000px; margin: 0 auto; padding: 1rem; }
 #map { border: 1px solid #bbb; border-radius: 4px; }
 button { margin-right: .5rem; }
+
+/* Fix 303: tekenknoppen (✓ Klaar / ↶ Punt terug / ✕ Stop) compact onderin het scherm
+   i.p.v. als grijze balk midden over de kaart en de deelgebieden. */
+.leaflet-pm-toolbar .button-container .leaflet-pm-actions-container {
+  position: fixed !important;
+  left: 50% !important; right: auto !important;
+  top: auto !important;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+  transform: translateX(-50%);
+  z-index: 1000;
+  white-space: nowrap;
+}
+.leaflet-pm-toolbar .button-container .leaflet-pm-actions-container .leaflet-pm-action {
+  background: rgba(15, 23, 42, .78) !important;
+  color: #fff !important;
+  border: none !important;
+  border-radius: 18px !important;
+  padding: 0 14px !important;
+  height: 36px !important; line-height: 36px !important;
+  font-size: 14px !important; font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0,0,0,.25);
+  margin: 0 3px !important;
+}
+.leaflet-pm-toolbar .button-container .leaflet-pm-actions-container .leaflet-pm-action:hover {
+  background: rgba(15, 23, 42, .92) !important;
+}
+/* Fix 303: eerste hoekpunt rood en duidelijk groter (met rode ring) */
+.marker-icon.hz-first-vertex {
+  background: #e53e3e !important;
+  border-color: #9b2c2c !important;
+  box-shadow: 0 0 0 7px rgba(229, 62, 62, .35);
+}

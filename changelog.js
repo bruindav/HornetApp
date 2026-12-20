@@ -1,4 +1,4 @@
-// changelog.js — Fix 302 — HoornaarZoeken
+// changelog.js — Fix 303 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 303', date: '2026-12-20',
+    category: 'Gebieden',
+    text: 'Deelgebied koppelen aan een coördinator, met melding "niet jouw deelgebied"; tekenknoppen onderin en rood eerste punt'
+  },
   {
     version: 'Fix 302', date: '2026-12-20',
     category: 'Beheer',
