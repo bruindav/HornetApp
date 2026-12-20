@@ -1,4 +1,8 @@
-// firestore.rules — Fix 296
+// firestore.rules — Fix 298
+// Wijziging t.o.v. Fix 296:
+// - Kaartdata alleen leesbaar voor je eigen gebieden (admin: alles)
+//
+// Fix 296:
 // Wijziging t.o.v. Fix 295:
 // - Opmerkingen (note) maximaal 5000 tekens bij markers, zichtlijnen en activiteitenlog
 //
@@ -61,28 +65,28 @@ service cloud.firestore {
     }
 
     match /maps/{year}/{group}/data/markers/{docId} {
-      allow read: if isAccepted();
+      allow read: if isAccepted() && canWriteZone(group);
       allow create: if noteOk() && (isAdmin() || canWriteZone(request.resource.data.zoneId));
       allow update: if noteOk() && (isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId)));
       allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
     }
 
     match /maps/{year}/{group}/data/lines/{docId} {
-      allow read: if isAccepted();
+      allow read: if isAccepted() && canWriteZone(group);
       allow create: if noteOk() && (isAdmin() || canWriteZone(request.resource.data.zoneId));
       allow update: if noteOk() && (isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId)));
       allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
     }
 
     match /maps/{year}/{group}/data/sectors/{docId} {
-      allow read: if isAccepted();
+      allow read: if isAccepted() && canWriteZone(group);
       allow create: if isAdmin() || canWriteZone(request.resource.data.zoneId);
       allow update: if isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId));
       allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
     }
 
     match /maps/{year}/{group}/data/polygons/{docId} {
-      allow read: if isAccepted();
+      allow read: if isAccepted() && canWriteZone(group);
       allow create: if isAdmin() || canWriteZone(request.resource.data.zoneId);
       allow update: if isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId));
       allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
@@ -90,7 +94,7 @@ service cloud.firestore {
 
     // Fix 275: gedeelde, aanpasbare zoekcirkel tijdens opsporing
     match /maps/{year}/{group}/data/searchcircles/{docId} {
-      allow read: if isAccepted();
+      allow read: if isAccepted() && canWriteZone(group);
       allow create: if isAdmin() || canWriteZone(request.resource.data.zoneId);
       allow update: if isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId));
       allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);

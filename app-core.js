@@ -1,4 +1,4 @@
-// app-core.js — Fix 297
+// app-core.js — Fix 298
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -1792,6 +1792,11 @@ async function _loadActivityLog() {
       }
     }
 
+    // Fix 298: coördinator ziet van anderen alleen acties in zijn eigen gebieden (voorheen ook
+    // acties van die gebruikers in andere gebieden). Eigen acties blijven altijd zichtbaar.
+    if (_currentRole !== 'admin') {
+      entries = entries.filter(e => e.uid === uid || _currentZones.includes(normalizeZone(e.zone || '')));
+    }
     entries.sort((a,b) => (b.ts?.seconds||0) - (a.ts?.seconds||0));
 
     const icons  = { hoornaar: iconHtml('hoornaar'), nest: iconHtml('nest'), nest_geruimd: iconHtml('nest_geruimd'), lokpot: iconHtml('lokpot'), val: iconHtml('val'), polygon:'⬡' };

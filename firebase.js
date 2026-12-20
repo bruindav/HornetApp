@@ -1,4 +1,4 @@
-// firebase.js — Fix 296
+// firebase.js — Fix 298
 import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup,
          createUserWithEmailAndPassword, signInWithEmailAndPassword,
@@ -40,26 +40,37 @@ function _withTimeout(promise, ms, message) {
     new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms)),
   ]);
 }
+// Fix 298: de eerste upload van een sessie liep regelmatig vast op het ophalen van de
+// foto-link (eerste verbinding met Storage + tokens vernieuwen). Nu: upload max. 2 pogingen,
+// link ophalen max. 3 pogingen met een korte pauze ertussen.
+const _sleep = (ms) => new Promise(r => setTimeout(r, ms));
 export async function uploadActionPhoto(blob, path) {
   const storageRef = ref(storage, path);
-  try {
-    await _withTimeout(
-      uploadBytes(storageRef, blob, { contentType: blob.type || 'image/jpeg',
-        customMetadata: { uploadedBy: auth.currentUser?.uid || '' } }), // Fix 296: wie mag verwijderen
-      20000, 'Uploaden duurde te lang (20s) — controleer of Firebase Storage is ingeschakeld en of de opslagregels schrijven toestaan.'
-    );
-  } catch (e) {
-    console.error('[uploadActionPhoto] upload mislukt:', e);
-    throw e;
+  const meta = { contentType: blob.type || 'image/jpeg',
+    customMetadata: { uploadedBy: auth.currentUser?.uid || '' } }; // Fix 296: wie mag verwijderen
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      await _withTimeout(uploadBytes(storageRef, blob, meta), 25000,
+        'Uploaden duurde te lang (25s) — controleer je verbinding en probeer het opnieuw.');
+      lastErr = null; break;
+    } catch (e) {
+      lastErr = e;
+      console.warn(`[uploadActionPhoto] upload poging ${attempt} mislukt:`, e?.code || e?.message);
+      // Geweigerd door de regels of te groot: opnieuw proberen heeft geen zin
+      if (e?.code === 'storage/unauthorized' || e?.code === 'storage/quota-exceeded') break;
+      if (attempt < 2) await _sleep(1500);
+    }
   }
-  try {
-    return await _withTimeout(
-      getDownloadURL(storageRef),
-      15000, 'Ophalen van de foto-link duurde te lang (15s).'
-    );
-  } catch (e) {
-    console.error('[uploadActionPhoto] getDownloadURL mislukt:', e);
-    throw e;
+  if (lastErr) throw lastErr;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await _withTimeout(getDownloadURL(storageRef), 10000, 'Ophalen van de foto-link duurde te lang.');
+    } catch (e) {
+      console.warn(`[uploadActionPhoto] foto-link poging ${attempt} mislukt:`, e?.code || e?.message);
+      if (attempt === 3) throw new Error('Foto is geüpload, maar de link kon niet worden opgehaald. Probeer opnieuw op te slaan.');
+      await _sleep(1000 * attempt);
+    }
   }
 }
 export async function deleteActionPhoto(path) {
