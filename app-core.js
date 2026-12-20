@@ -1,4 +1,4 @@
-// app-core.js — Fix 314
+// app-core.js — Fix 315
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -1412,10 +1412,10 @@ async function _renderComments(markerId, beforeEl){
     btn.addEventListener('click', async () => {
       const text = inp.value.trim().slice(0, 100);
       if(!text) return;
-      if(Date.now() - _lastCommentAt < 5000){ cnt.textContent = 'Even wachten voor de volgende reactie…'; return; }
+      if(Date.now() - _lastCommentAt < 10000){ cnt.textContent = 'Even wachten voor de volgende reactie…'; return; } // Fix 315: zelfde als de regels
       btn.disabled = true;
       try { await addComment(markerId, text, _currentDisplayName || ''); _lastCommentAt = Date.now(); inp.value = ''; cnt.textContent = 'Geplaatst.'; await load(); }
-      catch { cnt.textContent = 'Plaatsen mislukt.'; }
+      catch { cnt.textContent = 'Plaatsen mislukt (te snel na je vorige reactie?).'; }
       finally { btn.disabled = false; }
     });
     row.append(inp, btn); box.append(row, cnt);

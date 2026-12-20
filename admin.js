@@ -1,4 +1,4 @@
-// admin.js — Fix 314
+// admin.js — Fix 315
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -1757,6 +1757,67 @@ async function _scanOrphanPhotos() {
   } finally { btn.disabled = false; }
 }
 
+// ======================= Fix 315: oude gebiedsnamen (Hoornaar_X) omzetten (admin) =======================
+const _LEGACY = /^Hoornaar_/;
+const _MAP_COLS = ['markers', 'lines', 'sectors', 'polygons', 'searchcircles', 'comments'];
+async function _scanLegacyZones() {
+  const out = document.getElementById('legacy-scan-result');
+  const btn = document.getElementById('legacy-scan');
+  const say = (t) => { if (out) out.textContent = t; };
+  if (_adminRole !== 'admin') return;
+  btn.disabled = true; say('Bezig met zoeken…');
+  try {
+    const roles = (await getDocs(collection(db, 'roles'))).docs
+      .filter(d => (d.data().zones || []).some(z => _LEGACY.test(z)) || _LEGACY.test(d.data().requestedZone || ''));
+    const curY = new Date().getFullYear();
+    const shorts = [...new Set(KNOWN_ZONES.map(_zNorm))];
+    const docsOld = []; // { from, to, data }
+    for (let y = 2020; y <= curY + 1; y++) for (const z of shorts) for (const col of _MAP_COLS) {
+      try {
+        const snap = await getDocs(collection(db, 'maps', String(y), 'Hoornaar_' + z, 'data', col));
+        snap.forEach(d => docsOld.push({ from: d.ref, to: doc(db, 'maps', String(y), z, 'data', col, d.id), data: d.data(), z }));
+      } catch { /* geen toegang of leeg */ }
+    }
+    out.replaceChildren();
+    out.appendChild(document.createTextNode(`Gebruikers met een oude naam: ${roles.length}. Kaartgegevens onder een oud pad: ${docsOld.length}.`));
+    if (!roles.length && !docsOld.length) {
+      out.appendChild(document.createElement('br'));
+      out.appendChild(document.createTextNode('✅ Niets meer om te zetten. Je kunt de nieuwe beveiligingsregels (zonder oude namen) plakken.'));
+      return;
+    }
+    const go = document.createElement('button');
+    go.textContent = 'Omzetten';
+    go.style.cssText = 'display:block;margin-top:8px;padding:6px 12px;border-radius:6px;border:0;background:#0aa879;color:#fff;font-size:12px;font-weight:600;cursor:pointer';
+    go.addEventListener('click', async () => {
+      if (!confirm(`${roles.length} gebruiker(s) en ${docsOld.length} kaart-item(s) omzetten naar de korte gebiedsnamen?`)) return;
+      go.disabled = true;
+      let r = 0, m = 0, fail = 0;
+      for (const d of roles) {
+        try {
+          const x = d.data();
+          const zones = [...new Set((x.zones || []).map(_zNorm))];
+          const upd = { zones };
+          if (_LEGACY.test(x.requestedZone || '')) upd.requestedZone = _zNorm(x.requestedZone);
+          await setDoc(doc(db, 'roles', d.id), upd, { merge: true }); r++;
+        } catch { fail++; }
+      }
+      for (const it of docsOld) {
+        try {
+          const data = { ...it.data };
+          if (_LEGACY.test(data.zoneId || '')) data.zoneId = it.z;
+          await setDoc(it.to, data, { merge: true }); // eerst kopie op het nieuwe pad …
+          await deleteDoc(it.from);                    // … dan pas het oude weg
+          m++;
+        } catch { fail++; }
+        go.textContent = `Bezig… ${m}/${docsOld.length}`;
+      }
+      say(`Omgezet: ${r} gebruiker(s), ${m} kaart-item(s).${fail ? ` Mislukt: ${fail}.` : ''} Klik nogmaals op Controleren.`);
+    });
+    out.appendChild(go);
+  } catch { say('Controleren mislukt.'); }
+  finally { btn.disabled = false; }
+}
+
 function openOverzichtTab() {
   const body = document.getElementById('admin-body');
   if (!body) return;
@@ -1794,9 +1855,16 @@ function openOverzichtTab() {
         <div style="font-size:12px;color:#64748b;margin-bottom:8px">Foto's die bij geen enkele melding of zichtlijn meer horen (bijv. vervangen foto's). Foto's van de laatste 24 uur blijven altijd staan.</div>
         <button id="photo-scan" style="padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;cursor:pointer">Controleren</button>
         <div id="photo-scan-result" style="font-size:12px;margin-top:8px;color:#334155"></div>
+      </div>
+      <div style="margin-top:10px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc">
+        <div style="font-size:13px;font-weight:600;color:#1e293b;margin-bottom:4px">🧭 Oude gebiedsnamen omzetten</div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:8px">Zet namen als 'Hoornaar_Zeist' om naar 'Zeist' (bij gebruikers en kaartgegevens). Daarna kunnen de oude namen uit de beveiligingsregels.</div>
+        <button id="legacy-scan" style="padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;cursor:pointer">Controleren</button>
+        <div id="legacy-scan-result" style="font-size:12px;margin-top:8px;color:#334155"></div>
       </div>` : ''}
     </div>`;
   body.querySelector('#photo-scan')?.addEventListener('click', _scanOrphanPhotos); // Fix 312
+  body.querySelector('#legacy-scan')?.addEventListener('click', _scanLegacyZones); // Fix 315
   if (_beheerNieuw()) _appendAccountLinks(body); // Fix 313
 
   body.querySelectorAll('.adm-rpt-btn').forEach(btn => {
