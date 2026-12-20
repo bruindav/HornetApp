@@ -361,6 +361,11 @@
             <button id="btn-simple-mode" style="margin-top:6px;width:100%;padding:8px 12px;border-radius:7px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:13px;cursor:pointer;text-align:left;display:flex;align-items:center;gap:8px">
               <span>🧩</span><span>Eenvoudige modus</span>
             </button>
+            <!-- Fix 309: zelf de standaard kiezen (geldt op al je toestellen) -->
+            <label id="row-simple-default" style="margin-top:6px;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:7px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:13px;cursor:pointer">
+              <input type="checkbox" id="chk-simple-default"/>
+              <span>Start de app in de eenvoudige modus</span>
+            </label>
             <div style="text-align:center;padding:6px 0 4px;font-size:10px;color:#94a3b8;display:flex;align-items:center;justify-content:center;gap:8px"><span id="menu-version">Fix ?</span> &nbsp;·&nbsp; door <img src="./images/digidave-logo.jpg" alt="DigiDave" style="height:28px;opacity:0.7;vertical-align:middle"></div>
           </div>
 
@@ -498,8 +503,8 @@
     </section>
 
     <!-- App entry (auth-gated) -->
-    <script src="./changelog.js?v=308"></script>
-    <script type="module" src="./main.js?v=610r21f308"></script>
+    <script src="./changelog.js?v=309"></script>
+    <script type="module" src="./main.js?v=610r21f309"></script>
 
     <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
     <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">
@@ -553,7 +558,7 @@
               </div>
               <div class="help-row">
                 <div class="help-icon">🔀</div>
-                <div><strong>Aan/uit</strong> — Nieuwe vrijwilligers starten in de eenvoudige modus. Een beheerder kan de standaard ook aanpassen. Zelf wisselen kan altijd: tik rechtsboven in de eenvoudige modus op <em>Expert modus</em>, of onderin de zijbalk op <em>🧩 Eenvoudige modus</em>. Sta je nog in expert modus terwijl eenvoudige modus je standaard is, dan zie je linksonder een grote groene knop om terug te gaan.</div>
+                <div><strong>Aan/uit</strong> — Nieuwe vrijwilligers starten in de eenvoudige modus. Ken je de app goed genoeg? Zet in het menu het vinkje <em>Start de app in de eenvoudige modus</em> uit; dat geldt dan op al je toestellen. Zelf wisselen kan altijd: tik rechtsboven in de eenvoudige modus op <em>Expert modus</em>, of onderin de zijbalk op <em>🧩 Eenvoudige modus</em>. Sta je nog in expert modus terwijl eenvoudige modus je standaard is, dan zie je linksonder een grote groene knop om terug te gaan.</div>
               </div>
               <div class="help-row">
                 <div class="help-icon">📍</div>
@@ -666,7 +671,7 @@
               </div>
               <div class="help-row">
                 <div class="help-icon">🌍</div>
-                <div><strong>GBIF</strong> — Vink <em>Verberg GBIF</em> aan om alleen eigen waarnemingen te zien.</div>
+                <div><strong>GBIF</strong> — Of GBIF-waarnemingen (externe meldingen) op de kaart staan, stelt de gebiedsbeheerder of admin per gebied in (⚙️ Beheer → Gebieden).</div>
               </div>
               <div class="help-row">
                 <div class="help-icon">🧭</div>
