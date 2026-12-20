@@ -1,4 +1,4 @@
-// changelog.js — Fix 319 — HoornaarZoeken
+// changelog.js — Fix 320 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 320', date: '2026-12-20',
+    category: 'Bugfix',
+    text: 'Oude lokpotten en meldingen (van voor het gebiedsveld) kunnen weer bijgewerkt worden, zoals veel activiteit en betrouwbare hoornaar'
+  },
   {
     version: 'Fix 319', date: '2026-12-20',
     category: 'Help',
