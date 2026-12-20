@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- index.html — Fix 301 -->
+<!-- index.html — Fix 302 -->
 <html lang="nl">
   <head>
     <meta charset="utf-8" />
@@ -232,7 +232,7 @@
         <!-- Fix 285: aanvraagformulier voor nieuwe accounts die nog geen gegevens hebben opgegeven (bijv. Google-login) -->
         <div id="request-form" class="hidden" style="text-align:left">
           <h2 style="margin:0 0 8px;color:#1e293b;text-align:center">Toegang aanvragen</h2>
-          <p style="color:#64748b;font-size:13px;line-height:1.5;margin:0 0 14px">Vul onderstaande gegevens in zodat een coördinator kan beoordelen of je aanvraag valide is. Ze worden niet bewaard: ze worden gewist zodra de aanvraag is beoordeeld.</p>
+          <p style="color:#64748b;font-size:13px;line-height:1.5;margin:0 0 14px">Vul onderstaande gegevens in zodat een beheerder kan beoordelen of je aanvraag valide is. Ze worden niet bewaard: ze worden gewist zodra de aanvraag is beoordeeld.</p>
           <div style="display:grid;gap:10px">
             <input id="req-name" type="text" placeholder="Je naam *" autocomplete="name" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
             <input id="req-place" type="text" placeholder="Woonplaats *" autocomplete="address-level2" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
@@ -246,7 +246,7 @@
         <div style="font-size:48px;margin-bottom:16px">⏳</div>
         <h2 style="margin:0 0 12px;color:#1e293b">Account in afwachting</h2>
         <p style="color:#64748b;line-height:1.6;margin:0 0 20px">
-          Je account is aangemaakt en wacht op goedkeuring door een coördinator.<br>
+          Je account is aangemaakt en wacht op goedkeuring door een beheerder.<br>
           Je ontvangt een e-mail zodra je toegang hebt.
         </p>
         <p id="pending-email" style="font-size:13px;color:#94a3b8;margin:0 0 24px"></p>
@@ -493,7 +493,7 @@
 
     <!-- App entry (auth-gated) -->
     <script src="./changelog.js"></script>
-    <script type="module" src="./main.js?v=610r21f301"></script>
+    <script type="module" src="./main.js?v=610r21f302"></script>
 
     <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
     <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">
@@ -517,7 +517,7 @@
             👤 Vrijwilliger
           </button>
           <button class="help-tab" data-tab="admin" style="flex:1;padding:11px;border:0;background:none;cursor:pointer;font-size:13px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px">
-            ⚙️ Coördinator
+            ⚙️ Beheer
           </button>
         </div>
 
@@ -692,7 +692,7 @@
               <div class="help-section-title">📋 Mijn acties</div>
               <div class="help-row">
                 <div class="help-icon">📋</div>
-                <div><strong>Actie-log</strong> — Onderin de sidebar staat een overzicht van je acties van de afgelopen week. Coördinatoren zien ook acties van vrijwilligers in hun gebied.</div>
+                <div><strong>Actie-log</strong> — Onderin de sidebar staat een overzicht van je acties van de afgelopen week. Gebiedsbeheerders en deelgebied-coördinatoren zien ook acties van vrijwilligers in hun gebied.</div>
               </div>
               <div class="help-row">
                 <div class="help-icon">📍</div>
@@ -724,7 +724,7 @@
               </div>
               <div class="help-row">
                 <div class="help-icon">🗑️</div>
-                <div><strong>Account verwijderen</strong> — Klik op <em>Account verwijderen</em> in het beheer-scherm. Je account wordt gemarkeerd en een coördinator verwerkt het verzoek. Je kaartdata (iconen, polygonen) blijft bewaard voor de monitoring.</div>
+                <div><strong>Account verwijderen</strong> — Klik op <em>Account verwijderen</em> in het beheer-scherm. Je account wordt gemarkeerd en een beheerder verwerkt het verzoek. Je kaartdata (iconen, polygonen) blijft bewaard voor de monitoring.</div>
               </div>
               <div class="help-row">
                 <div class="help-icon">🆕</div>
@@ -738,7 +738,7 @@
 
             <div style="padding:16px 20px 0">
               <p style="margin:0 0 16px;color:#475569;font-size:13px;line-height:1.6">
-                Als coördinator (manager) heb je toegang tot tekenen en het overzichtsrapport. Als admin heb je ook gebruikersbeheer, gebiedenbeheer en data-import.
+                Als <strong>gebiedsbeheerder</strong> mag je binnen je eigen gebieden alles: deelgebieden (polygonen) tekenen en alle meldingen wijzigen. Als <strong>deelgebied-coördinator</strong> mag je alle meldingen in je gebied wijzigen. Als <strong>admin</strong> heb je ook gebruikersbeheer, gebiedenbeheer en data-import.
               </p>
             </div>
 
@@ -830,7 +830,7 @@
               </div>
               <div class="help-row">
                 <div class="help-icon">🗂️</div>
-                <div><strong>Rollen</strong> — <strong>Vrijwilliger</strong>: iconen plaatsen. <strong>Coördinator</strong>: ook tekenen. <strong>Admin</strong>: alles + gebruikers- en gebiedenbeheer.</div>
+                <div><strong>Rollen</strong> — <strong>Vrijwilliger</strong>: meldingen plaatsen en eigen meldingen 1 week wijzigen. <strong>Deelgebied-coördinator</strong>: alle meldingen in het gebied wijzigen. <strong>Gebiedsbeheerder</strong>: alles binnen de eigen gebieden, ook deelgebieden tekenen en de vliegtijd instellen. <strong>Admin</strong>: alles, en wijst gebieden toe.</div>
               </div>
               <div class="help-row">
                 <div class="help-icon">⚠️</div>

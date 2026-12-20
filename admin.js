@@ -1,4 +1,4 @@
-// admin.js — Fix 300
+// admin.js — Fix 302
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -117,7 +117,7 @@ async function _loadZonesAdmin() {
   } catch(e) { console.warn('[admin] zones fallback:', e.message); }
 }
 
-const ACCEPTED_ROLES = ['volunteer', 'manager', 'admin'];
+const ACCEPTED_ROLES = ['volunteer', 'coordinator', 'manager', 'admin']; // Fix 302: + deelgebied-coördinator
 
 let _unsubUsers = null;
 let _unsubRequests = null, _requests = {}, _lastUsers = null; // Fix 285
@@ -284,7 +284,7 @@ export async function openAdminOverlay(callerRole) {
     if (footer) footer.style.display = 'none';
     startListening();
     openOverzichtTab();
-  } else if (myRole === 'manager' || myRole === 'volunteer') {
+  } else if (myRole === 'manager' || myRole === 'coordinator' || myRole === 'volunteer') { // Fix 302
     // Manager/Vrijwilliger: Overzicht + Gebieden (voor manager) tabs, direct openen
     document.querySelectorAll('.adm-tab').forEach(b => b.classList.remove('active'));
     const overzichtTab = document.querySelector('.adm-tab[data-tab="overzicht"]');
@@ -386,7 +386,8 @@ function renderTable(users) {
         <td>
           <select class="adm-sel" ${_change('adminSetRole', u.uid)}>
             <option value="volunteer" ${u.role==='volunteer'?'selected':''}>👤 Vrijwilliger</option>
-            <option value="manager"   ${u.role==='manager'  ?'selected':''}>🗂️ Coördinator</option>
+            <option value="coordinator" ${u.role==='coordinator'?'selected':''}>🧭 Deelgebied-coördinator</option>
+            <option value="manager"   ${u.role==='manager'  ?'selected':''}>🗂️ Gebiedsbeheerder</option>
             <option value="admin"     ${u.role==='admin'    ?'selected':''}>⭐ Admin</option>
           </select>
           <label style="display:flex;align-items:center;gap:5px;margin-top:8px;font-size:12px;color:#475569;cursor:pointer">
@@ -465,7 +466,8 @@ window.adminOpenAcceptDialog = async (uid, email, currentName) => {
         <span style="font-size:13px;color:#475569">Rol</span>
         <select id="adm-acc-role" style="display:block;width:100%;margin-top:4px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px">
           <option value="volunteer">👤 Vrijwilliger</option>
-          <option value="manager">🗂️ Coördinator</option>
+          <option value="coordinator">🧭 Deelgebied-coördinator</option>
+          <option value="manager">🗂️ Gebiedsbeheerder</option>
           <option value="admin">⭐ Admin</option>
         </select>
       </label>
@@ -761,7 +763,7 @@ async function _renderGebiedenTab(body) {
       <td style="padding:6px 8px;color:#64748b;font-size:12px">${z.key}</td>
       <td style="padding:6px 8px;color:#64748b;font-size:12px">${z.lat?.toFixed(4)}, ${z.lon?.toFixed(4)}</td>
       <td style="padding:6px 8px">
-        <button ${_call('_editZone', realIdx)} style="padding:3px 8px;font-size:12px;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;background:#fff">✏️</button>
+        ${isAdmin ? `<button ${_call('_editZone', realIdx)} style="padding:3px 8px;font-size:12px;border:1px solid #cbd5e1;border-radius:4px;cursor:pointer;background:#fff">✏️</button>` : ''}
         ${isAdmin ? `<button ${_call('_deleteZone', z.key)} style="padding:3px 8px;font-size:12px;border:1px solid #fca5a5;border-radius:4px;cursor:pointer;background:#fff;color:#dc2626">🗑️</button>` : ''}
       </td>
     </tr>`;
@@ -775,10 +777,10 @@ async function _renderGebiedenTab(body) {
     <div style="padding:12px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
         <h3 style="margin:0;font-size:14px;color:#1e293b">📍 ${isAdmin ? 'Gebieden beheren' : 'Mijn gebieden'}</h3>
-        <button id="zone-add-btn" style="padding:6px 14px;border-radius:6px;border:none;background:#0aa879;color:#fff;font-size:13px;font-weight:600;cursor:pointer">+ Nieuw gebied</button>
+        ${isAdmin ? `<button id="zone-add-btn" style="padding:6px 14px;border-radius:6px;border:none;background:#0aa879;color:#fff;font-size:13px;font-weight:600;cursor:pointer">+ Nieuw gebied</button>` : ''}
       </div>
       ${!isAdmin ? `<p style="font-size:12px;color:#64748b;margin:0 0 12px;background:#f0fdf4;padding:8px 10px;border-radius:6px;border-left:3px solid #0aa879">
-        Je ziet alleen jouw toegewezen gebieden. Je kunt nieuwe gebieden aanmaken mits deze nog niet aan een andere coördinator zijn toegewezen.
+        Je ziet alleen de gebieden die de admin aan jou heeft toegewezen. Nieuwe gebieden aanmaken en toewijzen doet de admin. De vliegtijd per gebied kun je hieronder zelf instellen.
       </p>` : ''}
       <table style="width:100%;border-collapse:collapse;font-size:13px">
         <thead><tr style="background:#f8fafc;color:#64748b;font-size:11px">
@@ -889,7 +891,7 @@ async function _renderGebiedenTab(body) {
               }
             });
             if (taken.length > 0) {
-              alert(`Dit gebied is al toegewezen aan coördinator: ${taken.join(', ')}.\nNeem contact op met de admin.`);
+              alert(`Dit gebied is al toegewezen aan gebiedsbeheerder: ${taken.join(', ')}.\nNeem contact op met de admin.`);
               return;
             }
           } catch(e) {}
@@ -1515,7 +1517,7 @@ async function sendWelcomeEmail(email, displayName, role, zones) {
     window.emailjs.init(EMAILJS_PUBLIC_KEY);
   }
 
-  const roleLabels = { volunteer: 'Vrijwilliger', manager: 'Coördinator', admin: 'Admin' };
+  const roleLabels = { volunteer: 'Vrijwilliger', coordinator: 'Deelgebied-coördinator', manager: 'Gebiedsbeheerder', admin: 'Admin' }; // Fix 302
   const roleLabel  = roleLabels[role] || role;
   const name       = displayName || email;
   const zonesText  = zones.length
@@ -1661,7 +1663,7 @@ window.adminAddZone = async (uid) => {
           `⚠️ Gebied "${zone.replace('Hoornaar_','')}" is al toegewezen aan: ${namen}.
 
 ` +
-          `Bij doorgaan wordt dit gebied bij hen verwijderd en alleen aan deze coördinator toegewezen.
+          `Bij doorgaan wordt dit gebied bij hen verwijderd en alleen aan deze gebiedsbeheerder toegewezen.
 
 Doorgaan?`
         );
