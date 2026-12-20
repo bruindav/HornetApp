@@ -1,4 +1,11 @@
-// firestore.rules — Fix 301
+// firestore.rules — Fix 302
+// Wijziging t.o.v. Fix 301:
+// - Alleen de admin wijst gebieden toe en beheert de gebiedenlijst (config/zones);
+//   een gebiedsbeheerder kan zichzelf geen gebieden meer geven
+// - Gebiedsbeheerder: vliegtijd-instelling alleen voor zijn eigen gebieden
+// - Deelgebied-coördinator ziet ook de acties van vrijwilligers (actielog)
+//
+// Fix 301:
 // Wijziging t.o.v. Fix 300:
 // - Lokpot mag wél verplaatst worden zolang er geen zichtlijnen aan hangen (vlag hasLines)
 // - Iedereen in het gebied mag alleen hasLines van een lokpot zetten; een nieuwe zichtlijn vereist hasLines
@@ -192,8 +199,6 @@ service cloud.firestore {
       // Admin alles. Manager: eigen zones (gebied-toewijzing aan zichzelf).
       // Iedereen: eigen verwijderverzoek. Nooit je eigen rol.
       allow update: if isAdmin()
-        || (isManager() && request.auth.uid == uid
-            && onlyChanges(['zones']) && request.resource.data.zones is list)
         || (isSignedIn() && request.auth.uid == uid
             && onlyChanges(['deletionRequested','deletionRequestedAt']));
       allow delete: if isAdmin();
@@ -217,8 +222,7 @@ service cloud.firestore {
       // Schrijven: admin altijd, manager alleen voor zones-document en eigen settings
       allow read: if isSignedIn();
       allow write: if isAdmin()
-        || (isManager() && docId == 'zones')
-        || (isManager() && docId.matches('settings_.*'));
+        || (isManager() && docId.matches('settings_.+') && canWriteZone(docId[9:]));
     }
 
     match /activity/{uid} {
@@ -231,8 +235,7 @@ service cloud.firestore {
       allow read, delete: if isSignedIn() && request.auth.uid == uid;
       allow create, update: if isSignedIn() && request.auth.uid == uid && noteOk();
       // Admin en manager lezen activiteit van alle gebruikers
-      allow read: if isAdmin() ||
-        (isSignedIn() && get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role == 'manager');
+      allow read: if isAdmin() || (isSignedIn() && myRole() in ['manager', 'coordinator']);
     }
   }
 }

@@ -1,4 +1,4 @@
-// changelog.js — Fix 301 — HoornaarZoeken
+// changelog.js — Fix 302 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 302', date: '2026-12-20',
+    category: 'Beheer',
+    text: 'Nieuwe rollen: gebiedsbeheerder (voorheen coördinator) en deelgebied-coördinator; alleen de admin maakt gebieden aan en wijst ze toe'
+  },
   {
     version: 'Fix 301', date: '2026-12-20',
     category: 'Acties',

@@ -1,4 +1,4 @@
-// app-core.js — Fix 301
+// app-core.js — Fix 302
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -29,7 +29,7 @@ function getZoneManagerName(zoneId) {
   if(!name) console.log('[app] geen beheerder gevonden voor zone:', z);
   return name;
 }
-function canWrite()  { return _currentRole === 'admin' || _currentRole === 'manager' || _currentRole === 'volunteer'; }  // iconen
+function canWrite()  { return ['admin', 'manager', 'coordinator', 'volunteer'].includes(_currentRole); }  // iconen (Fix 302: + coördinator)
 // Fix 300: mag deze gebruiker dit object wijzigen/verwijderen? (zelfde regel als in firestore.rules)
 // - admin, gebiedsbeheerder (manager) en deelgebied-coördinator: alles in hun gebied
 // - vlaggetjes en vrijwilliger-pins: iedereen in het gebied
@@ -1803,7 +1803,7 @@ async function _loadActivityLog() {
   if (el) el.innerHTML = '<div style="color:#94a3b8;font-size:12px;padding:6px 0">Laden…</div>';
 
   const effectiveScope = (_actionLogScope === 'auto')
-    ? (canEdit() ? 'all' : 'own')
+    ? (isStaff() ? 'all' : 'own') // Fix 302: ook deelgebied-coördinator
     : _actionLogScope;
 
   const cutoff = new Date();
@@ -1894,8 +1894,8 @@ function _renderActionLog(){
   const el = document.getElementById('action-log-list');
   if(!el) return;
 
-  const canSeeAll = canEdit();
-  const effectiveScope = (_actionLogScope==='auto') ? (canEdit()?'all':'own') : _actionLogScope;
+  const canSeeAll = isStaff(); // Fix 302: ook deelgebied-coördinator
+  const effectiveScope = (_actionLogScope==='auto') ? (isStaff()?'all':'own') : _actionLogScope;
 
   // Header
   const mkBtn = (dp, ds, label, activeVal, activeCurrent) => {
@@ -3320,7 +3320,7 @@ function openUnifiedContextMenu(opts){
   let html='';
   if(opts.polygonLayer){
     const _mgr = getZoneManagerName(opts.polygonLayer._props?.zoneId);
-    const _mgrTxt = _mgr ? ` <span style="font-size:11px;color:#64748b;font-weight:normal">(coördinator: ${_mgr})</span>` : '';
+    const _mgrTxt = _mgr ? ` <span style="font-size:11px;color:#64748b;font-weight:normal">(beheerder: ${escHtml(_mgr)})</span>` : ''; // Fix 302: naam escapen
     if(canEdit()){
       html += `<h4>Polygoon${_mgrTxt}</h4>
     <button data-act="poly_label">✏️ Label wijzigen</button>
@@ -4080,9 +4080,10 @@ function _applySavedViewOnce(){
   setTimeout(() => { _bootViewSettled = true; }, 1200);
 }
 const ROL_LABEL = {
-  admin:     '🔑 Admin',
-  manager:   '🗂️ Coördinator',
-  volunteer: '👷 Vrijwilliger',
+  admin:       '🔑 Admin',
+  manager:     '🗂️ Gebiedsbeheerder',      // Fix 302: rol 'manager' heet nu gebiedsbeheerder
+  coordinator: '🧭 Deelgebied-coördinator', // Fix 302: nieuwe rol
+  volunteer:   '👷 Vrijwilliger',
   pending:   '⏳ In afwachting',
 };
 function updateHeaderScope(zone, year) {
@@ -4184,7 +4185,7 @@ async function _requestAccountDeletion() {
         <div style="font-size:28px;text-align:center;margin-bottom:12px">🗑️</div>
         <h3 style="margin:0 0 8px;font-size:16px;color:#0f172a;text-align:center">Account verwijderen?</h3>
         <p style="font-size:13px;color:#475569;margin:0 0 16px;line-height:1.6">
-          Je account wordt gemarkeerd voor verwijdering. Een coördinator verwerkt je verzoek zo snel mogelijk.<br><br>
+          Je account wordt gemarkeerd voor verwijdering. Een beheerder verwerkt je verzoek zo snel mogelijk.<br><br>
           Je kaartdata blijft bewaard voor de monitoring.
         </p>
         <div style="display:flex;gap:8px">
@@ -4211,7 +4212,7 @@ async function _requestAccountDeletion() {
           <div style="font-size:28px;text-align:center;margin-bottom:12px">${iconHtml('nest_geruimd',16)}</div>
           <h3 style="margin:0 0 8px;font-size:16px;color:#0f172a;text-align:center">Verzoek ingediend</h3>
           <p style="font-size:13px;color:#475569;margin:0 0 20px;text-align:center;line-height:1.6">
-            Een coördinator verwerkt je verzoek zo snel mogelijk.
+            Een beheerder verwerkt je verzoek zo snel mogelijk.
           </p>
           <button id="del-close" style="width:100%;padding:10px;border-radius:8px;border:none;background:#0aa879;color:#fff;cursor:pointer;font-size:14px;font-weight:600">Sluiten</button>`;
         modal.querySelector('#del-close').onclick = () => { modal.remove(); };
@@ -5681,7 +5682,7 @@ async function _initUserRole() {
     _currentZones = rawZones.map(normalizeZone).filter(z => ZONE_META[z]);
 
     // Beheer knop tonen voor admin, manager en volunteer (Fix 102)
-    if (_currentRole === 'admin' || _currentRole === 'manager' || _currentRole === 'volunteer') {
+    if (canWrite()) { // Fix 302: ook deelgebied-coördinator
       $('btn-admin')?.classList.remove('hidden');
     }
     // Geoman tekenen: alleen tonen voor admin en manager
