@@ -1,4 +1,4 @@
-// changelog.js — Fix 313 — HoornaarZoeken
+// changelog.js — Fix 314 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 314', date: '2026-12-20',
+    category: 'Beheer',
+    text: 'Gebruikerslijst: eigen kleur per rol en gesorteerd op gebiedsbeheerder, coördinator, vrijwilliger'
+  },
   {
     version: 'Fix 313', date: '2026-12-20',
     category: 'Beheer',

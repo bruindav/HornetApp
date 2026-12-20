@@ -1,4 +1,4 @@
-// admin.js — Fix 313
+// admin.js — Fix 314
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -345,7 +345,7 @@ function renderTable(users) {
   users.sort((a, b) => {
     if (a.role === 'pending' && b.role !== 'pending') return -1;
     if (b.role === 'pending' && a.role !== 'pending') return 1;
-    return (a.displayName || a.email || '').localeCompare(b.displayName || b.email || '');
+    return _byRoleThenName(a, b); // Fix 314: gebiedsbeheerder, coördinator, vrijwilliger
   });
 
   const rows = users.map(u => {
@@ -2031,6 +2031,15 @@ const _BN = {
   chipRo: 'min-height:30px;padding:0 10px;border-radius:15px;border:1px solid #e2e8f0;background:#f8fafc;color:#64748b;font-size:12px;display:inline-flex;align-items:center',
 };
 function _initials(n) { return String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?'; }
+// Fix 314: kleur en volgorde per rol
+const _ROLE_ORDER = { admin: 0, manager: 1, coordinator: 2, volunteer: 3 };
+const _ROLE_COL = {
+  admin:       { bg: '#ede9fe', fg: '#5b21b6' },
+  manager:     { bg: '#dbeafe', fg: '#1e40af' },
+  coordinator: { bg: '#fef3c7', fg: '#92400e' },
+  volunteer:   { bg: '#e6f7f1', fg: '#0e7c5b' },
+};
+const _byRoleThenName = (a, b) => ((_ROLE_ORDER[a.role] ?? 9) - (_ROLE_ORDER[b.role] ?? 9)) || (a.displayName || '').localeCompare(b.displayName || '');
 function _roleTxt(r) { return { volunteer: 'Vrijwilliger', coordinator: 'Coördinator', manager: 'Gebiedsbeheerder', admin: 'Admin' }[r] || r || ''; }
 
 function _renderCards(users) {
@@ -2049,7 +2058,7 @@ function _renderCards(users) {
   pend = pend.filter(match); people = people.filter(match);
   const coords = people.filter(u => u.role === 'coordinator');
   const sortN = (a, b) => (a.displayName || '').localeCompare(b.displayName || '');
-  people.sort(sortN); pend.sort(sortN);
+  people.sort(_byRoleThenName); pend.sort(sortN); // Fix 314: gebiedsbeheerder, coördinator, vrijwilliger
 
   // tellertje op het tabblad
   const tab = document.querySelector('.adm-tab[data-tab="users"]');
@@ -2084,13 +2093,14 @@ function _renderCards(users) {
   // filters (beheerder/admin)
   if (!isCoord) {
     const fr = _el('div', 'display:flex;gap:6px;flex-wrap:wrap');
-    [['alle', `Alle (${people.length + pend.length})`], ['aanm', `Aanmeldingen (${pend.length})`], ['coord', `Coördinatoren (${coords.length})`]].forEach(([k, t]) => {
+    const mgrs = people.filter(u => u.role === 'manager');
+    [['alle', `Alle (${people.length + pend.length})`], ['aanm', `Aanmeldingen (${pend.length})`]].concat(isAdmin ? [['mgr', `Gebiedsbeheerders (${mgrs.length})`]] : []).concat([['coord', `Coördinatoren (${coords.length})`]]).forEach(([k, t]) => {
       fr.appendChild(_btn(t, _bnFilter === k ? 'height:36px;padding:0 12px;border-radius:18px;border:0;background:#0f172a;color:#fff;font-size:13px;font-weight:600;cursor:pointer' : _BN.chipOff, () => { _bnFilter = k; _rerender(); }));
     });
     wrap.appendChild(fr);
   }
-  const showPend = isCoord || _bnFilter !== 'coord';
-  const list = isCoord ? people : (_bnFilter === 'coord' ? coords : (_bnFilter === 'aanm' ? [] : people));
+  const showPend = isCoord || !['coord', 'mgr'].includes(_bnFilter);
+  const list = isCoord ? people : (_bnFilter === 'coord' ? coords : (_bnFilter === 'mgr' ? people.filter(u => u.role === 'manager') : (_bnFilter === 'aanm' ? [] : people)));
 
   if (showPend && pend.length) {
     wrap.appendChild(_el('div', _BN.sect, `Nieuwe aanmeldingen (${pend.length})`));
@@ -2109,7 +2119,7 @@ function _renderCards(users) {
   }
 
   if (list.length || !pend.length) {
-    wrap.appendChild(_el('div', _BN.sect, `${isCoord ? 'Mijn vrijwilligers' : (_bnFilter === 'coord' ? 'Coördinatoren' : (isAdmin ? 'Gebruikers' : 'Vrijwilligers en coördinatoren'))} (${list.length})`));
+    wrap.appendChild(_el('div', _BN.sect, `${isCoord ? 'Mijn vrijwilligers' : (_bnFilter === 'coord' ? 'Coördinatoren' : (_bnFilter === 'mgr' ? 'Gebiedsbeheerders' : (isAdmin ? 'Gebruikers' : 'Vrijwilligers en coördinatoren')))} (${list.length})`));
     const box = _el('div', 'display:flex;flex-direction:column;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;background:#fff');
     if (!list.length) box.appendChild(_el('div', 'padding:14px;font-size:13px;color:#64748b', 'Niemand gevonden.'));
     list.forEach(u => {
@@ -2117,10 +2127,13 @@ function _renderCards(users) {
       const mySubs = subs.filter(s => (s.volunteerUids || []).includes(u.uid) || s.coordUid === u.uid).map(s => s.label);
       const head = _el('button', `display:flex;align-items:center;gap:10px;padding:0 12px;min-height:56px;border:0;border-bottom:1px solid #f1f5f9;background:${open ? '#f8fafc' : '#fff'};text-align:left;cursor:pointer;width:100%`);
       head.type = 'button'; head.setAttribute('aria-expanded', open ? 'true' : 'false');
-      head.appendChild(_el('span', `width:34px;height:34px;border-radius:17px;flex:none;background:${u.role === 'coordinator' ? '#fef3c7' : '#e6f7f1'};color:${u.role === 'coordinator' ? '#92400e' : '#0e7c5b'};font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center`, _initials(u.displayName)));
+      const rc = _ROLE_COL[u.role] || _ROLE_COL.volunteer; // Fix 314
+      head.appendChild(_el('span', `width:34px;height:34px;border-radius:17px;flex:none;background:${rc.bg};color:${rc.fg};font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center`, _initials(u.displayName)));
       const t = _el('span', 'flex:1;min-width:0;display:flex;flex-direction:column');
-      t.append(_el('span', 'font-size:15px;font-weight:600;color:#0f172a', u.displayName || u.email || 'Onbekend'),
-        _el('span', 'font-size:12px;color:#64748b', (u.role !== 'volunteer' ? _roleTxt(u.role) + (mySubs.length ? ' · ' : '') : '') + (mySubs.length ? mySubs.join(' · ') : (u.role === 'volunteer' ? 'nog geen deelgebied' : ''))));
+      const sub = _el('span', 'font-size:12px;color:#64748b');
+      if (u.role !== 'volunteer') sub.appendChild(_el('span', `color:${rc.fg};font-weight:600`, _roleTxt(u.role) + (mySubs.length ? ' · ' : '')));
+      sub.appendChild(document.createTextNode(mySubs.length ? mySubs.join(' · ') : (u.role === 'volunteer' ? 'nog geen deelgebied' : '')));
+      t.append(_el('span', 'font-size:15px;font-weight:600;color:#0f172a', u.displayName || u.email || 'Onbekend'), sub);
       head.append(t, _el('span', 'color:#94a3b8;font-size:16px', open ? '▾' : '›'));
       head.addEventListener('click', () => { _bnOpen = open ? null : u.uid; _rerender(); });
       box.appendChild(head);
