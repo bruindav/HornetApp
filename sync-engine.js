@@ -1,16 +1,17 @@
-// sync-engine.js — Fix 275
+// sync-engine.js — Fix 300
 // Firestore sync voor HornetApp
 // Wijziging t.o.v. Fix 12: zoneId wordt nu automatisch meegegeven
 // aan alle saveDoc-aanroepen, zodat Firestore rules canWriteZone() correct
 // kunnen evalueren voor zowel admin als vrijwilligers.
 
-import { app } from './firebase.js';
+import { app, auth } from './firebase.js';
 import {
   getFirestore,
   collection, doc,
   setDoc, deleteDoc,
   onSnapshot,
-  query
+  query,
+  serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const db = getFirestore(app);
@@ -59,6 +60,9 @@ export function listenToCloudChanges({
     const colRef = collection(db, _base, colName);
     const unsub = onSnapshot(query(colRef), (snap) => {
       snap.docChanges().forEach(change => {
+        // Fix 300: bijhouden welke documenten al in de cloud staan (zie saveDoc)
+        const key = `${_base}/${colName}/${change.doc.id}`;
+        if (change.type === 'removed') _known.delete(key); else _known.add(key);
         const data = { id: change.doc.id, ...change.doc.data() };
         if (change.type === 'added' || change.type === 'modified') {
           onUpdate && onUpdate(data);
@@ -80,10 +84,25 @@ export function listenToCloudChanges({
 }
 
 // ======================= Schrijf helpers =======================
+// Fix 300: wie heeft dit gemaakt en wanneer. Alleen bij het AANMAKEN van een document
+// komen createdBy (uid) en createdAt (servertijd) erbij; bij wijzigen nooit (de regels
+// eisen dat die velden dan ongewijzigd blijven). Zo kan een vrijwilliger alleen zijn eigen
+// registraties wijzigen, tot 1 week na het plaatsen.
+const _known = new Set();
 async function saveDoc(colName, id, data) {
+  const key = `${_base}/${colName}/${id}`;
+  const isNew = !_known.has(key);
+  const payload = { ...data };
+  delete payload.createdBy; delete payload.createdAt;
+  if (isNew) {
+    payload.createdBy = auth.currentUser?.uid || null;
+    payload.createdAt = serverTimestamp();
+    _known.add(key);
+  }
   try {
-    await setDoc(doc(db, _base, colName, id), data, { merge: true });
+    await setDoc(doc(db, _base, colName, id), payload, { merge: true });
   } catch (err) {
+    if (isNew) _known.delete(key);
     console.error(`[sync] saveDoc ${colName}/${id} mislukt:`, err.code, '—', err.message);
     throw err; // zodat aanroeper ook weet dat het mislukt is
   }

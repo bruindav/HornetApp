@@ -1,4 +1,4 @@
-// app-core.js — Fix 298
+// app-core.js — Fix 300
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -30,6 +30,32 @@ function getZoneManagerName(zoneId) {
   return name;
 }
 function canWrite()  { return _currentRole === 'admin' || _currentRole === 'manager' || _currentRole === 'volunteer'; }  // iconen
+// Fix 300: mag deze gebruiker dit object wijzigen/verwijderen? (zelfde regel als in firestore.rules)
+// - admin, gebiedsbeheerder (manager) en deelgebied-coördinator: alles in hun gebied
+// - vlaggetjes en vrijwilliger-pins: iedereen in het gebied
+// - vrijwilliger: alleen eigen registraties, tot 1 week na plaatsen; vallen en lokpotten blijvend bijwerken
+const _SHARED_TYPES = ['vlag', 'vpin'];
+const _LONG_EDIT_TYPES = ['val', 'lokpot'];
+const _WEEK_MS = 7 * 24 * 3600 * 1000;
+function isStaff() { return ['admin', 'manager', 'coordinator'].includes(_currentRole); }
+function _createdMs(meta) {
+  const c = meta?.createdAt;
+  if (!c) return null;
+  if (typeof c.toMillis === 'function') return c.toMillis();
+  if (typeof c.seconds === 'number') return c.seconds * 1000;
+  return null;
+}
+function canModify(meta, action /* 'edit' | 'delete' */) {
+  if (!canWrite()) return false;
+  if (isStaff()) return true;
+  if (_SHARED_TYPES.includes(meta?.type)) return true;
+  if (!meta?.createdBy || meta.createdBy !== auth.currentUser?.uid) return false;
+  const ms = _createdMs(meta);
+  const withinWeek = ms == null || (Date.now() - ms) < _WEEK_MS; // net gemaakt: servertijd nog onbekend
+  if (action === 'edit' && _LONG_EDIT_TYPES.includes(meta.type)) return true;
+  return withinWeek;
+}
+const _NO_EDIT_MSG = '🔒 Je kunt alleen je eigen meldingen wijzigen of verwijderen, tot 1 week na het plaatsen (vallen en lokpotten mag je blijven bijwerken).';
 
 import {
   setActiveScope,
@@ -1209,12 +1235,16 @@ function openMarkerContextMenu(marker, x, y){
   const isVpin=(marker._meta||{}).type==='vpin';
   const isFocused = isLokpot && _potFocusId === marker._meta?.potId;
   const el=document.createElement('div'); el.className='ctx-menu';
+  // Fix 300: wijzigen/verwijderen volgens de rechten (eigen meldingen, 1 week)
+  const _canEd  = canModify(marker._meta, 'edit');
+  const _canDel = canModify(marker._meta, 'delete');
   el.innerHTML=`<h4>Icoon</h4>
-  ${canWrite() && !isVpin?'<button data-act="move">✋ Verplaatsen</button>':''}
-  ${isVpin?'<button data-act="renumber">🔢 Nummer wijzigen</button>':'<button data-act="edit">✏️ Eigenschappen</button>'}
-  ${isLokpot?'<button data-act="new_line">📐 Zichtlijn toevoegen</button>':''}
+  ${_canEd && !isVpin && !isLokpot?'<button data-act="move">✋ Verplaatsen</button>':''}
+  ${isVpin?(_canEd?'<button data-act="renumber">🔢 Nummer wijzigen</button>':''):`<button data-act="edit">${_canEd?'✏️ Eigenschappen':'👁️ Eigenschappen bekijken'}</button>`}
+  ${isLokpot && canWrite()?'<button data-act="new_line">📐 Zichtlijn toevoegen</button>':''}
   ${isLokpot?`<button data-act="pot_focus">${isFocused ? '🎯 Opsporing stoppen' : '🎯 Opsporing starten hier'}</button>`:''}
-  ${canWrite()?'<button data-act="delete">🗑️ Verwijderen</button>':''}`;
+  ${_canDel?'<button data-act="delete">🗑️ Verwijderen</button>':''}
+  ${canWrite() && !_canEd ? `<div style="font-size:11px;color:#64748b;padding:6px 10px;max-width:240px;line-height:1.4">${_NO_EDIT_MSG}</div>` : ''}`;
   el.addEventListener('click',ev=>{
     const b=ev.target.closest('button'); if(!b) return; const act=b.dataset.act;
     closeContextMenu();
@@ -1240,12 +1270,27 @@ function openMarkerContextMenu(marker, x, y){
       } else if(act==='renumber'){
         _openVpinNumberModal(marker.getLatLng(), marker); // Fix 274: bestaande pin doorgeven i.p.v. een nieuwe aan te maken
       } else if(act==='edit'){
+        if(!_canEd){ openPropModal({ type: marker._meta.type, init: {...marker._meta, _latlng: marker.getLatLng()}, readOnly: true, onSave: null }); return; } // Fix 300
         openPropModal({ type: marker._meta.type, init: {...marker._meta, _latlng: marker.getLatLng()}, onSave:(vals)=>{ applyPropsToMarker(marker, vals); persistMarker(marker); }});
       } else if(act==='new_line'){
         startSightLine(marker);
       } else if(act==='pot_focus'){
         _setPotFocus(isFocused ? null : marker._meta?.potId);
       } else if(act==='delete'){
+        // Fix 300: lokpot met zichtlijnen → waarschuwen; lijnen (ook van anderen) gaan mee
+        if(isLokpot && marker._meta?.potId){
+          const lines = allLines.filter(l => l._meta?.potId === marker._meta.potId);
+          if(lines.length){
+            const me = auth.currentUser?.uid;
+            const others = lines.filter(l => l._meta?.createdBy && l._meta.createdBy !== me).length;
+            const msg = `Bij deze lokpot ${lines.length === 1 ? 'hoort 1 zichtlijn' : `horen ${lines.length} zichtlijnen`}` +
+              (others ? ` (waarvan ${others} van andere vrijwilligers)` : '') +
+              `. Die worden ook verwijderd, met hun zoekbogen.\n\nLokpot en zichtlijnen verwijderen?`;
+            if(!confirm(msg)) return;
+          }
+          _deleteLokpotWithLines(marker);
+          return;
+        }
         deleteMarkerAndAssociations(marker);
         if(marker._meta?.id){ deleteMarkerFromCloud(marker._meta.id); }
       }
@@ -1259,12 +1304,16 @@ function openLineContextMenu(line, x, y){
   const note = line._meta?.note || '';
   const isHidden = _hiddenLineIds.has(line._meta?.id);
   const el=document.createElement('div'); el.className='ctx-menu';
+  // Fix 300: wijzigen/verwijderen volgens de rechten (eigen zichtlijnen, 1 week)
+  const _lEd  = canModify(line._meta, 'edit');
+  const _lDel = canModify(line._meta, 'delete');
   el.innerHTML=`<h4>Zichtlijn</h4>
-  <button data-act="color">🎨 Kleur</button>
-  <button data-act="note">📝 Opmerking</button>
+  ${_lEd?'<button data-act="color">🎨 Kleur</button>':''}
+  ${_lEd?'<button data-act="note">📝 Opmerking</button>':''}
   <button data-act="toggle_visibility">${isHidden ? '👁️ Weer tonen' : '🙈 Verbergen (alleen bij mij)'}</button>
-  <button data-act="fix_sector">🔧 Sector herstellen</button>
-  <button data-act="delete">🗑️ Verwijderen</button>`;
+  ${_lEd?'<button data-act="fix_sector">🔧 Sector herstellen</button>':''}
+  ${_lDel?'<button data-act="delete">🗑️ Verwijderen</button>':''}
+  ${canWrite() && !_lEd ? `<div style="font-size:11px;color:#64748b;padding:6px 10px;max-width:240px;line-height:1.4">${_NO_EDIT_MSG.replace('meldingen','zichtlijnen').replace(' (vallen en lokpotten mag je blijven bijwerken)','')}</div>` : ''}`;
   el.addEventListener('click',ev=>{
     const b=ev.target.closest('button'); if(!b) return; const act=b.dataset.act;
     closeContextMenu();
@@ -2097,10 +2146,12 @@ function createMarkerWithPropsAt(latlng, type, vals){
   applyPropsToMarker(marker, vals);
   return marker;
 }
-function deleteMarkerAndAssociations(marker){
+function deleteMarkerAndAssociations(marker, remote=false){
   const meta=marker._meta||{};
-  if(meta.type==='lokpot' && meta.potId){ removePotAssociations(meta.potId); }
-  if(meta.photoPath){ deleteActionPhoto(meta.photoPath); } // Fix 215: foto opruimen uit Storage
+  // Fix 300: remote (van een ander toestel) → niets in cloud/Storage aanraken; lijnen en bogen
+  // komen dan zelf als 'removed' binnen.
+  if(!remote && meta.type==='lokpot' && meta.potId){ removePotAssociations(meta.potId); }
+  if(!remote && meta.photoPath){ deleteActionPhoto(meta.photoPath); } // Fix 215: foto opruimen uit Storage
   if(_potFocusId && meta.potId===_potFocusId){ _setPotFocus(null); } // Fix 264: focus opheffen als het gefocuste potje weg is
   markersGroup.removeLayer(marker); allMarkers = allMarkers.filter(m=>m!==marker);
 }
@@ -2297,11 +2348,13 @@ function setSightLineColor(line,color,save=false){
   }
   if(save) persistLine(line);
 }
-function deleteSightLine(line, fromMenu=false){
+function deleteSightLine(line, fromMenu=false, remote=false){
   const id = line._meta?.id;
-  if(line._meta?.photoPath){ deleteActionPhoto(line._meta.photoPath); } // Fix 215: foto opruimen uit Storage
+  // Fix 300: bij een verwijdering die van een ander toestel komt (remote) niets in de cloud
+  // of Storage aanraken — dat heeft het toestel dat verwijderde al gedaan.
+  if(!remote && line._meta?.photoPath){ deleteActionPhoto(line._meta.photoPath); } // Fix 215: foto opruimen uit Storage
   if(line._handle){ handlesGroup.removeLayer(line._handle); line._handle=null; }
-  if(line._sector){ const sid=line._sector._meta?.id; if(sid){ deleteSectorFromCloud(sid); } circlesGroup.removeLayer(line._sector); line._sector=null; }
+  if(line._sector){ const sid=line._sector._meta?.id; if(sid && !remote){ deleteSectorFromCloud(sid); } circlesGroup.removeLayer(line._sector); line._sector=null; }
   if(line._distLabel){ try{ map.removeLayer(line._distLabel); }catch{} line._distLabel=null; }
   if(line._startBall){ linesGroup.removeLayer(line._startBall); line._startBall=null; }
   if(line.getTooltip()) line.unbindTooltip();
@@ -2324,6 +2377,8 @@ function attachSightLineInteractivity(line){
     if(shouldDebounce()) return; openLineContextMenu(line, e.originalEvent?.clientX||0, e.originalEvent?.clientY||0);
   });
   handle.on('drag',()=>{
+    // Fix 300: geen recht om deze zichtlijn te wijzigen → handvat terug naar het lijneinde
+    if(!canModify(line._meta, 'edit')){ handle.setLatLng(line.getLatLngs()[1]); return; }
     const raw=handle.getLatLng();
     const brg=bearingBetween(pot,raw); const dist=Math.max(1,Math.round(pot.distanceTo(raw)));
     const constrained=destinationPoint(pot,dist,brg);
@@ -2354,7 +2409,8 @@ function startSightLine(lokpotMarker){
       const line = L.polyline([potLatLng, endLatLng],{color:defaultColor,weight:_getLineWeight()}).addTo(linesGroup);
       line._meta = { id, type:'flight',
         pot:{lat:potLatLng.lat,lng:potLatLng.lng,id:lokpotMarker._meta?.potId||null},
-        potId: lokpotMarker._meta?.potId||null, distance:dist, color:defaultColor, bearing:brg, note:note||''
+        potId: lokpotMarker._meta?.potId||null, potMarkerId: lokpotMarker._meta?.id||null, // Fix 300
+        distance:dist, color:defaultColor, bearing:brg, note:note||''
       };
       if (photo) { line._meta.photoUrl = photo.url; line._meta.photoPath = photo.path; }
       registerLine(line);
@@ -2384,7 +2440,8 @@ function startSightLine(lokpotMarker){
       const line = L.polyline([potLatLng, endLatLng],{color:defaultColor,weight:_getLineWeight()}).addTo(linesGroup);
       line._meta = { id, type:'flight',
         pot:{lat:potLatLng.lat,lng:potLatLng.lng,id:lokpotMarker._meta?.potId||null},
-        potId: lokpotMarker._meta?.potId||null, distance:dist, color:defaultColor, bearing:brg, note:note||''
+        potId: lokpotMarker._meta?.potId||null, potMarkerId: lokpotMarker._meta?.id||null, // Fix 300
+        distance:dist, color:defaultColor, bearing:brg, note:note||''
       };
       if (photo) { line._meta.photoUrl = photo.url; line._meta.photoPath = photo.path; }
       registerLine(line);
@@ -2995,7 +3052,7 @@ function persistLine(line){
   const m=line._meta||{}, ll=line.getLatLngs();
   const doc = {
     id:m.id, type:'flight',
-    pot:m.pot||null, potId:m.potId||null,
+    pot:m.pot||null, potId:m.potId||null, potMarkerId:m.potMarkerId||null, // Fix 300: bij welke lokpot
     distance:m.distance||0, color:m.color||'#ffcc00', bearing:m.bearing||0,
     note: m.note||'', photoUrl: m.photoUrl||null, photoPath: m.photoPath||null,
     latlngs: ll.map(p=>({lat:p.lat,lng:p.lng}))
@@ -3044,6 +3101,25 @@ function movePotLines(potId, newLatLng) {
   });
 }
 
+// Fix 300: lokpot verwijderen in de juiste volgorde voor de regels: eerst de pot zelf,
+// dan de zichtlijnen (mogen ook van anderen zijn zodra de pot weg is), dan de zoekbogen.
+async function _deleteLokpotWithLines(marker){
+  const meta = marker._meta || {};
+  const potId = meta.potId;
+  const lines = allLines.filter(l => l._meta?.potId === potId);
+  const lineIds = lines.map(l => l._meta?.id).filter(Boolean);
+  const sectorIds = allSectors.filter(c => { const m = c._meta || {}; return m.type === 'sector' && (lineIds.includes(m.flightId) || m.pot?.id === potId || m.potId === potId); })
+    .map(c => c._meta?.id).filter(Boolean);
+  // Cloud eerst, in deze volgorde (de regels controleren dat de pot/lijn al weg is)
+  if (meta.id) await deleteMarkerFromCloud(meta.id);
+  await Promise.all(lineIds.map(id => deleteLineFromCloud(id)));
+  await Promise.all(sectorIds.map(id => deleteSectorFromCloud(id)));
+  // Lokaal alleen de pot weghalen; lijnen en bogen verdwijnen via de cloud-updates ('removed')
+  if (meta.photoPath) deleteActionPhoto(meta.photoPath);
+  if (_potFocusId && potId === _potFocusId) _setPotFocus(null);
+  markersGroup.removeLayer(marker); allMarkers = allMarkers.filter(m => m !== marker);
+  applyFilters();
+}
 function removePotAssociations(potId){
   const toRemoveLines=[]; allLines.forEach(l=>{ const m=l._meta||{}; if(m.potId===potId) toRemoveLines.push(l); });
   toRemoveLines.forEach(l=>{ const id=l._meta?.id; if(id){ deleteLineFromCloud(id); } deleteSightLine(l,false); });
@@ -3727,6 +3803,7 @@ function upsertMarkerFromCloud(doc){
       // waarneming.nl CSV
       validationStatus: doc.validationStatus||null, permalink: doc.permalink||null,
       location: doc.location||null,
+      createdBy: doc.createdBy||null, createdAt: doc.createdAt||null, // Fix 300
     };
     m.setIcon(getIconForMarker(m._meta));
     m.on('contextmenu',e=>{ e.originalEvent?.preventDefault(); e.originalEvent?.stopPropagation(); if(shouldDebounce()) return; openMarkerContextMenu(m, e.originalEvent?.clientX||0, e.originalEvent?.clientY||0); });
@@ -3792,6 +3869,7 @@ function upsertMarkerFromCloud(doc){
     m._meta.validationStatus = doc.validationStatus||null;
     m._meta.permalink = doc.permalink||null;
     m._meta.location = doc.location||null;
+    m._meta.createdBy = doc.createdBy||null; m._meta.createdAt = doc.createdAt||null; // Fix 300
     m.setIcon(getIconForMarker(m._meta));
   }
   attachMarkerPopup(m);
@@ -3799,7 +3877,7 @@ function upsertMarkerFromCloud(doc){
 }
 function deleteMarkerFromCloudLocal(id){
   const m = allMarkers.find(x=>x._meta?.id===id);
-  if(m){ deleteMarkerAndAssociations(m); }
+  if(m){ deleteMarkerAndAssociations(m, true); } // Fix 300: remote verwijdering
 }
 function upsertLineFromCloud(doc){
   let l = allLines.find(x=>x._meta?.id===doc.id);
@@ -3833,7 +3911,7 @@ function upsertLineFromCloud(doc){
 }
 function deleteLineFromCloudLocal(id){
   const l = allLines.find(x=>x._meta?.id===id);
-  if(l) deleteSightLine(l,false);
+  if(l) deleteSightLine(l,false,true); // Fix 300: remote verwijdering
 }
 function upsertSectorFromCloud(doc){
   // Valideer sector data — sla corrupte sectoren over
@@ -5228,7 +5306,8 @@ function _swSaveGemerkt(photo) {
   const endLatLng = destinationPoint(potLatLng, dist, brg);
   const id = genId('flight');
   const line = L.polyline([potLatLng, endLatLng], { color, weight: _getLineWeight() }).addTo(linesGroup);
-  line._meta = { id, type: 'flight', pot: potMeta, potId, distance: dist, color, bearing: brg, note: _sw.note || '' };
+  line._meta = { id, type: 'flight', pot: potMeta, potId, potMarkerId: potMarker?._meta?.id || null, // Fix 300
+    distance: dist, color, bearing: brg, note: _sw.note || '' };
   if (photo) { line._meta.photoUrl = photo.url; line._meta.photoPath = photo.path; }
   registerLine(line);
   _syncLineStartBall(line); linesGroup.addLayer(line._startBall);

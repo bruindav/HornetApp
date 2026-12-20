@@ -1,4 +1,4 @@
-// changelog.js — Fix 298 — HoornaarZoeken
+// changelog.js — Fix 300 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 300', date: '2026-12-20',
+    category: 'Acties',
+    text: 'Vrijwilligers wijzigen alleen eigen meldingen (1 week; vallen/lokpotten blijvend bijwerken). Lokpot niet meer verplaatsen; verwijderen neemt zichtlijnen mee na waarschuwing'
+  },
   {
     version: 'Fix 298', date: '2026-12-20',
     category: 'Privacy',

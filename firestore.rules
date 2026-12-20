@@ -1,4 +1,15 @@
-// firestore.rules — Fix 298
+// firestore.rules — Fix 300
+// Wijziging t.o.v. Fix 298:
+// - Nieuwe registraties krijgen createdBy (uid) en createdAt (servertijd); die blijven daarna ongewijzigd
+// - Vrijwilliger: alleen eigen registraties wijzigen/verwijderen, tot 1 week na plaatsen;
+//   vallen en lokpotten mag de plaatser blijvend bijwerken (verwijderen: 1 week)
+// - Vlaggetjes, vrijwilliger-pins en zoekcirkels: iedereen in het gebied
+// - Polygonen (deelgebieden): alleen gebiedsbeheerder (manager) en admin
+// - Rol 'coordinator' (deelgebied-coördinator) wordt alvast herkend
+// - Lokpot niet verplaatsen; lokpot verwijderen neemt zichtlijnen (ook van anderen) en zoekbogen mee
+// - Admin mag alles; imports (CSV/GBIF, alleen admin) krijgen createdBy 'systeem-import'
+//
+// Fix 298:
 // Wijziging t.o.v. Fix 296:
 // - Kaartdata alleen leesbaar voor je eigen gebieden (admin: alles)
 //
@@ -32,7 +43,36 @@ service cloud.firestore {
     // Fix 295: kaartdata alleen voor geaccepteerde gebruikers (niet voor 'pending')
     function isAccepted() {
       return isSignedIn() &&
-        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role in ['volunteer','manager','admin'];
+        get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role in ['volunteer','coordinator','manager','admin'];
+    }
+
+    // ── Fix 300: eigenaarschap en rollen per gebied ──
+    function myRole() {
+      return get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.role;
+    }
+    // lid van het gebied (mag zien en registreren)
+    function isMemberIn(z) { return isAccepted() && canWriteZone(z); }
+    // admin, gebiedsbeheerder of deelgebied-coördinator in dit gebied: mag alles wijzigen
+    function isStaffIn(z) { return isAdmin() || (canWriteZone(z) && myRole() in ['manager','coordinator']); }
+    // alleen gebiedsbeheerder (en admin): polygonen/deelgebieden
+    function isAreaManagerIn(z) { return isAdmin() || (canWriteZone(z) && myRole() == 'manager'); }
+    // bij aanmaken: maker = jij, tijd = servertijd
+    function createdOk() {
+      return request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+    }
+    // bij wijzigen: maker en tijd blijven gelijk
+    function keepsCreator() {
+      return request.resource.data.get('createdBy', null) == resource.data.get('createdBy', null)
+        && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null);
+    }
+    function isOwner() { return resource.data.get('createdBy', '') == request.auth.uid; }
+    function withinWeek() {
+      return resource.data.get('createdAt', null) is timestamp
+        && request.time < resource.data.createdAt + duration.value(7, 'd');
+    }
+    function sameZone() {
+      return canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId);
     }
 
     // Fix 296: opmerking maximaal 5000 tekens (leeg/ontbrekend mag)
@@ -64,40 +104,72 @@ service cloud.firestore {
       );
     }
 
+    // Registraties (waarneming, nest, nest geruimd, lokpot, val) + vlaggetjes/vrijwilliger-pins
     match /maps/{year}/{group}/data/markers/{docId} {
       allow read: if isAccepted() && canWriteZone(group);
-      allow create: if noteOk() && (isAdmin() || canWriteZone(request.resource.data.zoneId));
-      allow update: if noteOk() && (isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId)));
-      allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
+      allow create: if isAdmin() || noteOk() && isMemberIn(request.resource.data.zoneId) && createdOk();
+      allow update: if isAdmin() || noteOk() && isAccepted() && sameZone() && keepsCreator()
+        // lokpot mag niet verplaatst worden (zichtlijnen verliezen dan hun waarde)
+        && (resource.data.type != 'lokpot'
+            || (request.resource.data.lat == resource.data.lat && request.resource.data.lng == resource.data.lng))
+        && (
+        isStaffIn(resource.data.zoneId)
+        || resource.data.type in ['vlag', 'vpin']
+        || (isOwner() && (withinWeek() || resource.data.type in ['val', 'lokpot']))
+      );
+      allow delete: if isAdmin() || isMemberIn(resource.data.zoneId) && (
+        isStaffIn(resource.data.zoneId)
+        || resource.data.type in ['vlag', 'vpin']
+        || (isOwner() && withinWeek())
+      );
     }
 
+    // Zichtlijnen
     match /maps/{year}/{group}/data/lines/{docId} {
       allow read: if isAccepted() && canWriteZone(group);
-      allow create: if noteOk() && (isAdmin() || canWriteZone(request.resource.data.zoneId));
-      allow update: if noteOk() && (isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId)));
-      allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
+      allow create: if isAdmin() || noteOk() && isMemberIn(request.resource.data.zoneId) && createdOk()
+        && (request.resource.data.get('potMarkerId', null) == null
+            || exists(/databases/$(database)/documents/maps/$(year)/$(group)/data/markers/$(request.resource.data.potMarkerId)));
+      allow update: if isAdmin() || noteOk() && isAccepted() && sameZone() && keepsCreator() && (
+        isStaffIn(resource.data.zoneId) || (isOwner() && withinWeek())
+      );
+      allow delete: if isAdmin() || isMemberIn(resource.data.zoneId) && (
+        isStaffIn(resource.data.zoneId) || (isOwner() && withinWeek())
+        // de lokpot is verwijderd → zichtlijnen (ook van anderen) mogen mee
+        || (resource.data.get('potMarkerId', null) is string
+            && !exists(/databases/$(database)/documents/maps/$(year)/$(group)/data/markers/$(resource.data.potMarkerId)))
+      );
     }
 
+    // Zoekbogen bij zichtlijnen
     match /maps/{year}/{group}/data/sectors/{docId} {
       allow read: if isAccepted() && canWriteZone(group);
-      allow create: if isAdmin() || canWriteZone(request.resource.data.zoneId);
-      allow update: if isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId));
-      allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
+      allow create: if isAdmin() || isMemberIn(request.resource.data.zoneId) && createdOk();
+      allow update: if isAdmin() || isAccepted() && sameZone() && keepsCreator() && (
+        isStaffIn(resource.data.zoneId) || (isOwner() && withinWeek())
+      );
+      allow delete: if isAdmin() || isMemberIn(resource.data.zoneId) && (
+        isStaffIn(resource.data.zoneId) || (isOwner() && withinWeek())
+        // de zichtlijn is verwijderd → de zoekboog mag mee
+        || (resource.data.get('flightId', null) is string
+            && !exists(/databases/$(database)/documents/maps/$(year)/$(group)/data/lines/$(resource.data.flightId)))
+      );
     }
 
+    // Deelgebieden (polygonen): alleen gebiedsbeheerder en admin
     match /maps/{year}/{group}/data/polygons/{docId} {
       allow read: if isAccepted() && canWriteZone(group);
-      allow create: if isAdmin() || canWriteZone(request.resource.data.zoneId);
-      allow update: if isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId));
-      allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
+      allow create: if isAreaManagerIn(request.resource.data.zoneId);
+      allow update: if isAreaManagerIn(request.resource.data.zoneId) && isAreaManagerIn(resource.data.zoneId);
+      allow delete: if isAreaManagerIn(resource.data.zoneId);
     }
 
-    // Fix 275: gedeelde, aanpasbare zoekcirkel tijdens opsporing
+    // Gedeelde zoekcirkels tijdens opsporing: iedereen in het gebied
     match /maps/{year}/{group}/data/searchcircles/{docId} {
       allow read: if isAccepted() && canWriteZone(group);
-      allow create: if isAdmin() || canWriteZone(request.resource.data.zoneId);
-      allow update: if isAdmin() || (canWriteZone(request.resource.data.zoneId) && canWriteZone(resource.data.zoneId));
-      allow delete: if isAdmin() || canWriteZone(resource.data.zoneId);
+      allow create: if isAdmin() || isMemberIn(request.resource.data.zoneId) && createdOk();
+      allow update: if isAdmin() || isAccepted() && sameZone() && keepsCreator();
+      allow delete: if isAdmin() || isMemberIn(resource.data.zoneId);
     }
 
     match /roles/{uid} {
