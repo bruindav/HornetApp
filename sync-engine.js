@@ -1,4 +1,4 @@
-// sync-engine.js — Fix 310
+// sync-engine.js — Fix 315
 // Firestore sync voor HornetApp
 // Wijziging t.o.v. Fix 12: zoneId wordt nu automatisch meegegeven
 // aan alle saveDoc-aanroepen, zodat Firestore rules canWriteZone() correct
@@ -10,7 +10,7 @@ import {
   collection, doc,
   setDoc, deleteDoc,
   onSnapshot,
-  query, where, limit, getDocs, addDoc, // Fix 310: reacties
+  query, where, limit, getDocs, addDoc, writeBatch, // Fix 310/315: reacties
   serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
@@ -158,9 +158,14 @@ export async function listComments(markerId) {
   return snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.markerId === markerId);
 }
 export async function addComment(markerId, text, by) {
-  return addDoc(collection(db, _base, 'comments'), {
-    markerId, text, by: String(by || '').slice(0, 100), uid: auth.currentUser?.uid || null,
-    zoneId: _group, createdAt: serverTimestamp()
+  // Fix 315: reactie + 'laatste reactie'-tijd in één keer; de regels weigeren binnen 10 seconden
+  const uid = auth.currentUser?.uid || null;
+  const b = writeBatch(db);
+  const id = 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+  b.set(doc(db, _base, 'comments', id), {
+    markerId, text, by: String(by || '').slice(0, 100), uid, zoneId: _group, createdAt: serverTimestamp()
   });
+  b.set(doc(db, 'commentRate', uid), { last: serverTimestamp() });
+  return b.commit();
 }
 export async function deleteComment(id) { return deleteDoc(doc(db, _base, 'comments', id)); }

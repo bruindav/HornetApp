@@ -1,4 +1,4 @@
-// changelog.js — Fix 314 — HoornaarZoeken
+// changelog.js — Fix 315 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 315', date: '2026-12-20',
+    category: 'Beheer',
+    text: 'Admin: oude gebiedsnamen omzetten; reacties maximaal één per 10 seconden'
+  },
   {
     version: 'Fix 314', date: '2026-12-20',
     category: 'Beheer',

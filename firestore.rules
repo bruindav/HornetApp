@@ -1,4 +1,10 @@
-// firestore.rules — Fix 311
+// firestore.rules — Fix 315
+// Wijziging t.o.v. Fix 311:
+// - Oude gebiedsnamen (Hoornaar_Zeist e.d.) niet meer in de regels; eerst omzetten met de knop
+//   in Beheer → Overzicht → Oude gebiedsnamen omzetten
+// - Reacties: minimaal 10 seconden tussen twee reacties van dezelfde gebruiker (commentRate/{uid})
+//
+// Fix 311:
 // Wijziging t.o.v. Fix 310:
 // - E-mailadressen niet meer in roles (alleen emailHash); adres staat in userPrivate/{uid},
 //   leesbaar voor jezelf, de admin en de staf van het gebied van die gebruiker
@@ -212,18 +218,7 @@ service cloud.firestore {
     }
 
     function canWriteZone(z) {
-      return isSignedIn() && z != null && (
-        isAdmin() ||
-        z in userZones() ||
-        (z == 'Zeist'      && 'Hoornaar_Zeist'      in userZones()) ||
-        (z == 'Bilthoven'  && 'Hoornaar_Bilthoven'  in userZones()) ||
-        (z == 'Driebergen' && 'Hoornaar_Driebergen' in userZones()) ||
-        (z == 'Utrecht'    && 'Hoornaar_Utrecht'     in userZones()) ||
-        (z == 'Hoornaar_Zeist'      && 'Zeist'      in userZones()) ||
-        (z == 'Hoornaar_Bilthoven'  && 'Bilthoven'  in userZones()) ||
-        (z == 'Hoornaar_Driebergen' && 'Driebergen' in userZones()) ||
-        (z == 'Hoornaar_Utrecht'    && 'Utrecht'     in userZones())
-      );
+      return isSignedIn() && z != null && (isAdmin() || z in userZones());
     }
 
     // Registraties (waarneming, nest, nest geruimd, lokpot, val) + vlaggetjes/vrijwilliger-pins
@@ -307,7 +302,11 @@ service cloud.firestore {
         && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 100
         && request.resource.data.by is string && request.resource.data.by.size() <= 100
         && request.resource.data.markerId is string && request.resource.data.markerId.size() <= 100
-        && exists(/databases/$(database)/documents/maps/$(year)/$(group)/data/markers/$(request.resource.data.markerId));
+        && exists(/databases/$(database)/documents/maps/$(year)/$(group)/data/markers/$(request.resource.data.markerId))
+        // Fix 315: tegelijk 'laatste reactie' bijwerken, en de vorige was minstens 10 s geleden
+        && getAfter(/databases/$(database)/documents/commentRate/$(request.auth.uid)).data.last == request.time
+        && (!exists(/databases/$(database)/documents/commentRate/$(request.auth.uid))
+            || get(/databases/$(database)/documents/commentRate/$(request.auth.uid)).data.last < request.time - duration.value(10, 's'));
       allow update: if false;
       allow delete: if isStaffIn(group);
     }
@@ -388,6 +387,14 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Fix 315: tijdstip van je laatste reactie (spamlimiet); alleen zelf, alleen 'nu'
+    match /commentRate/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow create, update: if isAccepted() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['last'])
+        && request.resource.data.last == request.time;
+      allow delete: if isAdmin();
+    }
     match /activity/{uid} {
       // Gebruiker leest/schrijft eigen activiteitsroot
       allow read, write: if isSignedIn() && request.auth.uid == uid;
