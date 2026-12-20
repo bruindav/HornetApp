@@ -1,4 +1,4 @@
-// changelog.js — Fix 317 — HoornaarZoeken
+// changelog.js — Fix 318 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 318', date: '2026-12-20',
+    category: 'Acties',
+    text: 'Lokpot: knop Veel activiteit (met datum en tijd) en vinkje Betrouwbare gemerkte hoornaar; zichtbaar op de kaart met 🔥 en ★'
+  },
   {
     version: 'Fix 317', date: '2026-12-20',
     category: 'Acties',

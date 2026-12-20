@@ -202,3 +202,6 @@ button { margin-right: .5rem; }
 
 /* Fix 313: tellertje bij nieuwe aanmeldingen */
 .hz-badge { display:inline-block; margin-left:5px; background:#e11d48; color:#fff; font-size:11px; font-weight:700; line-height:1; border-radius:10px; padding:3px 6px; vertical-align:middle; }
+
+/* Fix 318: badge op lokpot — 🔥 veel activiteit, ★ betrouwbare hoornaar */
+.hz-pot-badge { position:absolute; top:-8px; right:-10px; font-size:13px; line-height:1; background:#fff; border-radius:10px; padding:2px 3px; box-shadow:0 1px 4px rgba(0,0,0,.3); color:#b45309; pointer-events:none; white-space:nowrap; }
