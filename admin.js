@@ -1,4 +1,4 @@
-// admin.js — Fix 296
+// admin.js — Fix 300
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -6,13 +6,20 @@
 // - EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY bovenaan instellen
 
 import { auth } from './firebase.js';
-import { getFirestore, collection, doc, setDoc, onSnapshot, query, where, getDoc, deleteDoc, getDocs }
+import { getFirestore, collection, doc, setDoc, onSnapshot, query, where, getDoc, deleteDoc, getDocs, serverTimestamp }
   from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { getFunctions, httpsCallable }
   from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
 import { app } from './firebase.js';
 
 const db        = getFirestore(app);
+
+// Fix 300: geïmporteerde meldingen krijgen een vaste 'systeem-import' als maker (geen echte
+// gebruiker, dus geen vrijwilliger kan ze als eigen melding wijzigen), plus wie importeerde.
+const IMPORT_USER = 'systeem-import';
+function _importStamp() {
+  return { createdBy: IMPORT_USER, createdAt: serverTimestamp(), importedBy: auth.currentUser?.uid || null };
+}
 
 // Fix 295: escapen komt uit escape.js (één plek). _esc = JS-string in onclick, _escHtml = HTML-tekst.
 import { escHtml as _escHtml } from './escape.js';
@@ -667,6 +674,7 @@ async function runCsvImport(file) {
     noteParts.push('Bron: waarneming.nl');
 
     await setDoc(doc(db, base, 'markers', externalId), {
+      ..._importStamp(),
       id: externalId, type: 'hoornaar',
       lat: o.lat, lng: o.lng, date: o.date,
       by: o.by, aantal: o.aantal,
@@ -1439,6 +1447,7 @@ async function runGbifSync() {
         if (!existing.empty) { totalDuplicates++; continue; }
 
         await setDoc(doc(db, base, 'markers', gbifId), {
+          ..._importStamp(),
           id: gbifId, type: markerType,
           lat, lng, date,
           by: observer,

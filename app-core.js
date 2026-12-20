@@ -1,4 +1,4 @@
-// app-core.js — Fix 298
+// app-core.js — Fix 300
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -30,6 +30,32 @@ function getZoneManagerName(zoneId) {
   return name;
 }
 function canWrite()  { return _currentRole === 'admin' || _currentRole === 'manager' || _currentRole === 'volunteer'; }  // iconen
+// Fix 300: mag deze gebruiker dit object wijzigen/verwijderen? (zelfde regel als in firestore.rules)
+// - admin, gebiedsbeheerder (manager) en deelgebied-coördinator: alles in hun gebied
+// - vlaggetjes en vrijwilliger-pins: iedereen in het gebied
+// - vrijwilliger: alleen eigen registraties, tot 1 week na plaatsen; vallen en lokpotten blijvend bijwerken
+const _SHARED_TYPES = ['vlag', 'vpin'];
+const _LONG_EDIT_TYPES = ['val', 'lokpot'];
+const _WEEK_MS = 7 * 24 * 3600 * 1000;
+function isStaff() { return ['admin', 'manager', 'coordinator'].includes(_currentRole); }
+function _createdMs(meta) {
+  const c = meta?.createdAt;
+  if (!c) return null;
+  if (typeof c.toMillis === 'function') return c.toMillis();
+  if (typeof c.seconds === 'number') return c.seconds * 1000;
+  return null;
+}
+function canModify(meta, action /* 'edit' | 'delete' */) {
+  if (!canWrite()) return false;
+  if (isStaff()) return true;
+  if (_SHARED_TYPES.includes(meta?.type)) return true;
+  if (!meta?.createdBy || meta.createdBy !== auth.currentUser?.uid) return false;
+  const ms = _createdMs(meta);
+  const withinWeek = ms == null || (Date.now() - ms) < _WEEK_MS; // net gemaakt: servertijd nog onbekend
+  if (action === 'edit' && _LONG_EDIT_TYPES.includes(meta.type)) return true;
+  return withinWeek;
+}
+const _NO_EDIT_MSG = '🔒 Je kunt alleen je eigen meldingen wijzigen of verwijderen, tot 1 week na het plaatsen (vallen en lokpotten mag je blijven bijwerken).';
 
 import {
   setActiveScope,
@@ -1209,12 +1235,16 @@ function openMarkerContextMenu(marker, x, y){
   const isVpin=(marker._meta||{}).type==='vpin';
   const isFocused = isLokpot && _potFocusId === marker._meta?.potId;
   const el=document.createElement('div'); el.className='ctx-menu';
+  // Fix 300: wijzigen/verwijderen volgens de rechten (eigen meldingen, 1 week)
+  const _canEd  = canModify(marker._meta, 'edit');
+  const _canDel = canModify(marker._meta, 'delete');
   el.innerHTML=`<h4>Icoon</h4>
-  ${canWrite() && !isVpin?'<button data-act="move">✋ Verplaatsen</button>':''}
-  ${isVpin?'<button data-act="renumber">🔢 Nummer wijzigen</button>':'<button data-act="edit">✏️ Eigenschappen</button>'}
-  ${isLokpot?'<button data-act="new_line">📐 Zichtlijn toevoegen</button>':''}
+  ${_canEd && !isVpin?'<button data-act="move">✋ Verplaatsen</button>':''}
+  ${isVpin?(_canEd?'<button data-act="renumber">🔢 Nummer wijzigen</button>':''):`<button data-act="edit">${_canEd?'✏️ Eigenschappen':'👁️ Eigenschappen bekijken'}</button>`}
+  ${isLokpot && canWrite()?'<button data-act="new_line">📐 Zichtlijn toevoegen</button>':''}
   ${isLokpot?`<button data-act="pot_focus">${isFocused ? '🎯 Opsporing stoppen' : '🎯 Opsporing starten hier'}</button>`:''}
-  ${canWrite()?'<button data-act="delete">🗑️ Verwijderen</button>':''}`;
+  ${_canDel?'<button data-act="delete">🗑️ Verwijderen</button>':''}
+  ${canWrite() && !_canEd ? `<div style="font-size:11px;color:#64748b;padding:6px 10px;max-width:240px;line-height:1.4">${_NO_EDIT_MSG}</div>` : ''}`;
   el.addEventListener('click',ev=>{
     const b=ev.target.closest('button'); if(!b) return; const act=b.dataset.act;
     closeContextMenu();
@@ -1240,6 +1270,7 @@ function openMarkerContextMenu(marker, x, y){
       } else if(act==='renumber'){
         _openVpinNumberModal(marker.getLatLng(), marker); // Fix 274: bestaande pin doorgeven i.p.v. een nieuwe aan te maken
       } else if(act==='edit'){
+        if(!_canEd){ openPropModal({ type: marker._meta.type, init: {...marker._meta, _latlng: marker.getLatLng()}, readOnly: true, onSave: null }); return; } // Fix 300
         openPropModal({ type: marker._meta.type, init: {...marker._meta, _latlng: marker.getLatLng()}, onSave:(vals)=>{ applyPropsToMarker(marker, vals); persistMarker(marker); }});
       } else if(act==='new_line'){
         startSightLine(marker);
@@ -1259,12 +1290,16 @@ function openLineContextMenu(line, x, y){
   const note = line._meta?.note || '';
   const isHidden = _hiddenLineIds.has(line._meta?.id);
   const el=document.createElement('div'); el.className='ctx-menu';
+  // Fix 300: wijzigen/verwijderen volgens de rechten (eigen zichtlijnen, 1 week)
+  const _lEd  = canModify(line._meta, 'edit');
+  const _lDel = canModify(line._meta, 'delete');
   el.innerHTML=`<h4>Zichtlijn</h4>
-  <button data-act="color">🎨 Kleur</button>
-  <button data-act="note">📝 Opmerking</button>
+  ${_lEd?'<button data-act="color">🎨 Kleur</button>':''}
+  ${_lEd?'<button data-act="note">📝 Opmerking</button>':''}
   <button data-act="toggle_visibility">${isHidden ? '👁️ Weer tonen' : '🙈 Verbergen (alleen bij mij)'}</button>
-  <button data-act="fix_sector">🔧 Sector herstellen</button>
-  <button data-act="delete">🗑️ Verwijderen</button>`;
+  ${_lEd?'<button data-act="fix_sector">🔧 Sector herstellen</button>':''}
+  ${_lDel?'<button data-act="delete">🗑️ Verwijderen</button>':''}
+  ${canWrite() && !_lEd ? `<div style="font-size:11px;color:#64748b;padding:6px 10px;max-width:240px;line-height:1.4">${_NO_EDIT_MSG.replace('meldingen','zichtlijnen').replace(' (vallen en lokpotten mag je blijven bijwerken)','')}</div>` : ''}`;
   el.addEventListener('click',ev=>{
     const b=ev.target.closest('button'); if(!b) return; const act=b.dataset.act;
     closeContextMenu();
@@ -2324,6 +2359,8 @@ function attachSightLineInteractivity(line){
     if(shouldDebounce()) return; openLineContextMenu(line, e.originalEvent?.clientX||0, e.originalEvent?.clientY||0);
   });
   handle.on('drag',()=>{
+    // Fix 300: geen recht om deze zichtlijn te wijzigen → handvat terug naar het lijneinde
+    if(!canModify(line._meta, 'edit')){ handle.setLatLng(line.getLatLngs()[1]); return; }
     const raw=handle.getLatLng();
     const brg=bearingBetween(pot,raw); const dist=Math.max(1,Math.round(pot.distanceTo(raw)));
     const constrained=destinationPoint(pot,dist,brg);
@@ -3727,6 +3764,7 @@ function upsertMarkerFromCloud(doc){
       // waarneming.nl CSV
       validationStatus: doc.validationStatus||null, permalink: doc.permalink||null,
       location: doc.location||null,
+      createdBy: doc.createdBy||null, createdAt: doc.createdAt||null, // Fix 300
     };
     m.setIcon(getIconForMarker(m._meta));
     m.on('contextmenu',e=>{ e.originalEvent?.preventDefault(); e.originalEvent?.stopPropagation(); if(shouldDebounce()) return; openMarkerContextMenu(m, e.originalEvent?.clientX||0, e.originalEvent?.clientY||0); });
@@ -3792,6 +3830,7 @@ function upsertMarkerFromCloud(doc){
     m._meta.validationStatus = doc.validationStatus||null;
     m._meta.permalink = doc.permalink||null;
     m._meta.location = doc.location||null;
+    m._meta.createdBy = doc.createdBy||null; m._meta.createdAt = doc.createdAt||null; // Fix 300
     m.setIcon(getIconForMarker(m._meta));
   }
   attachMarkerPopup(m);
