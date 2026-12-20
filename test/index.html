@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<!-- index.html — Fix 302 -->
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Fix 295: Content Security Policy — alleen deze bronnen mogen scripts, data en kaarttegels leveren.
+         Nieuwe externe dienst nodig? Voeg het domein hier toe.
+         Fix 296: geen 'unsafe-inline' meer voor scripts — gebruik nooit onclick= e.d. in HTML, maar addEventListener of data-call. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com https://www.gstatic.com https://cdn.jsdelivr.net https://apis.google.com; style-src 'self' 'unsafe-inline' https://unpkg.com; style-src-elem 'self' https://unpkg.com; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org https://server.arcgisonline.com https://api.mapbox.com https://firebasestorage.googleapis.com https://www.gstatic.com https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://europe-west4-hornet-mapper.cloudfunctions.net https://api.gbif.org https://nominatim.openstreetmap.org https://photon.komoot.io https://geocode.maps.co https://api.mapbox.com https://api.emailjs.com; frame-src https://hornet-mapper.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>HoornaarZoeken</title>
+    <meta name="description" content="Monitoring en coördinatie van Aziatische hoornaar voor vrijwilligers en coördinatoren." />
+    <meta name="application-name" content="HoornaarZoeken" />
+    <meta name="theme-color" content="#0aa879" />
+
+    <!-- PWA manifest -->
+    <link rel="manifest" href="../manifest.webmanifest" />
+
+    <!-- Favicons -->
+    <link rel="icon" type="image/png" sizes="32x32" href="../icons/icon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="../icons/icon-16x16.png" />
+    <link rel="icon" href="../icons/favicon.ico" />
+
+    <!-- iOS / Safari PWA -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="HoornaarZoeken" />
+    <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="152x152" href="../icons/icon-152x152.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="../icons/icon-180x180.png" />
+
+    <!-- Android / Chrome -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="msapplication-TileColor" content="#0f172a" />
+    <meta name="msapplication-TileImage" content="../icons/icon-144x144.png" />
+    <link rel="stylesheet" href="./app.css?v=321" />
+    <link rel="stylesheet" href="./admin.css?v=311" />
+
+    <!-- Leaflet & Geoman (volgorde is belangrijk)
+         Fix 295: vaste versies + SRI-hash. Bij een update: nieuwe versie én nieuwe hash invullen. -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js" integrity="sha384-WaInCl5qKhXVwIIJ/XMxRvjzCTIkZ1uH9Evm3mNtVtfXWhJGU3EkedDBaf/037Ew" crossorigin="anonymous"></script>
+
+    <link rel="stylesheet" href="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.20.9/dist/leaflet-geoman.css" integrity="sha384-++juJE6hRzkkV4Ri9H2C+3yjCTdEk4PaZxptm3cpgKKjuMcAHErn35Q/0sGitZCR" crossorigin="anonymous" />
+    <script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.20.9/dist/leaflet-geoman.min.js" integrity="sha384-CtV/nxayDMRlDEsj59fOiHgZYntsdivGwdwPGXj7mwCL3at5XZEe9k9bmmvx8uCj" crossorigin="anonymous"></script>
+
+  </head>
+  <body class="sidebar-collapsed">
+  <div role="status" style="position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:99999;background:#dc2626;color:#fff;font:700 11px/1 system-ui;padding:3px 10px;border-radius:0 0 8px 8px;pointer-events:none">TESTVERSIE</div>
+    <!-- Login screen -->
+    <section id="login-screen" class="login">
+      <div class="card" style="min-width:320px;max-width:420px;width:90%">
+        <h2 style="margin:0 0 4px">🐝 HoornaarZoeken</h2>
+        <p style="margin:0 0 20px;color:#64748b;font-size:14px">Aziatische hoornaar monitoring</p>
+
+        <!-- Tabs -->
+        <div style="display:flex;border-bottom:2px solid #e2e8f0;margin-bottom:20px">
+          <button id="tab-login" class="tab-btn active" style="flex:1;padding:8px;border:0;background:none;cursor:pointer;font-weight:600;margin-bottom:-2px">Inloggen</button>
+          <button id="tab-register" class="tab-btn" style="flex:1;padding:8px;border:0;background:none;cursor:pointer;font-weight:600;margin-bottom:-2px">Registreren</button>
+        </div>
+
+        <!-- Foutmelding -->
+        <div id="login-error" class="hidden" style="background:#fee2e2;color:#991b1b;padding:8px 12px;border-radius:6px;font-size:13px;margin-bottom:12px"></div>
+
+        <!-- Inloggen panel -->
+        <div id="panel-login">
+          <div class="grid">
+            <input id="login-email" type="email" placeholder="E-mailadres" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
+            <input id="login-pass" type="password" placeholder="Wachtwoord" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
+            <button id="btn-login-email" style="padding:9px;background:#0aa879;color:#fff;border:0;border-radius:6px;font-weight:600;cursor:pointer">Inloggen</button>
+            <button id="btn-forgot" style="background:none;border:0;color:#64748b;font-size:13px;cursor:pointer;text-align:left;padding:0">Wachtwoord vergeten?</button>
+            <hr style="border:0;border-top:1px solid #e2e8f0;margin:4px 0"/>
+            <button class="btn-google" style="padding:9px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px">
+              <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="18"/> Inloggen met Google
+            </button>
+          </div>
+        </div>
+
+        <!-- Registreren panel -->
+        <div id="panel-register" class="hidden">
+          <div class="grid">
+            <!-- Fix 285: aanvraaggegevens — alleen om de aanvraag te beoordelen, worden na beoordeling gewist -->
+            <input id="reg-name" type="text" placeholder="Je naam *" autocomplete="name" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
+            <input id="reg-place" type="text" placeholder="Woonplaats *" autocomplete="address-level2" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
+            <textarea id="reg-reason" maxlength="500" rows="3" placeholder="Reden van je aanvraag * (bijv. omwonende, imker, vrijwilliger bij een hoornaarteam)" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
+            <p style="margin:0;font-size:12px;color:#64748b;line-height:1.4">Deze gegevens gebruiken we alleen om te beoordelen of je aanvraag valide is. Ze worden niet bewaard: ze worden gewist zodra de beheerder je aanvraag heeft beoordeeld.</p>
+            <input id="reg-email" type="email" placeholder="E-mailadres" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
+            <input id="reg-pass" type="password" placeholder="Wachtwoord (min. 6 tekens)" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
+            <input id="reg-pass2" type="password" placeholder="Wachtwoord herhalen" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
+            <button id="btn-register-email" style="padding:9px;background:#0aa879;color:#fff;border:0;border-radius:6px;font-weight:600;cursor:pointer">Account aanmaken</button>
+            <hr style="border:0;border-top:1px solid #e2e8f0;margin:4px 0"/>
+            <button class="btn-google" style="padding:9px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px">
+              <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="18"/> Registreren met Google
+            </button>
+          </div>
+        </div>
+
+        <p class="status" style="margin-top:16px"><span id="status-sw">SW:</span> · <span id="status-geo">Geo:</span></p>
+      </div>
+    </section>
+
+    <!-- Pending scherm — getoond als rol = pending -->
+    <section id="pending-screen" class="hidden" style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f8fafc">
+      <div style="text-align:center;max-width:380px;padding:32px;background:#fff;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,.12)">
+        <!-- Fix 285: aanvraagformulier voor nieuwe accounts die nog geen gegevens hebben opgegeven (bijv. Google-login) -->
+        <div id="request-form" class="hidden" style="text-align:left">
+          <h2 style="margin:0 0 8px;color:#1e293b;text-align:center">Toegang aanvragen</h2>
+          <p style="color:#64748b;font-size:13px;line-height:1.5;margin:0 0 14px">Vul onderstaande gegevens in zodat een beheerder kan beoordelen of je aanvraag valide is. Ze worden niet bewaard: ze worden gewist zodra de aanvraag is beoordeeld.</p>
+          <div style="display:grid;gap:10px">
+            <input id="req-name" type="text" placeholder="Je naam *" autocomplete="name" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
+            <input id="req-place" type="text" placeholder="Woonplaats *" autocomplete="address-level2" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px"/>
+            <textarea id="req-reason" maxlength="500" rows="3" placeholder="Reden van je aanvraag *" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
+            <!-- Fix 308: gebied kiezen — alleen de beheerders van dat gebied zien de aanvraag -->
+            <label style="font-size:13px;color:#475569">In welk gebied wil je helpen? *
+              <select id="req-zone" style="display:block;width:100%;margin-top:4px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px">
+                <option value="">— kies een gebied —</option>
+              </select>
+            </label>
+            <div id="req-error" class="hidden" style="background:#fee2e2;color:#991b1b;padding:8px 12px;border-radius:6px;font-size:13px"></div>
+            <button id="req-submit" style="padding:10px;background:#0aa879;color:#fff;border:0;border-radius:8px;font-weight:600;cursor:pointer;font-size:14px">Aanvraag versturen</button>
+            <button id="req-logout" style="background:none;border:0;color:#64748b;font-size:13px;cursor:pointer">Uitloggen</button>
+          </div>
+        </div>
+        <div id="pending-info">
+        <div style="font-size:48px;margin-bottom:16px">⏳</div>
+        <h2 style="margin:0 0 12px;color:#1e293b">Account in afwachting</h2>
+        <p style="color:#64748b;line-height:1.6;margin:0 0 20px">
+          Je account is aangemaakt en wacht op goedkeuring door een beheerder.<br>
+          Je ontvangt een e-mail zodra je toegang hebt.
+        </p>
+        <p id="pending-email" style="font-size:13px;color:#94a3b8;margin:0 0 24px"></p>
+        <button id="pending-logout" style="padding:10px 24px;border:0;border-radius:8px;background:#0aa879;color:#fff;font-weight:600;cursor:pointer;font-size:14px">
+          Uitloggen
+        </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- App shell -->
+    <section id="app-shell" class="hidden">
+      <header>
+        <button id="toggle-sidebar">☰</button>
+        <strong>HoornaarZoeken</strong>
+        <div class="spacer"></div>
+        <div id="hdr-role-wrap" style="display:flex;gap:8px;align-items:center;font-size:13px">
+          <span id="hdr-role" style="opacity:.85"></span>
+          <span id="hdr-scope-wrap" class="hidden">📍 <span id="hdr-scope">–</span></span>
+        </div>
+        <button id="btn-admin" class="hidden" style="margin-left:4px" title="Beheer">⚙️ <span class="hdr-text-label">Beheer</span></button>
+        <button id="btn-help" title="Help" style="margin-left:4px">❓</button>
+        <button id="logoutBtn" style="margin-left:4px" title="Uitloggen"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:2px"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span class="hdr-text-label">Uitloggen</span></button>
+      </header>
+      <!-- Statusbalk — alleen zichtbaar op mobiel als ingelogd -->
+      <div id="hdr-statusbar">
+        <span>👤</span>
+        <span id="sb-role" class="sb-role"></span>
+        <span style="opacity:.4">·</span>
+        <span>📍</span>
+        <span id="sb-scope" class="sb-scope">–</span>
+      </div>
+      <div class="app">
+        <button id="sidebar-collapse-btn" title="Zijbalk inklappen">‹</button>
+        <aside class="sidebar">
+          <div id="sidebar-userblock" style="padding:6px 2px 10px;border-bottom:1px solid #cbd5e1;margin-bottom:10px;font-size:13px;color:#475569;display:none">
+            👤 <span id="hdr-user"></span>
+          </div>
+          <h3>Scope</h3>
+          <div class="grid">
+            <label>Jaar <select id="sel-year"></select></label>
+            <label>Gebied <input id="sel-group" list="groups" placeholder="Hoornaar_Zeist"/></label>
+            <datalist id="groups"><option value="Hoornaar_Zeist"></option></datalist>
+            <button id="apply-scope">Toepassen</button>
+          </div>
+
+          <!-- Fix 251: opsporingsmodus-knop verhuisd naar het filtermenu (🔽), want het is
+               feitelijk een filter -->
+
+          <div style="margin-top:12px">
+            <label style="font-size:12px;font-weight:600;color:#475569;display:flex;justify-content:space-between">
+              <span>📏 Dikte zichtlijnen</span><span id="line-weight-val">1.0</span>
+            </label>
+            <input id="line-weight-slider" type="range" min="0.5" max="1.5" step="0.1" value="1.0" style="width:100%;margin-top:4px"/>
+          </div>
+
+          <div style="margin-top:12px">
+            <label style="font-size:12px;font-weight:600;color:#475569;display:flex;justify-content:space-between">
+              <span>🌫️ Transparantie bogen</span><span id="sector-opacity-val">0.25</span>
+            </label>
+            <input id="sector-opacity-slider" type="range" min="0.1" max="0.8" step="0.05" value="0.25" style="width:100%;margin-top:4px"/>
+          </div>
+
+          <!-- Filters verplaatst naar filter popup (🔽 knop in kaart toolbar) -->
+          <!-- Verborgen filter-state elementen — worden gelezen door applyFilters() -->
+          <div style="display:none" aria-hidden="true">
+            <input type="checkbox" id="f_type_hoornaar" checked/>
+            <input type="checkbox" id="f_type_nest" checked/>
+            <input type="checkbox" id="f_type_nest_geruimd" checked/>
+            <input type="checkbox" id="f_type_lokpot" checked/>
+            <input type="checkbox" id="f_type_val" checked/>
+            <input type="checkbox" id="f_show_lines" checked/>
+            <input type="checkbox" id="f_show_polygons" checked/>
+            <input type="range" id="f_period_slider" min="0" max="7" value="0"/>
+            <span id="f_period_label">Alles</span>
+            <input type="checkbox" id="f_poly_outline"/>
+            <input type="checkbox" id="f_show_gbif"/>
+            <button id="apply-filters"></button>
+            <button id="reset-filters"></button>
+          </div>
+
+
+          <!-- Fix 102: Overzicht verplaatst naar Beheer scherm (tab Overzicht) -->
+
+          <div id="wakelock-row" style="margin-top:16px;padding-top:12px;border-top:1px solid #e2e8f0;display:flex;align-items:center;gap:8px;font-size:13px;color:#475569">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" id="wakelock-toggle"/>
+              <span>📱 Scherm actief houden tijdens gebruik</span>
+            </label>
+          </div>
+
+          <h3 style="margin-top:16px">Mijn acties</h3>
+          <div id="action-log-list" style="font-size:13px;max-height:260px;overflow-y:auto">
+            <div style="color:#94a3b8;font-size:12px;padding:6px 0">Nog geen acties deze sessie.</div>
+          </div>
+
+          <div id="hidden-lines-section" style="display:none;margin-top:16px">
+            <h3 style="margin:0 0 6px">🙈 Verborgen zichtlijnen (dit toestel)</h3>
+            <div id="hidden-lines-list" style="font-size:13px;display:flex;flex-direction:column;gap:6px"></div>
+          </div>
+
+          <div style="margin-top:16px;padding-top:12px;border-top:1px solid #e2e8f0">
+            <button id="btn-changelog" style="width:100%;padding:8px 12px;border-radius:7px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:13px;cursor:pointer;text-align:left;display:flex;align-items:center;gap:8px">
+              <span>🆕</span><span>Verbeteringen aan de app</span>
+            </button>
+            <button id="btn-simple-mode" style="margin-top:6px;width:100%;padding:8px 12px;border-radius:7px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:13px;cursor:pointer;text-align:left;display:flex;align-items:center;gap:8px">
+              <span>🧩</span><span>Eenvoudige modus</span>
+            </button>
+            <!-- Fix 309: zelf de standaard kiezen (geldt op al je toestellen) -->
+            <label id="row-simple-default" style="margin-top:6px;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:7px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:13px;cursor:pointer">
+              <input type="checkbox" id="chk-simple-default"/>
+              <span>Start de app in de eenvoudige modus</span>
+            </label>
+            <div style="text-align:center;padding:6px 0 4px;font-size:10px;color:#94a3b8;display:flex;align-items:center;justify-content:center;gap:8px"><span id="menu-version">Fix ?</span> &nbsp;·&nbsp; door <img src="../images/digidave-logo.jpg" alt="DigiDave" style="height:28px;opacity:0.7;vertical-align:middle"></div>
+          </div>
+
+        </aside>
+        <div class="content">
+          <div id="map"></div>
+        </div>
+      </div>
+
+      <!-- Backdrop for mobile sidebar -->
+      <div id="sidebar-backdrop" class="hidden" aria-hidden="true"></div>
+
+      <!-- Properties modal -->
+      <!-- Icoon eigenschappen modal -->
+      <!-- Fix 321: eigenschappenvenster overzichtelijker — vaste kop en knoppen, blokken, zenderactie onderaan -->
+      <div id="prop-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pm-title">
+        <div class="pm-card">
+          <div class="pm-head">
+            <div class="pm-head-t">
+              <h3 id="pm-title"></h3>
+              <div id="pm-address-row"><span id="pm-address">📍 adres ophalen…</span></div>
+            </div>
+          </div>
+          <div class="pm-body grid">
+            <section class="pm-sec">
+              <div class="pm-sec-h">📋 Gegevens</div>
+              <div class="pm-two">
+                <label class="pm-lbl">Datum <input id="pm-date" type="date" class="pm-inp"/></label>
+                <label class="pm-lbl">Door <input id="pm-by" class="pm-inp" maxlength="100"/></label>
+              </div>
+              <div class="only-hoornaar">
+                <label class="pm-lbl">Aantal <input id="pm-amount" type="number" min="0" class="pm-inp"/></label>
+              </div>
+            <!-- Nest gevonden: nesttype -->
+            <div id="pm-nesttype-row" style="display:none;margin-top:8px">
+              <label style="font-size:13px;display:block">Nesttype
+                <select id="pm-nesttype" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px">
+                  <option value="">&#8212; selecteer &#8212;</option>
+                  <option value="embryonaal">Embryonaal</option>
+                  <option value="primair">Primair</option>
+                  <option value="secundair">Secundair</option>
+                  <option value="verlaten">Verlaten</option>
+                </select>
+              </label>
+            </div>
+
+            <!-- Nest geruimd: ruimer, methode, succes -->
+            <div id="pm-ruiming-row" style="display:none;margin-top:8px">
+              <label style="font-size:13px;display:block;margin-bottom:6px">Geruimd door
+                <input id="pm-ruimer" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px" placeholder="Naam ruimer"/>
+              </label>
+              <label style="font-size:13px;display:block;margin-bottom:6px">Methode
+                <select id="pm-methode" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px">
+                  <option value="">&#8212; selecteer &#8212;</option>
+                  <option value="wegzuigen">Wegzuigen</option>
+                  <option value="inspuiten">Inspuiten</option>
+                  <option value="anders">Anders</option>
+                </select>
+              </label>
+              <div style="font-size:13px;margin-bottom:4px">Succesvol geruimd</div>
+              <div style="display:flex;gap:12px">
+                <label style="display:flex;align-items:center;gap:4px;font-weight:normal"><input type="radio" name="pm-succes" id="pm-succes-ja" value="ja"/> Ja</label>
+                <label style="display:flex;align-items:center;gap:4px;font-weight:normal"><input type="radio" name="pm-succes" id="pm-succes-nee" value="nee" checked/> Nee</label>
+              </div>
+            </div>
+
+            <!-- Val geplaatst: type val + koninginnen -->
+            <div id="pm-val-row" style="display:none;margin-top:8px">
+              <label style="font-size:13px;display:block;margin-bottom:6px">Type val
+                <select id="pm-valtype" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px">
+                  <option value="">&#8212; selecteer &#8212;</option>
+                  <option value="glazen pot">Glazen pot</option>
+                  <option value="ahembriox">Ahembriox</option>
+                  <option value="anders">Anders</option>
+                </select>
+              </label>
+              <label style="font-size:13px;display:block">Koninginnen gevangen
+                <input id="pm-koninginnen" type="number" min="0" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px" placeholder="0"/>
+              </label>
+            </div>
+
+              <label id="pm-note-row" class="pm-lbl">
+                Opmerking <textarea id="pm-note" maxlength="5000" rows="2" class="pm-inp pm-ta" placeholder="Bijv. hoogte nest, gedrag..."></textarea>
+              </label>
+              <div id="pm-photo-row">
+                <div id="pm-photo-preview" style="display:none">
+                  <img id="pm-photo-img" alt="Foto bij deze melding"/>
+                </div>
+                <div class="pm-photo-btns">
+                  <label class="pm-photo-pick">📷 Foto kiezen<input id="pm-photo-input" type="file" accept="image/*"/></label>
+                  <button id="pm-photo-remove" type="button" style="display:none">Foto verwijderen</button>
+                </div>
+                <div class="pm-hint">Iedereen in het gebied ziet de foto. Liever geen mensen of kentekens.</div>
+                <div id="pm-photo-status" class="pm-hint"></div>
+              </div>
+            <!-- Broninfo — alleen zichtbaar bij geïmporteerde waarnemingen -->
+            <div id="pm-source-block" style="display:none;margin-top:8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:7px;padding:10px;font-size:12px">
+              <div style="font-weight:600;color:#475569;margin-bottom:6px">📡 Brongegevens (alleen lezen)</div>
+              <div id="pm-source-rows" style="display:grid;gap:4px"></div>
+            </div>
+            <label id="pm-color-row" class="hidden" style="font-size:13px;display:flex;align-items:center;gap:8px">
+              Kleur gebied <input id="pm-color" type="color" style="width:48px;height:32px;border:1px solid #cbd5e1;border-radius:5px;cursor:pointer;padding:2px"/>
+            </label>
+            </section>
+
+            <!-- Fix 318/321: bij een bestaande lokpot 'Hoe gaat het bij deze pot?' (na de gegevens) -->
+            <div id="pm-slot-status"></div>
+
+            <!-- Fix 310: reacties -->
+            <div id="pm-slot-comments"></div>
+
+            <!-- Fix 321: zenderactie altijd onderaan (alleen lokpot) -->
+            <section id="pm-sender-row" class="pm-sec pm-sender" style="display:none">
+              <div class="pm-sec-h">📡 Goed voor een zenderactie?</div>
+              <div class="pm-seg" role="radiogroup" aria-label="Goed voor zenderactie">
+                <label><input type="radio" name="pm-sender" id="pm-sender-nee" value="nee" checked/><span>Nee</span></label>
+                <label><input type="radio" name="pm-sender" id="pm-sender-ja" value="ja"/><span>Ja</span></label>
+              </div>
+            </section>
+          </div>
+          <div class="pm-foot">
+            <button id="pm-cancel" type="button">Annuleren</button>
+            <button id="pm-save" type="button">Opslaan</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Polygon kleur modal (apart voor bestaande polygonen) -->
+      <div id="color-modal" class="hidden" role="dialog" aria-modal="true" style="position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.4);z-index:8000">
+        <div style="background:#fff;padding:20px;border-radius:10px;min-width:260px;box-shadow:0 8px 32px rgba(0,0,0,.25)">
+          <h3 style="margin:0 0 16px;font-size:15px">Kleur gebied</h3>
+          <input id="cm-color" type="color" style="width:100%;height:48px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;padding:3px"/>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+            <button id="cm-cancel" style="padding:7px 14px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Annuleren</button>
+            <button id="cm-save" style="padding:7px 14px;border:0;border-radius:6px;background:#0aa879;color:#fff;font-weight:600;cursor:pointer">Opslaan</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Zichtlijn opmerking modal -->
+      <div id="line-note-modal" class="hidden" role="dialog" aria-modal="true" style="position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.4);z-index:8000">
+        <div style="background:#fff;padding:20px;border-radius:10px;min-width:300px;max-width:380px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,.25)">
+          <h3 style="margin:0 0 12px;font-size:15px">📝 Opmerking zichtlijn</h3>
+          <textarea id="lnm-note" maxlength="5000" rows="4" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:6px;font-family:inherit;font-size:13px;resize:vertical" placeholder="Bijv. wat je hebt waargenomen..."></textarea>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+            <button id="lnm-cancel" style="padding:7px 14px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Annuleren</button>
+            <button id="lnm-save" style="padding:7px 14px;border:0;border-radius:6px;background:#0aa879;color:#fff;font-weight:600;cursor:pointer">Opslaan</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- App entry (auth-gated) -->
+    <script src="./changelog.js?v=321"></script>
+    <script type="module" src="./main.js?v=610r21f321"></script>
+
+    <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
+    <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">
+      <div id="help-panel" style="background:#fff;border-radius:14px;width:92%;max-width:600px;max-height:82vh;display:flex;flex-direction:column;box-shadow:0 16px 48px rgba(0,0,0,.3);overflow:hidden">
+
+        <!-- Header -->
+        <div style="background:#0f172a;color:#fff;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0">
+          <div style="display:flex;align-items:center;gap:10px">
+            <span style="font-size:22px">🐝</span>
+            <div>
+              <div style="font-weight:700;font-size:16px">HoornaarZoeken Help</div>
+              <div style="font-size:11px;opacity:.7">Aziatische hoornaar monitoring</div>
+            </div>
+          </div>
+          <button id="help-close" style="background:none;border:0;color:#fff;font-size:20px;cursor:pointer;padding:4px 8px;border-radius:6px;line-height:1">✕</button>
+        </div>
+
+        <!-- Tabs -->
+        <div style="display:flex;border-bottom:2px solid #e2e8f0;flex-shrink:0">
+          <!-- Fix 319: help volgt het proces -->
+          <button class="help-tab active" data-tab="start" style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">🚀 Aan de slag</button>
+          <button class="help-tab" data-tab="proces" style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">🧭 Zo werkt het</button>
+          <button class="help-tab" data-tab="howto" style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">❓ Hoe doe ik…</button>
+          <button class="help-tab" data-tab="admin" id="help-tab-admin" style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">⚙️ Beheer</button>
+        </div>
+
+        <!-- Content -->
+        <div id="help-body" style="overflow-y:auto;flex:1;padding:0">
+
+          <!-- ── AAN DE SLAG (Fix 319) ── -->
+          <div id="help-start" class="help-page hz-help">
+            <p class="hz-lead">Welkom! Hier lees je stap voor stap hoe je meehelpt. Tik op een stap om hem open te klappen.</p>
+            <div class="hz-me" id="help-me">Je helpt in <strong id="help-zone">jouw gebied</strong>.<span id="help-coord-line"> Je coördinator is <strong id="help-coord">—</strong>.</span></div>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">1</span><span class="hz-step-t">Je hebt toegang</span></summary>
+              <div class="hz-step-b"><p>Fijn dat je meedoet! Je ziet de kaart van jouw gebied. Je kunt meteen beginnen.</p></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">2</span><span class="hz-step-t">Zet de app op je telefoon</span></summary>
+              <div class="hz-step-b"><p><strong>Android:</strong> tik rechtsboven op de drie puntjes ⋮ en kies <em>Toevoegen aan startscherm</em>.</p><p><strong>iPhone:</strong> open de app in Safari, tik op het deel-knopje (vierkantje met pijltje omhoog) en kies <em>Zet op beginscherm</em>.</p><p>Nu staat HoornaarZoeken als app tussen je andere apps.</p></div>
+            </details>
+            <details class="hz-step" open>
+              <summary><span class="hz-step-n">3</span><span class="hz-step-t">Een waarneming in de app zetten</span></summary>
+              <div class="hz-step-b"><p>Heeft iemand een Aziatische hoornaar gezien? De coördinator vertelt het je. Zet hem zo in de app:</p><ol><li>Tik op de groene knop <strong>Iets melden</strong>.</li><li>Kies <strong>Waarneming</strong>.</li><li>Kies de plek: <strong>Ik sta er nu</strong>, of <strong>Ik wijs het aan op de kaart</strong>.</li><li>Tik op <strong>Klaar</strong>.</li></ol></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">4</span><span class="hz-step-t">Een lokpot plaatsen</span></summary>
+              <div class="hz-step-b"><p>Waar meerdere hoornaars zijn gezien, zet je een lokpot neer.</p><ol><li>Zet de pot neer.</li><li>Tik op <strong>Iets melden</strong> → <strong>Lokpot geplaatst</strong>.</li><li>Sta je bij de pot? Tik op <strong>Ik sta er nu</strong> en dan <strong>Klaar</strong>.</li></ol></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">5</span><span class="hz-step-t">Bij de pot kijken</span></summary>
+              <div class="hz-step-b"><p>Kijk regelmatig bij je pot. Tik op de pot op de kaart.</p><ul><li>Komen er veel hoornaars? Tik op <strong>🔥 Veel activiteit — nu melden</strong>. De app onthoudt de datum en tijd.</li><li>Komt een gemerkte hoornaar steeds terug? Zet het vinkje <strong>★ Betrouwbare gemerkte hoornaar</strong> aan.</li></ul><p>Op de kaart zie je dan 🔥 en ★ bij de pot.</p></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">6</span><span class="hz-step-t">Een hoornaar merken en volgen</span></summary>
+              <div class="hz-step-b"><p>Bij veel bezoek vang je een hoornaar en geef je hem een verfstip.</p><ol><li>Laat hem los en kijk welke kant hij op vliegt.</li><li>Tik op <strong>Iets melden</strong> → <strong>Vliegrichting vastleggen</strong>.</li><li>Kies je pot, wijs de richting aan en vul in hoe lang hij wegbleef.</li></ol><p>De app tekent een lijn met een boog. Daar zit het nest ongeveer.</p></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">7</span><span class="hz-step-t">Meedoen aan een zenderactie</span></summary>
+              <div class="hz-step-b"><p>Wijzen de lijnen steeds dezelfde kant op? Dan start de coördinator een <strong>zenderactie</strong>.</p><p>Tijdens die actie gebruik je de <strong>opsporingsmodus</strong>: zet vlaggetjes waar je het signaal goed hoort. De coördinator legt uit wat je doet.</p></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">8</span><span class="hz-step-t">Een nest gevonden</span></summary>
+              <div class="hz-step-b"><p>Tik op <strong>Iets melden</strong> → <strong>Nest gevonden</strong>.</p><ul><li><strong>Voorjaar:</strong> meestal een klein nest (embryonaal of primair).</li><li><strong>Zomer en najaar:</strong> meestal een groot nest hoog in een boom (secundair).</li></ul><p>Weet je het niet zeker? Kies dan niets, de coördinator vult het aan.</p></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">9</span><span class="hz-step-t">Het nest is geruimd</span></summary>
+              <div class="hz-step-b"><p>Is het nest weggehaald? Dan meldt meestal de coördinator dat met <strong>Nest geruimd</strong>. Zo weten we volgend jaar waar we vallen zetten.</p></div>
+            </details>
+            <details class="hz-step">
+              <summary><span class="hz-step-n">10</span><span class="hz-step-t">In het voorjaar: een val zetten</span></summary>
+              <div class="hz-step-b"><p>In het voorjaar zetten we vallen, vooral waar eerder nesten zijn gevonden. Tik op <strong>Iets melden</strong> → <strong>Val geplaatst</strong>.</p></div>
+            </details>
+            <div class="hz-help-foot">
+              <button type="button" id="help-tour-again" class="hz-btn-ghost">▶ Rondleiding opnieuw bekijken</button>
+            </div>
+          </div>
+
+          <!-- ── ZO WERKT HET (Fix 319) ── -->
+          <div id="help-proces" class="help-page hz-help" style="display:none">
+            <p class="hz-lead">Van één waarneming tot een geruimd nest. Groen doe je als vrijwilliger, oranje doet meestal de coördinator.</p>
+            <div class="hz-tl"><div class="hz-tl-n c">1</div><div class="hz-tl-c"><div class="hz-tl-t">Er komt een waarneming binnen</div><div class="hz-tl-d">Iemand ziet een Aziatische hoornaar en geeft dat door aan de coördinator of gebiedsbeheerder.</div><div class="hz-tl-tags"><span>Coördinator</span><span class="hz-tag-g">Knop: geen — doorgeven</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n v">2</div><div class="hz-tl-c"><div class="hz-tl-t">De waarneming registreren</div><div class="hz-tl-d">De coördinator of een vrijwilliger zet de waarneming in de app.</div><div class="hz-tl-tags"><span>Coördinator of vrijwilliger</span><span class="hz-tag-g">Knop: Waarneming</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n v">3</div><div class="hz-tl-c"><div class="hz-tl-t">Een lokpot plaatsen</div><div class="hz-tl-d">Waar meerdere waarnemingen zijn, zet je een lokpot neer.</div><div class="hz-tl-tags"><span>Vrijwilliger</span><span class="hz-tag-g">Knop: Lokpot geplaatst</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n v">4</div><div class="hz-tl-c"><div class="hz-tl-t">De lokpot in de gaten houden</div><div class="hz-tl-d">Veel bezoek? Meld het. Komt een gemerkte hoornaar steeds terug? Zet dat aan.</div><div class="hz-tl-tags"><span>Vrijwilliger</span><span class="hz-tag-g">Knop: 🔥 Veel activiteit · ★ Betrouwbaar</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n v">5</div><div class="hz-tl-c"><div class="hz-tl-t">Een hoornaar merken</div><div class="hz-tl-d">Vang een hoornaar en geef hem een verfstip, zodat je hem herkent.</div><div class="hz-tl-tags"><span>Vrijwilliger</span><span class="hz-tag-g">Knop: geen — bij de pot</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n v">6</div><div class="hz-tl-c"><div class="hz-tl-t">De gemerkte hoornaar volgen</div><div class="hz-tl-d">Kijk welke kant hij op vliegt en hoe lang hij wegblijft. De lijn en boog wijzen naar het nest.</div><div class="hz-tl-tags"><span>Vrijwilliger</span><span class="hz-tag-g">Knop: Vliegrichting vastleggen</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n c">7</div><div class="hz-tl-c"><div class="hz-tl-t">Zenderactie</div><div class="hz-tl-d">Genoeg betrouwbare metingen? De coördinator start een zenderactie. Daarbij gebruik je de opsporingsmodus.</div><div class="hz-tl-tags"><span>Coördinator, met vrijwilligers</span><span class="hz-tag-g">Knop: Opsporingsmodus</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n v">8</div><div class="hz-tl-c"><div class="hz-tl-t">Nest gevonden</div><div class="hz-tl-d">Voorjaar: embryonaal of primair nest. Zomer en najaar: secundair nest.</div><div class="hz-tl-tags"><span>Iedereen</span><span class="hz-tag-g">Knop: Nest gevonden</span></div></div></div>
+            <div class="hz-tl"><div class="hz-tl-n c">9</div><div class="hz-tl-c"><div class="hz-tl-t">Nest geruimd</div><div class="hz-tl-d">Het nest is weggehaald. Zo weten we waar volgend jaar de vallen komen.</div><div class="hz-tl-tags"><span>Meestal coördinator</span><span class="hz-tag-g">Knop: Nest geruimd</span></div></div></div>
+            <div class="hz-note">In het <strong>voorjaar</strong> zetten we vallen, vooral waar eerder nesten zijn gevonden. Knop: <strong>Val geplaatst</strong>.</div>
+          </div>
+
+          <!-- ── HOE DOE IK (Fix 319) ── -->
+          <div id="help-howto" class="help-page hz-help" style="display:none">
+            <label class="hz-search"><span aria-hidden="true">🔎</span><input id="help-search" type="search" maxlength="60" placeholder="Waar zoek je hulp bij?" aria-label="Zoek in de hulp"/></label>
+            <div id="help-qa-list">
+            <details class="hz-qa"><summary>Een waarneming in de app zetten</summary><div class="hz-qa-a">Tik op <strong>Iets melden</strong> → <strong>Waarneming</strong> → kies de plek → <strong>Klaar</strong>.</div></details>
+            <details class="hz-qa"><summary>Een lokpot plaatsen</summary><div class="hz-qa-a">Tik op <strong>Iets melden</strong> → <strong>Lokpot geplaatst</strong>. Sta je bij de pot, kies dan <strong>Ik sta er nu</strong>.</div></details>
+            <details class="hz-qa"><summary>Melden dat er veel activiteit is bij de pot</summary><div class="hz-qa-a">Tik op de pot op de kaart en dan op <strong>🔥 Veel activiteit — nu melden</strong>. Datum en tijd worden vanzelf opgeslagen.</div></details>
+            <details class="hz-qa"><summary>Aangeven dat een gemerkte hoornaar steeds terugkomt</summary><div class="hz-qa-a">Tik op de pot en zet het vinkje <strong>★ Betrouwbare gemerkte hoornaar</strong> aan. Komt hij niet meer? Zet het vinkje weer uit.</div></details>
+            <details class="hz-qa"><summary>De vliegrichting vastleggen</summary><div class="hz-qa-a">Tik op <strong>Iets melden</strong> → <strong>Vliegrichting vastleggen</strong>. Kies je pot, wijs de richting aan en vul de tijd in.</div></details>
+            <details class="hz-qa"><summary>Meedoen aan een zenderactie</summary><div class="hz-qa-a">De coördinator laat het weten. Zet in het filtermenu de <strong>opsporingsmodus</strong> aan en zet vlaggetjes waar je het signaal goed hoort.</div></details>
+            <details class="hz-qa"><summary>Een nest melden (welk soort nest?)</summary><div class="hz-qa-a">Tik op <strong>Iets melden</strong> → <strong>Nest gevonden</strong>. In het voorjaar is het meestal embryonaal of primair, in zomer en najaar secundair. Niet zeker? Laat het leeg.</div></details>
+            <details class="hz-qa"><summary>Een val zetten</summary><div class="hz-qa-a">Tik op <strong>Iets melden</strong> → <strong>Val geplaatst</strong>.</div></details>
+            <details class="hz-qa"><summary>Een foto toevoegen</summary><div class="hz-qa-a">Bij elke melding kun je een foto maken of kiezen. Dat hoeft niet, maar het helpt wel.</div></details>
+            <details class="hz-qa"><summary>Een reactie bij een melding zetten</summary><div class="hz-qa-a">Tik op de melding op de kaart. Onderaan kun je een korte reactie plaatsen (maximaal 100 tekens). Die kun je daarna niet meer veranderen.</div></details>
+            <details class="hz-qa"><summary>Een melding veranderen of weghalen</summary><div class="hz-qa-a">Je eigen melding kun je tot een week later veranderen of weghalen: houd hem op de kaart ingedrukt. Een lokpot of val blijft altijd van jou.</div></details>
+            <details class="hz-qa"><summary>Ik zie mijn melding niet</summary><div class="hz-qa-a">Kijk of bovenin het goede gebied en jaar staan. Sluit de app helemaal af en open hem opnieuw. Lukt het niet? Vraag het je coördinator.</div></details>
+            <details class="hz-qa"><summary>Terug naar de eenvoudige modus</summary><div class="hz-qa-a">Tik op ☰ linksboven en kies <strong>🧩 Eenvoudige modus</strong>. Met het vinkje daaronder kies je of de app daar altijd mee start.</div></details>
+            </div>
+            <div id="help-qa-none" class="hz-muted" style="display:none">Niets gevonden. Probeer een ander woord.</div>
+            <div class="hz-ask">
+              <div class="hz-ask-t">Kom je er niet uit?</div>
+              <div>Vraag het je coördinator<span id="help-coord-ask"></span>. Die helpt je graag.</div>
+            </div>
+            <details class="hz-adv">
+              <summary>Alles over de kaart (voor gevorderden)</summary>
+
+
+            <div class="help-section">
+              <div class="help-section-title">🧩 Eenvoudige modus</div>
+              <div class="help-row">
+                <div class="help-icon">🧩</div>
+                <div><strong>Wat is het?</strong> — Een vereenvoudigde stap-voor-stap manier om meldingen te doen, met grote knoppen en zonder de kaart zelf te hoeven bedienen. Handig als je de gewone app lastig vindt.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🔀</div>
+                <div><strong>Reacties</strong> — Tik op een melding (ook van een ander) en zet onderaan een reactie van maximaal 100 tekens, bijv. "vandaag nog 3 hoornaars gezien". Een reactie kun je achteraf niet wijzigen; de gebiedsbeheerder of coördinator kan een ongepaste reactie wissen.</div>
+                <div><strong>Aan/uit</strong> — Nieuwe vrijwilligers starten in de eenvoudige modus. Ken je de app goed genoeg? Zet in het menu het vinkje <em>Start de app in de eenvoudige modus</em> uit; dat geldt dan op al je toestellen. Zelf wisselen kan altijd: tik rechtsboven in de eenvoudige modus op <em>Expert modus</em>, of onderin de zijbalk op <em>🧩 Eenvoudige modus</em>. Sta je nog in expert modus terwijl eenvoudige modus je standaard is, dan zie je linksonder een grote groene knop om terug te gaan.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">📍</div>
+                <div><strong>Locatie</strong> — Kies <em>Gebruik mijn huidige locatie</em> als je er zelf bij staat, of wijs de plek zelf aan op een kaartje (de kaart verschuiven, de pin in het midden staat vast).</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🎯</div>
+                <div><strong>Vliegrichting vastleggen</strong> — Aparte optie voor als je een gemerkte hoornaar bij een lokpot ziet wegvliegen: kies het potje op een kaartje (bestaande vliegrichtingen zie je er meteen bij, inclusief het zoekgebied), kies de kleur van de markering, geef de richting op (kompas of zelf aanwijzen), en meet de vliegtijd met de stopwatch of typ die handmatig in. De afstand wordt automatisch berekend; je krijgt de kans om die te controleren en zo nodig bij te stellen. Dit levert een volwaardige zichtlijn op, identiek aan wat je via de expert-modus zou maken.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🗺️</div>
+                <div><strong>Bekijk de kaart hier in de buurt</strong> — Een alleen-lezen kaart, gecentreerd op je locatie, die laat zien wat er al gemeld/geplaatst is (waarnemingen, vallen, lokpotten, nesten, vliegrichtingen). Tik op een icoon voor details. Bereikbaar via het kaart-icoon 🗺️ bovenin, vanuit elke stap van de wizard. Gebruikt dezelfde kaartlaag, iconen en zichtlijn/sector-weergave als de kaart in expert-modus.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">✅</div>
+                <div><strong>Na een melding</strong> — Op het scherm "Gelukt!" kun je direct terug naar het keuzemenu, of meteen de kaart met meldingen bekijken.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">📸</div>
+                <div><strong>Foto toevoegen</strong> — Bij elke melding kan je optioneel een foto maken of kiezen. Deze is zichtbaar voor alle vrijwilligers in de app.</div>
+              </div>
+            </div>
+
+            <div class="help-section">
+              <div class="help-section-title">🗺️ De kaart</div>
+              <div class="help-row">
+                <div class="help-icon">☰</div>
+                <div><strong>Sidebar</strong> — Klik op het hamburger-menu linksboven om de zijbalk te tonen. Om 'm weer in te klappen: klik op het kleine pijltje (‹) aan de rechterrand van de zijbalk.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">📍</div>
+                <div><strong>Huidige locatie</strong> — Klik op de locatieknop om naar jouw positie te navigeren.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🛰️</div>
+                <div><strong>Satellietweergave</strong> — Houd de kaart ingedrukt (of rechtermuisknop) → kies <em>Satelliet/Kaart</em>.</div>
+              </div>
+            </div>
+
+            <div class="help-section">
+              <div class="help-section-title">📌 Waarnemingen vastleggen</div>
+              <div class="help-row">
+                <div class="help-icon">➕</div>
+                <div><strong>Nieuw icoon</strong> — Houd de kaart ingedrukt op de gewenste locatie. Kies een type en vul de eigenschappen in. Het invulscherm opent altijd direct bij het aanmaken.</div>
+              </div>
+              <div style="padding:0 12px 12px 52px;display:flex;flex-direction:column;gap:7px">
+                <div style="display:flex;align-items:center;gap:10px"><span style="width:32px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><span data-icon="hoornaar" data-size="30" style="display:inline-block;vertical-align:middle"></span></span><span style="font-size:13px"><strong>Waarneming</strong> — hoornaar gezien</span></div>
+                <div style="display:flex;align-items:center;gap:10px"><span style="width:32px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><span data-icon="nest" data-size="30" style="display:inline-block;vertical-align:middle"></span></span><span style="font-size:13px"><strong>Nest gevonden</strong> — bevestigd nest</span></div>
+                <div style="display:flex;align-items:center;gap:10px"><span style="width:32px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><span data-icon="nest_geruimd" data-size="30" style="display:inline-block;vertical-align:middle"></span></span><span style="font-size:13px"><strong>Nest geruimd</strong> — nest verwijderd</span></div>
+                <div style="display:flex;align-items:center;gap:10px"><span style="width:32px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><span data-icon="lokpot" data-size="30" style="display:inline-block;vertical-align:middle"></span></span><span style="font-size:13px"><strong>Lokpot</strong> — glazen pot met lokvloeistof</span></div>
+                <div style="display:flex;align-items:center;gap:10px"><span style="width:32px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><span data-icon="val" data-size="30" style="display:inline-block;vertical-align:middle"></span></span><span style="font-size:13px"><strong>Val</strong> — cilinder met rood kapje en roze trippit</span></div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">👁️</div>
+                <div><strong>Eigenschappen bekijken</strong> — Tik op een icoon om datum, waarnemer en opmerking te zien (lees-modus).</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">✏️</div>
+                <div><strong>Eigenschappen wijzigen</strong> — Houd het icoon ingedrukt → kies <em>Eigenschappen</em> om te bewerken.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">📸</div>
+                <div><strong>Foto toevoegen</strong> — In het eigenschappen-formulier kan je optioneel een foto kiezen of maken, ook achteraf bij het bewerken. Foto's zijn zichtbaar voor alle vrijwilligers.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">✋</div>
+                <div><strong>Verplaatsen / Verwijderen</strong> — Houd ingedrukt → kies <em>Verplaatsen</em> of <em>Verwijderen</em>. Als vrijwilliger kun je alleen je <em>eigen</em> meldingen en zichtlijnen wijzigen of verwijderen, tot 1 week na het plaatsen. Vallen en lokpotten die je zelf plaatste mag je blijven bijwerken. Vlaggetjes, vrijwilliger-pins en zoekcirkels kan iedereen aanpassen. Meldingen van anderen kun je altijd bekijken. Een <em>lokpot</em> kun je verplaatsen zolang er nog geen zichtlijnen aan hangen; daarna niet meer (de zichtlijnen kloppen dan niet meer): plaats dan een nieuwe en verwijder de oude. Bij het verwijderen van een lokpot gaan alle bijbehorende zichtlijnen mee, ook die van anderen — je krijgt eerst een waarschuwing.</div>
+              </div>
+            </div>
+
+            <div class="help-section">
+              <div class="help-section-title">📐 Zichtlijnen</div>
+              <div class="help-row">
+                <div class="help-icon">📐</div>
+                <div><strong>Zichtlijn toevoegen</strong> — Houd een lokpot ingedrukt → <em>Zichtlijn toevoegen</em>. Er opent een popup met:</div>
+              </div>
+              <div style="padding:0 12px 10px 52px;display:flex;flex-direction:column;gap:5px;font-size:13px;color:#334155">
+                <div>⏱️ <strong>Stopwatch</strong> — meet de vliegtijd heen + terug. Klik op de tijd om hem handmatig in te typen (M:SS).</div>
+                <div>← <strong>Gebruik tijd</strong> — berekent de afstand automatisch op basis van de vliegtijd.</div>
+                <div>📏 <strong>Afstand</strong> — handmatig in te voeren of via de stopwatch. De instelling (seconden per meter) is aanpasbaar door de admin.</div>
+                <div>🧭 <strong>Kompas</strong> — richt je telefoon naar het nest en klik <em>Gebruik kompas</em>. De richting wordt automatisch ingevuld. Als de richting is ingevuld hoef je niet meer op de kaart te klikken.</div>
+                <div>⚙️ <strong>Kalibratie-instellingen</strong> — klap open onder de kompasknop. Wijkt het kompas van jouw toestel steeds in dezelfde richting af? Stel een correctie in met de −/+ knoppen, of gebruik <em>🎯 Nauwkeurig kalibreren (waaier)</em>: richt je telefoon op een punt waarvan je de richting zeker weet, sleep de gele pijl naar diezelfde richting, en de correctie wordt automatisch berekend. Met <em>Correctie toepassen</em> zet je de correctie tijdelijk uit om de ruwe meting te zien. Let op: dit is een instelling per toestel, en helpt alleen tegen een structurele afwijking — sta bij het meten liever niet vlak bij een auto, hek of tafel met metaal, want dat verstoort het kompas zelf.</div>
+                <div>🧭 <strong>N/Z op de kaart</strong> — rechtsboven op de kaart staat een vast kompasje: boven is altijd noord. Handig om een kompasmeting tegen te controleren.</div>
+                <div>🎨 <strong>Kleur</strong> — kies een kleur voor de lijn en sector. Achteraf aanpassen kan ook via lang indrukken op de lijn.</div>
+                <div>📸 <strong>Foto</strong> — optioneel een foto toevoegen bij de zichtlijn, zichtbaar voor alle vrijwilligers.</div>
+              </div>
+            </div>
+
+            <div class="help-section">
+              <div class="help-section-title">📱 Overig gemak</div>
+              <div style="padding:0 12px 10px 12px;display:flex;flex-direction:column;gap:5px;font-size:13px;color:#334155">
+                <div>📱 <strong>Scherm actief houden</strong> — schakelaar onderin de zijbalk. Voorkomt dat het scherm op slot gaat tijdens gebruik van de app.</div>
+                <div>🔍 <strong>Zoomen</strong> — in-/uitzoomen gaat geleidelijker, ook tussenliggende zoomniveaus zijn nu mogelijk (handig om een kaartdeel exact passend te krijgen voor een screenshot).</div>
+              </div>
+            </div>
+
+            <div class="help-section">
+              <div class="help-section-title">🔽 Filteren</div>
+              <div class="help-row">
+                <div class="help-icon">🔽</div>
+                <div><strong>Filterknop</strong> — Klik op het trechter-icoon in de kaartbalk. Bevestig met <em>Toepassen</em>. Het icoon kleurt groen als een filter actief is.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">☑️</div>
+                <div><strong>Type filters</strong> — Vink aan welke typen je wilt zien. Alle typen zijn standaard zichtbaar.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">📅</div>
+                <div><strong>Periodefilter</strong> — Schuif de slider om te filteren op vandaag, week, 2 weken, maand of jaar. Helemaal links = alles.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🌍</div>
+                <div><strong>GBIF</strong> — Of GBIF-waarnemingen (externe meldingen) op de kaart staan, stelt de gebiedsbeheerder of admin per gebied in (⚙️ Beheer → Gebieden).</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🧭</div>
+                <div><strong>Zichtlijnen / Polygonen tonen</strong> — apart uit te zetten, los van de type-filters hierboven.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🎯</div>
+                <div><strong>Opsporingsmodus</strong> — verbergt met 1 klik alle iconen én polygonen, en toont alleen de zichtlijnen. Handig tijdens het opsporen van een nest. Alleen bij jou zichtbaar (lokaal per toestel), beïnvloedt niemand anders.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🚩</div>
+                <div><strong>Signaal-vlaggetjes</strong> — alleen tijdens opsporingsmodus: rechtsklik/lang-indruk ergens op de kaart voor drie kleuren vlaggetjes (fel groen / licht groen / oranje) om te markeren waar je een signaal van de zender oppikte. Worden, net als de vrijwilliger-pin, gedeeld met alle vrijwilligers. Rechtsklik op een vlaggetje om 'm te verwijderen.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">📍</div>
+                <div><strong>Vrijwilliger-pin</strong> — ook alleen tijdens opsporingsmodus, in hetzelfde menu: "📍 Vrijwilliger-pin plaatsen" markeert de opstelplek van iemand met een richtpistool of de Vespa Finder-app, met een nummer erop om vrijwilligers uit elkaar te houden. Gedeeld met alle vrijwilligers. Sleep 'm gewoon direct naar de juiste plek (als een schaakstuk, geen aparte 'Verplaatsen'-stap nodig). Een korte tik (zonder te verschuiven) opent het menu voor "Nummer wijzigen" of verwijderen.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">⭕</div>
+                <div><strong>Zoekcirkel</strong> — ook in hetzelfde menu: "⭕ Zoekcirkel plaatsen" tekent een gedeelde, aanpasbare cirkel om het huidige zoekgebied aan te duiden. Versleep het middelpunt om 'm te verschuiven, of het randpunt om 'm groter/kleiner te maken — iedereen ziet de wijzigingen direct. Verwijderen kan het betrouwbaarst via hetzelfde menu (lang-indrukken op een andere plek op de kaart): "🗑️ Dichtstbijzijnde zoekcirkel verwijderen".</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🎯</div>
+                <div><strong>Opsporing starten hier</strong> — rechtsklik/lang-indruk op een lokpot-icoon. Focust op dat ene potje: verbergt alle andere iconen (óók het potje-icoon zelf — de startballetjes van de zichtlijnen zijn genoeg als referentie) en polygonen, en toont alleen de eigen zichtlijnen van dat potje — plus zichtlijnen van ándere potjes die er tot op 100m langs lopen, 'm kruisen, of waarvan de boog overlapt (dat helpt allemaal de locatie van het nest te duiden). De "Eenvoudige modus"-knop wordt tijdens opsporing ook verborgen. Bovenin verschijnt een balkje "Opsporing actief" met een Stoppen-knop. Alleen bij jou zichtbaar.</div>
+              </div>
+            </div>
+
+            <div class="help-section">
+              <div class="help-section-title">📋 Mijn acties</div>
+              <div class="help-row">
+                <div class="help-icon">📋</div>
+                <div><strong>Actie-log</strong> — Onderin de sidebar staat een overzicht van je acties van de afgelopen week. Gebiedsbeheerders en deelgebied-coördinatoren zien ook acties van vrijwilligers in hun gebied.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">📍</div>
+                <div><strong>Locatie en adres</strong> — Bij elke actie staat het adres van de locatie (bijv. Molenstraat 4, Zeist).</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🔄</div>
+                <div><strong>Na opnieuw inloggen</strong> — Acties worden opgeslagen in de cloud en zijn direct zichtbaar na inloggen. Gebruik de knoppen <em>Vandaag / Week</em> en <em>Mijn / Iedereen</em> om te filteren.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">➕</div>
+                <div><strong>Meer acties</strong> — Bij meer dan 10 acties verschijnt een <em>Meer...</em> knop om de rest te tonen.</div>
+              </div>
+            </div>
+
+            <div class="help-section">
+              <div class="help-section-title">📊 Overzicht</div>
+              <div class="help-row">
+                <div class="help-icon">📊</div>
+                <div>Het overzicht vind je via <strong>⚙️ Beheer → Overzicht</strong>. Het toont aantallen per gebied: <span data-icon="hoornaar" data-size="18" style="display:inline-block;vertical-align:middle"></span> Waarnemingen, <span data-icon="lokpot" data-size="18" style="display:inline-block;vertical-align:middle"></span> Lokpotten, <span data-icon="nest" data-size="18" style="display:inline-block;vertical-align:middle"></span> Nesten, <span data-icon="nest_geruimd" data-size="16" style="display:inline-block;vertical-align:middle"></span> Geruimd en <span data-icon="val" data-size="18" style="display:inline-block;vertical-align:middle"></span> Vallen. Kies een jaar en periode bovenin.</div>
+              </div>
+            </div>
+
+            <div class="help-section" style="margin-bottom:20px">
+              <div class="help-section-title">👤 Account</div>
+              <div class="help-row">
+                <div class="help-icon">🔒</div>
+                <div><strong>Privacybeleid</strong> — Te vinden via <em>⚙️ Beheer → 🔒 Privacy</em> (rechtsboven in het beheer-scherm).</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🗑️</div>
+                <div><strong>Account verwijderen</strong> — Klik op <em>Account verwijderen</em> in het beheer-scherm. Je account wordt gemarkeerd en een beheerder verwerkt het verzoek. Je kaartdata (iconen, polygonen) blijft bewaard voor de monitoring.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🆕</div>
+                <div><strong>Verbeteringen</strong> — Klik op <em>🆕 Verbeteringen aan de app</em> onderin de sidebar voor een overzicht van alle recente wijzigingen.</div>
+              </div>
+            </div>
+          
+            </details>
+          </div>
+
+          <!-- ── BEHEERDER TAB ── -->
+          <div id="help-admin" class="help-page" style="display:none">
+
+            <div style="padding:16px 20px 0">
+              <p style="margin:0 0 16px;color:#475569;font-size:13px;line-height:1.6">
+                Als <strong>gebiedsbeheerder</strong> mag je binnen je eigen gebieden alles: deelgebieden (polygonen) tekenen en alle meldingen wijzigen. Een deelgebied koppel je aan een coördinator via lang drukken op het deelgebied → <em>🧭 Coördinator koppelen</em>. Als <strong>deelgebied-coördinator</strong> mag je alle meldingen in je gebied wijzigen; buiten je eigen deelgebied krijg je de melding <em>niet jouw deelgebied</em> (de wijziging gaat wel door). Als <strong>admin</strong> heb je ook gebruikersbeheer, gebiedenbeheer en data-import.
+              </p>
+            </div>
+
+            <div class="help-section">
+              <div class="help-section-title">⚙️ Beheer-scherm</div>
+              <div class="help-row">
+                <div class="help-icon">⚙️</div>
+                <div><strong>Beheer openen</strong> — Klik op <em>⚙️ Beheer</em> rechtsboven. Opent standaard op <em>📊 Overzicht</em>. Admins zien ook Gebruikers, Gebieden, CSV Import en GBIF Sync.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🔒</div>
+                <div><strong>Privacy &amp; Account</strong> — Rechtsboven in het beheer-scherm vind je het privacybeleid en de optie om je account te laten verwijderen.</div>
+              </div>
+            </div>
+
+            <div class="help-section">
+              <div class="help-section-title">📊 Overzicht (Beheer → Overzicht)</div>
+              <div class="help-row">
+                <div class="help-icon">📋</div>
+                <div><strong>Perioderapport</strong> — Kies een jaar en periode. Je ziet per gebied het aantal: <span data-icon="hoornaar" data-size="18" style="display:inline-block;vertical-align:middle"></span> Waarnemingen, <span data-icon="lokpot" data-size="18" style="display:inline-block;vertical-align:middle"></span> Lokpotten, <span data-icon="nest" data-size="18" style="display:inline-block;vertical-align:middle"></span> Nesten, <span data-icon="nest_geruimd" data-size="16" style="display:inline-block;vertical-align:middle"></span> Geruimd en <span data-icon="val" data-size="18" style="display:inline-block;vertical-align:middle"></span> Vallen.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🌍</div>
+                <div><strong>GBIF uitsluiten</strong> — Vink aan om GBIF-waarnemingen uit de tellingen te filteren.</div>
+              </div>
+            </div>
+
+            <div class="help-section">
+              <div class="help-section-title">📐 Zichtlijnen (manager + admin)</div>
+              <div class="help-row">
+                <div class="help-icon">📐</div>
+                <div><strong>Zichtlijn toevoegen</strong> — Houd een lokpot ingedrukt → <em>Zichtlijn toevoegen</em>. Gebruik de stopwatch of voer vliegtijd handmatig in (klik op de tijd). De afstand wordt automatisch berekend op basis van de vliegtijd.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🧭</div>
+                <div><strong>Kompas</strong> — Richt je telefoon naar het nest en klik <em>Gebruik kompas</em>. De richting wordt automatisch ingevuld. Als de richting is ingevuld hoef je niet meer op de kaart te klikken. Onder ⚙️ <em>Kalibratie-instellingen</em> kan je een correctie instellen per toestel (handmatig of met de waaier-tool) — zie de vrijwilligers-hulp voor details.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">⏱️</div>
+                <div><strong>Vliegtijd instelling</strong> — Via <em>Beheer → Gebieden → Vliegtijd instelling</em>. Standaard: 0.6 s/m (4 min = 400 m).</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">📸</div>
+                <div><strong>Foto</strong> — optioneel toe te voegen in dezelfde popup, zichtbaar voor alle vrijwilligers.</div>
+              </div>
+            </div>
+
+            <div class="help-section">
+              <div class="help-section-title">📍 Gebiedenbeheer (Beheer → Gebieden)</div>
+              <div class="help-row">
+                <div class="help-icon">➕</div>
+                <div><strong>Nieuw gebied</strong> — Klik op <em>+ Nieuw gebied</em>. Gebruik de kaartpicker voor het centrum. De bounding box bepaalt welke waarnemingen aan dit gebied worden gekoppeld.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">✏️</div>
+                <div><strong>Bewerken / Verwijderen</strong> — Via de knoppen naast elk gebied. Kaartdata blijft altijd bewaard.</div>
+              </div>
+            </div>
+
+            <div class="help-section">
+              <div class="help-section-title">🖊️ Tekenen (manager + admin)</div>
+              <div class="help-row">
+                <div class="help-icon">▭</div>
+                <div><strong>Polygonen tekenen</strong> — Tekenknopppen linksboven op de kaart. Gebieden worden opgeslagen per zone en jaar.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🧲</div>
+                <div><strong>Snap</strong> — bij het tekenen "klikken" lijnen die vlak langs elkaar lopen automatisch aan elkaar vast, zodat twee gebieden makkelijk naadloos op elkaar aansluiten.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">✍️</div>
+                <div><strong>Vorm bewerken</strong> — Houd een polygoon ingedrukt → <em>Vorm bewerken aan/uit</em> om hoekpunten te verslepen. Dubbeltik ergens middenin de polygoon om het bewerken direct af te sluiten en op te slaan (kan ook via hetzelfde menu-item).</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">📋</div>
+                <div><strong>Kopiëren naar jaar</strong> — Houd een polygoon ingedrukt → <em>Kopiëren naar jaar</em>.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">💬</div>
+                <div><strong>Naam en kleur</strong> — Houd ingedrukt → <em>Naam</em> of <em>Kleur</em> aanpassen.</div>
+              </div>
+            </div>
+
+            <div class="help-section">
+              <div class="help-section-title">👥 Gebruikersbeheer (Beheer → Gebruikers)</div>
+              <div class="help-row">
+                <div class="help-icon">⏳</div>
+                <div><strong>Nieuwe gebruikers</strong> — Nieuwe aanmeldingen staan als <em>pending</em>. Stel naam, rol en gebieden in en klik <em>Accepteren</em>.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🗂️</div>
+                <div><strong>Rollen</strong> — <strong>Vrijwilliger</strong>: meldingen plaatsen en eigen meldingen 1 week wijzigen. <strong>Deelgebied-coördinator</strong>: alle meldingen in het gebied wijzigen, met een melding als het buiten het eigen deelgebied is. <strong>Gebiedsbeheerder</strong>: alles binnen de eigen gebieden, ook deelgebieden tekenen, aan een coördinator koppelen en de vliegtijd instellen. Tekenen: tik de hoekpunten aan en sluit af op het rode eerste punt of met <em>✓ Klaar</em>. Vorm aanpassen: lang drukken op het deelgebied → <em>✍️ Vorm bewerken</em>, bolletjes verslepen en afsluiten met <em>✓ Klaar</em> (opslaan) of <em>✕ Stop</em> (terugdraaien). <strong>Gebiedsgrens</strong>: meldingen kunnen alleen binnen de deelgebieden plus een marge (standaard 2 km, per gebied in te stellen door admin of gebiedsbeheerder onder ⚙️ Beheer → Gebieden); daarbuiten hoort de melding bij een ander gebied. Zonder deelgebieden geldt nog geen grens. <strong>Admin</strong>: alles, en wijst gebieden toe.</div>
+                <div><strong>Gebruikers beheren</strong> — Een nieuwe aanmelder kiest zelf zijn gebied; alleen de gebiedsbeheerder en coördinatoren van dat gebied (en de admin) zien die aanmelding. Bij "weet ik niet" handelt de admin het af. Onder ⚙️ Beheer → 👥 Gebruikers staan bovenaan de nieuwe aanmeldingen (met een rood tellertje), daaronder iedereen in je gebied, gesorteerd op gebiedsbeheerder, coördinator, vrijwilliger. Tik op een persoon om de rol te wijzigen, deelgebieden aan te tikken of hem met <em>Uit gebied … halen</em> uit je gebied te halen. Een <strong>gebiedsbeheerder</strong> accepteert aanmeldingen als vrijwilliger of coördinator. Een <strong>deelgebied-coördinator</strong> accepteert aanmeldingen als vrijwilliger en kan een vrijwilliger (zoeken op e-mail) aan zijn gebied toevoegen, maar niet verwijderen. <strong>Vrijwilligers koppelen aan een deelgebied</strong>: lang drukken op het deelgebied → 👥 Vrijwilligers koppelen (door de gebiedsbeheerder of de coördinator van dat deelgebied). Een vrijwilliger kan in meerdere deelgebieden staan; de kaart opent dan op zijn deelgebied(en).</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">⚠️</div>
+                <div><strong>Verwijderverzoeken</strong> — Als een gebruiker zijn account wil laten verwijderen verschijnt <em>⚠️ Verwijdering aangevraagd</em>. Klik <em>Verwerken</em> om te verwerken of annuleren. Kaartdata blijft altijd bewaard.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🧩</div>
+                <div><strong>Eenvoudige modus</strong> — Vinkje bij elke gebruiker om de eenvoudige modus (wizard) als standaard in te stellen, handig voor vrijwilligers die de gewone app lastig vinden. De gebruiker kan altijd zelf wisselen naar expert modus en weer terug — dit vinkje bepaalt alleen wat ze zien bij het inloggen.</div>
+              </div>
+            </div>
+
+            <div class="help-section">
+              <div class="help-section-title">🌍 GBIF Sync (Beheer → GBIF Sync)</div>
+              <div class="help-row">
+                <div class="help-icon">▶️</div>
+                <div><strong>Synchroniseren</strong> — Importeert waarnemingen van Aziatische hoornaar via de GBIF API. Kies een startdatum. Waarnemingen worden per jaar en zone opgeslagen met de originele coördinaten.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">🗑️</div>
+                <div><strong>Alle GBIF verwijderen</strong> — Verwijdert alle GBIF-markers uit alle jaren voor een schone herstart.</div>
+              </div>
+            </div>
+
+            <div class="help-section" style="margin-bottom:20px">
+              <div class="help-section-title">🔄 CSV Import (Beheer → CSV Import)</div>
+              <div class="help-row">
+                <div class="help-icon">📥</div>
+                <div><strong>CSV importeren</strong> — Exporteer waarnemingen als CSV via waarneming.nl en upload het bestand. Duplicaten worden overgeslagen.</div>
+              </div>
+              <div class="help-row">
+                <div class="help-icon">📌</div>
+                <div><strong>Automatische zone-koppeling</strong> — Waarnemingen worden op basis van coördinaten en bounding box automatisch aan de juiste zone gekoppeld.</div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div style="padding:10px 20px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;background:#f8fafc">
+          <span style="font-size:11px;color:#94a3b8">HoornaarZoeken — Aziatische hoornaar monitoring</span>
+          <span style="font-size:10px;color:#64748b;display:flex;align-items:center;gap:6px">door <img src="../images/digidave-logo.jpg" alt="DigiDave" style="height:28px;opacity:0.7;vertical-align:middle"></span>
+          <span id="help-version" style="font-size:10px;color:#94a3b8" title="Versienummer">Fix ?</span>
+          <button id="help-close-btn" style="padding:7px 18px;background:#0aa879;color:#fff;border:0;border-radius:7px;font-weight:600;cursor:pointer;font-size:13px">Sluiten</button>
+        </div>
+
+      </div>
+    </div>
+
+
+  </body>
+</html>
