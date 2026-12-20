@@ -1,4 +1,9 @@
-// firestore.rules — Fix 309
+// firestore.rules — Fix 310
+// Wijziging t.o.v. Fix 309:
+// - Reacties bij meldingen (data/comments): alleen toevoegen, max 100 tekens, nooit wijzigen;
+//   staf van het gebied mag wissen
+//
+// Fix 309:
 // Wijziging t.o.v. Fix 308:
 // - Gebruiker mag zijn eigen standaard 'eenvoudige modus' (simpleMode) zetten
 // - Gebiedsinstelling showGbif (ja/nee)
@@ -285,6 +290,21 @@ service cloud.firestore {
     }
 
     // Gedeelde zoekcirkels tijdens opsporing: iedereen in het gebied
+    // Fix 310: reacties bij een melding — alleen toevoegen, nooit wijzigen
+    match /maps/{year}/{group}/data/comments/{docId} {
+      allow read: if isAccepted() && canWriteZone(group);
+      allow create: if isMemberIn(group)
+        && request.resource.data.keys().hasOnly(['markerId','text','by','uid','zoneId','createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 100
+        && request.resource.data.by is string && request.resource.data.by.size() <= 100
+        && request.resource.data.markerId is string && request.resource.data.markerId.size() <= 100
+        && exists(/databases/$(database)/documents/maps/$(year)/$(group)/data/markers/$(request.resource.data.markerId));
+      allow update: if false;
+      allow delete: if isStaffIn(group);
+    }
     match /maps/{year}/{group}/data/searchcircles/{docId} {
       allow read: if isAccepted() && canWriteZone(group);
       allow create: if isAdmin() || isMemberIn(request.resource.data.zoneId) && createdOk()

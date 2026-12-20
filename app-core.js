@@ -1,4 +1,4 @@
-// app-core.js — Fix 309
+// app-core.js — Fix 310
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -66,6 +66,7 @@ import {
   saveLineToCloud, deleteLineFromCloud,
   saveSectorToCloud, deleteSectorFromCloud,
   savePolygonToCloud, deletePolygonFromCloud, patchPolygonInCloud,
+  listComments, addComment, deleteComment, // Fix 310
   saveSearchCircleToCloud, deleteSearchCircleFromCloud
 } from "./sync-engine.js";
 // ======================= Kleine helpers =======================
@@ -1377,6 +1378,73 @@ function openLineNoteModal(line){
 }
 // ======================= Modal (icon properties) =======================
 // prop-modal elementen worden in openPropModal opgezocht
+// ======================= Fix 310: reacties bij een melding =======================
+// Iedereen in het gebied mag een regel toevoegen (max 100 tekens). Eerdere reacties kan niemand
+// wijzigen; staf (gebiedsbeheerder, coördinator, admin) kan een ongepaste reactie wissen.
+let _commentToken = 0, _lastCommentAt = 0;
+function _fmtCommentTime(c){
+  const s = c.createdAt?.seconds; if(!s) return 'zojuist';
+  return new Date(s*1000).toLocaleString('nl-NL', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+async function _renderComments(markerId, beforeEl){
+  let box = document.getElementById('pm-comments');
+  if(!markerId){ box?.remove(); return; }
+  if(!box){
+    box = document.createElement('div'); box.id = 'pm-comments';
+    box.style.cssText = 'border-top:1px solid #e2e8f0;padding-top:10px;margin-top:6px';
+  }
+  if(beforeEl && box.nextSibling !== beforeEl) beforeEl.parentElement?.insertBefore(box, beforeEl);
+  box.replaceChildren();
+  const h = document.createElement('div'); h.style.cssText = 'font-size:13px;font-weight:600;color:#334155;margin-bottom:6px'; h.textContent = '💬 Reacties';
+  const list = document.createElement('div'); list.id = 'pm-comment-list'; list.style.cssText = 'display:flex;flex-direction:column;gap:6px;max-height:160px;overflow:auto';
+  const loading = document.createElement('div'); loading.style.cssText = 'font-size:12px;color:#94a3b8'; loading.textContent = 'Laden…'; list.appendChild(loading);
+  box.append(h, list);
+  if(canWrite()){
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;margin-top:8px';
+    const inp = document.createElement('input'); inp.id = 'pm-comment-input'; inp.type = 'text'; inp.maxLength = 100;
+    inp.placeholder = 'Reactie toevoegen (max 100 tekens)';
+    inp.style.cssText = 'flex:1;min-width:0;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px';
+    const btn = document.createElement('button'); btn.id = 'pm-comment-add'; btn.type = 'button'; btn.textContent = 'Plaats';
+    btn.style.cssText = 'padding:7px 12px;border:0;border-radius:6px;background:#0aa879;color:#fff;font-weight:600;cursor:pointer';
+    const cnt = document.createElement('div'); cnt.style.cssText = 'font-size:11px;color:#94a3b8;margin-top:3px'; cnt.textContent = 'Een reactie kun je achteraf niet meer wijzigen.';
+    inp.addEventListener('input', () => { cnt.textContent = `${inp.value.length}/100 — een reactie kun je achteraf niet meer wijzigen.`; });
+    btn.addEventListener('click', async () => {
+      const text = inp.value.trim().slice(0, 100);
+      if(!text) return;
+      if(Date.now() - _lastCommentAt < 5000){ cnt.textContent = 'Even wachten voor de volgende reactie…'; return; }
+      btn.disabled = true;
+      try { await addComment(markerId, text, _currentDisplayName || ''); _lastCommentAt = Date.now(); inp.value = ''; cnt.textContent = 'Geplaatst.'; await load(); }
+      catch { cnt.textContent = 'Plaatsen mislukt.'; }
+      finally { btn.disabled = false; }
+    });
+    row.append(inp, btn); box.append(row, cnt);
+  }
+  const my = ++_commentToken;
+  async function load(){
+    let items = [];
+    try { items = await listComments(markerId); } catch { if(my === _commentToken){ list.replaceChildren(); const e=document.createElement('div'); e.style.cssText='font-size:12px;color:#94a3b8'; e.textContent='Reacties konden niet worden geladen.'; list.appendChild(e);} return; }
+    if(my !== _commentToken) return; // intussen ander icoon geopend
+    items.sort((a, b) => (a.createdAt?.seconds || 9e12) - (b.createdAt?.seconds || 9e12));
+    list.replaceChildren();
+    if(!items.length){ const e=document.createElement('div'); e.style.cssText='font-size:12px;color:#94a3b8'; e.textContent='Nog geen reacties.'; list.appendChild(e); return; }
+    items.forEach(c => {
+      const it = document.createElement('div'); it.style.cssText = 'background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:6px 8px;font-size:13px;color:#0f172a';
+      const meta = document.createElement('div'); meta.style.cssText = 'font-size:11px;color:#64748b;margin-bottom:2px;display:flex;justify-content:space-between;gap:6px';
+      const who = document.createElement('span'); who.textContent = `${c.by || 'Onbekend'} · ${_fmtCommentTime(c)}`;
+      meta.appendChild(who);
+      if(isStaff()){
+        const del = document.createElement('button'); del.type = 'button'; del.textContent = '🗑️'; del.title = 'Reactie wissen';
+        del.style.cssText = 'border:0;background:none;cursor:pointer;font-size:12px;padding:0';
+        del.addEventListener('click', async () => { if(!confirm('Deze reactie wissen?')) return; try { await deleteComment(c.id); await load(); } catch { alert('Wissen mislukt.'); } });
+        meta.appendChild(del);
+      }
+      const txt = document.createElement('div'); txt.textContent = c.text || '';
+      it.append(meta, txt); list.appendChild(it);
+    });
+    list.scrollTop = list.scrollHeight;
+  }
+  load();
+}
 function openPropModal({type, init={}, onSave, readOnly=false}){
   const modalEl2 = document.getElementById('prop-modal');
   if(!modalEl2){ console.warn('[UI] prop-modal ontbreekt'); return; }
@@ -1548,6 +1616,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
     pmCancel2?.parentElement?.appendChild(hintEl);
   }
   hintEl.textContent = (ro && !isImportMarker && canWrite()) ? '✏️ Lang indrukken op het icoon om te wijzigen' : '';
+  _renderComments(init.id && !isImportMarker ? init.id : null, pmCancel2?.parentElement); // Fix 310
   // Modal tonen
   modalEl2.classList.remove('hidden');
   // Adres ophalen via reverse geocode
