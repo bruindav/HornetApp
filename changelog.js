@@ -1,4 +1,4 @@
-// changelog.js — Fix 321 — HoornaarZoeken
+// changelog.js — Fix 322 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 322', date: '2026-12-21',
+    category: 'Verbetering',
+    text: 'Deelgebied tekenen: actiebalk bovenin (naam, kleur, coördinator, vrijwilligers, kopie, verwijderen), na het sluiten direct punten verschuiven, rest van de kaart uit tijdens tekenen, punt weghalen met 2× tikken'
+  },
   {
     version: 'Fix 321', date: '2026-12-21',
     category: 'Verbetering',

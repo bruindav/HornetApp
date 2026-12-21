@@ -1,4 +1,4 @@
-// app-core.js — Fix 321
+// app-core.js — Fix 322
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -588,12 +588,13 @@ function initMap(){
   // Fix 303: de vorige aanpak zocht workingLayer._markers, maar die bestaat alleen in de
   // bewerk-modus; tijdens tekenen geeft Geoman het nieuwe hoekpunt mee als ev.marker.
   // Het eerste punt wordt rood en krijgt een rode rand, zodat je ziet waar je moet tikken.
+  // Fix 322: een geplaatst punt (niet het rode eerste punt) haal je weg door er twee keer op te tikken.
   map.on('pm:drawstart', ({ workingLayer, shape }) => {
     if (!workingLayer || (shape && shape !== 'Polygon')) return;
+    const d = map.pm.Draw.Polygon;
     let first = null;
-    workingLayer.on('pm:vertexadded', (ev) => {
-      if (first) return;
-      first = ev.marker || null;
+    const paintFirst = (mk) => {
+      first = mk || null;
       const paint = () => {
         const el = first?.getElement?.();
         if (!el) return;
@@ -601,35 +602,77 @@ function initMap(){
         el.title = 'Eerste punt — tik hier om de vorm te sluiten';
       };
       paint(); setTimeout(paint, 0);
+    };
+    const removeVertex = (mk) => {
+      try {
+        const markers = d._markers || [];
+        const mi = markers.indexOf(mk);
+        if (mi <= 0) return;                               // eerste punt: tikken = vorm sluiten
+        if (mi === markers.length - 1) { d._removeLastVertex(); return; }
+        const coords = d._layer.getLatLngs();
+        const ci = coords.indexOf(mk.getLatLng());
+        if (ci < 0) return;
+        coords.splice(ci, 1);
+        d._layer._latlngInfo?.splice(ci, 1);
+        d._layer.setLatLngs(coords);
+        markers.splice(mi, 1);
+        d._layerGroup.removeLayer(mk);
+        d._syncHintLine?.();
+        d._setTooltipText?.();
+        d._change?.(d._layer.getLatLngs());
+      } catch (err) { console.warn('[draw] punt weghalen mislukt'); }
+    };
+    workingLayer.on('pm:vertexadded', (ev) => {
+      const mk = ev.marker; if (!mk) return;
+      if (!first) { paintFirst(mk); return; }
+      let lastTap = 0;
+      mk.on('click', (e) => {
+        if (e?.originalEvent) L.DomEvent.stop(e.originalEvent);
+        const now = Date.now();
+        if (now - lastTap < 450) { lastTap = 0; removeVertex(mk); }
+        else lastTap = now;
+      });
+      const el = mk.getElement?.(); if (el) el.title = 'Tik twee keer om dit punt weg te halen';
     });
   });
   // Create polygonen → initialiseren + opslaan naar cloud
   map.on('pm:create', (e)=>{
     const layer=e.layer;
     if(e.shape==='Polygon' || e.shape==='Rectangle'){
+      // Fix 322: naam en kleur die al tijdens het tekenen gekozen zijn
+      layer._props = { id: genId('poly'), label: (_drawPending.label || '').slice(0, 100), color: _drawPending.color || '#0aa879' };
       polygonsGroup.addLayer(layer);
       initPolygon(layer);
       persistPolygon(layer);
       _onPolygonsChanged(); // Fix 304
       _logPoly(layer, 'Getekend'); // Fix 317
+      _drawPending = {};
+      // Fix 322: direct daarna punten verschuiven en kenmerken invullen
+      // (de cloud-snapshot kan de laag intussen vervangen hebben → de actuele laag met dit id pakken)
+      const newId = layer._props.id;
+      setTimeout(() => _startPolyEdit(polygonsGroup.getLayers().find(x => x._props?.id === newId) || layer), 0);
     } else {
       layer.remove();
     }
   });
   // Kaart‑click/contextmenu → nieuw‑icoon menu (alleen wanneer niet aan het tekenen)
   let drawing=false;
-  map.on('pm:drawstart',()=>{ drawing=true; if(_editingPoly) _endPolyEdit(true);
+  map.on('pm:drawstart',({ workingLayer, shape })=>{ drawing=true; if(_editingPoly) _endPolyEdit(true);
+    _setShapeMode(true); // Fix 322: al het andere uit tijdens tekenen
+    _drawPending = {};
+    if(shape === 'Polygon' || shape === 'Rectangle') _showPolyTop(null, workingLayer);
     // Fix 305: vaste hulpregel boven de Geoman-knoppen (pointer-events uit, zit nooit in de weg)
     document.getElementById('hz-draw-hint')?.remove();
     const h=document.createElement('div'); h.id='hz-draw-hint'; h.className='hz-poly-hint';
-    h.textContent='Tik de hoekpunten aan · sluit af op het rode punt of ✓ Klaar';
+    h.textContent='Tik punten aan · 2× tikken = punt weg · sluit op het rode punt';
     document.body.appendChild(h);
   });
-  map.on('pm:drawend', ()=>{ drawing=false; document.getElementById('hz-draw-hint')?.remove(); });
+  map.on('pm:drawend', ()=>{ drawing=false; document.getElementById('hz-draw-hint')?.remove();
+    setTimeout(() => { if(!_editingPoly){ _setShapeMode(false); _hidePolyTop(); } }, 0); });
   // Desktop: contextmenu (rechtermuisknop)
   map.on('contextmenu', e=>{
     if(shouldDebounce()) return;
-    if(drawing) return;
+    if(drawing || _inShapeMode()) return;
     openMapContextMenu(e.latlng, e.originalEvent?.clientX||0, e.originalEvent?.clientY||0);
   });
 
@@ -642,7 +685,7 @@ function initMap(){
                y: e.originalEvent?.touches?.[0]?.clientY ?? e.originalEvent?.clientY ?? 0 };
     clearTimeout(_lpTimer);
     _lpTimer = setTimeout(() => {
-      if (!_lpMoved && !drawing && !shouldDebounce()) {
+      if (!_lpMoved && !drawing && !_inShapeMode() && !shouldDebounce()) {
         openMapContextMenu(_lpLatLng, _lpXY.x, _lpXY.y);
       }
     }, 600);
@@ -1250,6 +1293,7 @@ function positionMenu(el, x, y){
 function escClose(e){ if(e.key==='Escape') closeContextMenu(); }
 function closeContextMenuOnce(){ closeContextMenu(); }
 function openMapContextMenu(latlng, x, y){
+  if (_inShapeMode()) return; // Fix 322
   if(!canWrite()) return;  // volunteer mag iconen plaatsen, pending/andere niet
   closeContextMenu();
   if(!_inArea(latlng)){ _showAreaBlocked(); return; } // Fix 304
@@ -1324,6 +1368,7 @@ function openMapContextMenu(latlng, x, y){
   document.addEventListener('click',closeContextMenuOnce,true);
 }
 function openMarkerContextMenu(marker, x, y){
+  if (_inShapeMode()) return; // Fix 322
   closeContextMenu(); const isLokpot=(marker._meta||{}).type==='lokpot';
   const isVpin=(marker._meta||{}).type==='vpin';
   const isFocused = isLokpot && _potFocusId === marker._meta?.potId;
@@ -1394,6 +1439,7 @@ function openMarkerContextMenu(marker, x, y){
   document.addEventListener('keydown',escClose); document.addEventListener('click',closeContextMenuOnce,true);
 }
 function openLineContextMenu(line, x, y){
+  if (_inShapeMode()) return; // Fix 322
   closeContextMenu();
   const note = line._meta?.note || '';
   const isHidden = _hiddenLineIds.has(line._meta?.id);
@@ -1517,6 +1563,7 @@ async function _renderComments(markerId, beforeEl){
   load();
 }
 function openPropModal({type, init={}, onSave, readOnly=false}){
+  if (_inShapeMode()) return; // Fix 322: niet tijdens tekenen of vorm bewerken
   const modalEl2 = document.getElementById('prop-modal');
   if(!modalEl2){ console.warn('[UI] prop-modal ontbreekt'); return; }
   const pmDate2   = document.getElementById('pm-date');
@@ -2238,6 +2285,7 @@ function attachMarkerPopup(marker){
   marker.unbindTooltip();
   marker.on('click', (e)=>{
     L.DomEvent.stopPropagation(e);
+    if (_inShapeMode()) return; // Fix 322: tijdens tekenen geen meldingen openen
     const isImport = m.source === 'GBIF' || m.source === 'waarneming.nl';
     // Klik toont eigenschappen altijd — bewerkbaar alleen via contextmenu "Eigenschappen"
     openPropModal({
@@ -3774,6 +3822,79 @@ function _showSubareaToast(msg){
 // Fix 305: vorm bewerken met een vaste knoppenbalk (✓ Klaar / ✕ Stop). Er is maar één
 // deelgebied tegelijk in bewerking; na Klaar of Stop verdwijnen de hoekpunt-bolletjes.
 let _editingPoly = null, _editingOrig = null;
+// Fix 322: tijdens tekenen/bewerken van een vorm staat de rest van de app uit (zie app.css .hz-shape-mode)
+function _setShapeMode(on){ document.body.classList.toggle('hz-shape-mode', !!on); }
+let _drawPending = {};      // Fix 322: naam/kleur gekozen tijdens tekenen (vorm bestaat nog niet)
+let _editPropsSaved = false; // Fix 322: kenmerken tussentijds opgeslagen → bij Stop de teruggezette vorm ook opslaan
+const POLY_COLORS = ['#0aa879', '#2563eb', '#f59e0b', '#dc2626', '#7c3aed', '#db2777', '#0891b2', '#475569'];
+// Fix 322: actiebalk bovenin tijdens tekenen en bewerken (naam, kleur, koppelen, kopiëren, verwijderen)
+function _showPolyTop(layer, workingLayer){
+  _hidePolyTop();
+  const bar = document.createElement('div'); bar.id = 'hz-poly-top'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Deelgebied');
+  const hdr = document.querySelector('header'); const sb = document.getElementById('hdr-statusbar');
+  const top = Math.max(hdr?.getBoundingClientRect().bottom || 0, sb && sb.offsetParent ? sb.getBoundingClientRect().bottom : 0);
+  bar.style.top = (top + 8) + 'px';
+  const props = layer ? layer._props : _drawPending;
+  // naam
+  const row1 = document.createElement('div'); row1.className = 'hz-pt-row';
+  const name = document.createElement('input'); name.type = 'text'; name.maxLength = 100; name.className = 'hz-pt-name';
+  name.placeholder = 'Naam deelgebied'; name.value = props.label || ''; name.setAttribute('aria-label', 'Naam deelgebied');
+  const saveName = () => {
+    const v = name.value.trim().slice(0, 100);
+    if (!layer) { _drawPending.label = v; return; }
+    const old = layer._props.label || '';
+    if (v === old) return;
+    layer._props.label = v; refreshPolygonLabel(layer); persistPolygon(layer); _editPropsSaved = true;
+    _logPoly(layer, `Naam gewijzigd (was '${old}')`);
+  };
+  name.addEventListener('change', saveName); name.addEventListener('blur', saveName);
+  name.addEventListener('keydown', e => { if (e.key === 'Enter') name.blur(); });
+  const colBtn = document.createElement('button'); colBtn.type = 'button'; colBtn.className = 'hz-pt-col'; colBtn.title = 'Kleur kiezen'; colBtn.setAttribute('aria-label', 'Kleur kiezen');
+  const paintBtn = () => { colBtn.style.background = safeColor(props.color, '#0aa879'); };
+  paintBtn();
+  row1.append(name, colBtn);
+  // kleurenrij
+  const dots = document.createElement('div'); dots.className = 'hz-pt-dots'; dots.hidden = true;
+  const setColor = (c) => {
+    c = safeColor(c, '#0aa879');
+    if (!layer) {
+      _drawPending.color = c;
+      try { workingLayer?.setStyle({ color: c, fillColor: c }); map.pm.setPathOptions({ color: c, fillColor: c }); } catch {}
+    } else {
+      if (c === layer._props.color) return;
+      layer._props.color = c; layer.setStyle({ color: c, fillColor: c }); refreshPolygonLabel(layer); persistPolygon(layer); _editPropsSaved = true;
+      _logPoly(layer, 'Kleur gewijzigd');
+    }
+    paintBtn(); dots.hidden = true;
+  };
+  POLY_COLORS.forEach(c => { const d = document.createElement('button'); d.type = 'button'; d.className = 'hz-pt-dot'; d.style.background = c; d.setAttribute('aria-label', 'Kleur ' + c); d.addEventListener('click', () => setColor(c)); dots.appendChild(d); });
+  const more = document.createElement('button'); more.type = 'button'; more.className = 'hz-pt-more'; more.textContent = 'Meer…';
+  more.addEventListener('click', () => openColorModal(props.color || '#0aa879', setColor));
+  dots.appendChild(more);
+  colBtn.addEventListener('click', () => { dots.hidden = !dots.hidden; });
+  bar.append(row1, dots);
+  // acties (alleen als de vorm al bestaat)
+  if (layer) {
+    const acts = document.createElement('div'); acts.className = 'hz-pt-acts';
+    const mk = (ic, txt, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; if (cls) b.className = cls;
+      const i = document.createElement('span'); i.textContent = ic; const t = document.createElement('small'); t.textContent = txt; b.append(i, t); b.addEventListener('click', fn); acts.appendChild(b); };
+    mk('🧭', 'Coördinator', () => _linkCoordinator(layer));
+    mk('👥', 'Vrijwilligers', () => _linkVolunteers(layer));
+    mk('📋', 'Kopie jaar', () => _copyPolygonToYear(layer));
+    mk('🗑️', 'Verwijderen', () => {
+      const lbl = layer._props?.label ? `'${layer._props.label}'` : 'dit deelgebied';
+      if (!confirm(`Weet je zeker dat je ${lbl} wilt verwijderen?`)) return;
+      _endPolyEdit(false, true);
+      const id = layer._props?.id; _logPoly(layer, 'Verwijderd');
+      if (id) deletePolygonFromCloud(id);
+      _removePolygonLayer(layer); _onPolygonsChanged();
+    }, 'hz-pt-del');
+    bar.appendChild(acts);
+  }
+  document.body.appendChild(bar);
+}
+function _hidePolyTop(){ document.getElementById('hz-poly-top')?.remove(); }
+function _inShapeMode(){ return document.body.classList.contains('hz-shape-mode'); }
 function _cloneLatLngs(ll){ return Array.isArray(ll) ? ll.map(_cloneLatLngs) : L.latLng(ll.lat, ll.lng); }
 function _startPolyEdit(layer){
   if(!canEdit() || !layer?.pm) return;
@@ -3782,6 +3903,9 @@ function _startPolyEdit(layer){
   _editingPoly = layer;
   _editingOrig = _cloneLatLngs(layer.getLatLngs());
   layer.pm.enable();
+  _setShapeMode(true); // Fix 322
+  _editPropsSaved = false;
+  _showPolyTop(layer);
   const endOnDbl = (ev) => {
     if (!_pointInPolygonLayer(ev.latlng, layer)) return; // Fix 208: dubbelklik binnen de vorm = klaar
     if (ev.originalEvent) L.DomEvent.preventDefault(ev.originalEvent);
@@ -3792,17 +3916,22 @@ function _startPolyEdit(layer){
   _showPolyBar([
     { txt: '✓ Klaar', fn: () => _endPolyEdit(true) },
     { txt: '✕ Stop',  fn: () => _endPolyEdit(false) }
-  ], 'Versleep de bolletjes · tik daarna op ✓ Klaar');
+  ], 'Sleep de bolletjes · lang indrukken = punt weg · dan ✓ Klaar');
 }
-function _endPolyEdit(save){
+function _endPolyEdit(save, deleting){
   const layer = _editingPoly; if(!layer) return;
   _editingPoly = null;
   try { layer.pm.disable(); } catch {}
+  _setShapeMode(false); // Fix 322
+  _hidePolyTop();
   if(layer._pmEndEditHandler){ map.off('dblclick', layer._pmEndEditHandler); layer._pmEndEditHandler = null; }
   _hidePolyBar();
-  if(save){ persistPolygon(layer); _logPoly(layer, 'Vorm aangepast'); }
-  else if(_editingOrig){ layer.setLatLngs(_editingOrig); refreshPolygonLabel(layer); }
-  _editingOrig = null;
+  const ae = document.activeElement; if (ae && ae.classList?.contains('hz-pt-name')) ae.blur();
+  if(deleting){ _editingOrig = null; return; }
+  const shapeChanged = _editingOrig && JSON.stringify(_cloneLatLngs(layer.getLatLngs())) !== JSON.stringify(_editingOrig);
+  if(save){ if(shapeChanged || _editPropsSaved){ persistPolygon(layer); } if(shapeChanged) _logPoly(layer, 'Vorm aangepast'); }
+  else if(_editingOrig){ layer.setLatLngs(_editingOrig); refreshPolygonLabel(layer); if(_editPropsSaved) persistPolygon(layer); }
+  _editingOrig = null; _editPropsSaved = false;
 }
 // knoppenbalk + korte vaste hulpregel onderin (zelfde stijl als bij tekenen; nooit over de kaart)
 function _showPolyBar(buttons, hint){
@@ -3837,6 +3966,7 @@ function persistPolygon(layer){
 }
 // ======================= Unified contextmenu =======================
 function openUnifiedContextMenu(opts){
+  if (_inShapeMode()) return; // Fix 322
   closeContextMenu();
   const el=document.createElement('div'); el.className='ctx-menu';
   let html='';
@@ -3853,14 +3983,8 @@ function openUnifiedContextMenu(opts){
     const _coordTxt = `<div style="font-size:12px;color:#475569;padding:0 8px 6px">🧭 Coördinator: ${_cName ? escHtml(_cName) : '<em>niet gekoppeld</em>'}</div>${_volTxt}`;
     if(canEdit()){
       html += `<h4>Deelgebied${_mgrTxt}</h4>${_coordTxt}
-    <button data-act="poly_coord">🧭 Coördinator koppelen…</button>
-    <button data-act="poly_vols">👥 Vrijwilligers koppelen…</button>
-    <button data-act="poly_label">✏️ Label wijzigen</button>
-    <button data-act="poly_color">🎨 Kleur wijzigen</button>
-    <button data-act="poly_edit">✍️ Vorm bewerken aan/uit</button>
-    <button data-act="poly_copy">📋 Kopiëren naar jaar…</button>
-    <button data-act="poly_delete">🗑️ Verwijderen</button>
-    <hr/>`;
+    <button data-act="poly_edit">✏️ Deelgebied bewerken</button>
+    <hr/>`; // Fix 322: naam, kleur, koppelen, kopiëren en verwijderen zitten in de bewerk-balk
     } else {
       html += `<h4>Deelgebied${_mgrTxt}</h4>${_coordTxt}${_isMyCoordPoly ? '<button data-act="poly_vols">👥 Vrijwilligers koppelen…</button>' : ''}<hr/>`;
     }
