@@ -1,4 +1,4 @@
-// app-core.js — Fix 335
+// app-core.js — Fix 336
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -390,8 +390,39 @@ function _zenderBadgeHtml(potId){
   const d = new Date(e.at); if (isNaN(d)) return '';
   const t = d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
   return e.state === 'terug'
-    ? `<span class="hz-zender-badge hz-zender-terug">📡 terug ${t}</span>`
+    ? `<span class="hz-zender-sit" aria-hidden="true">${IMG.hoornaar_zit}</span><span class="hz-zender-badge hz-zender-terug">📡 terug ${t}</span>` // Fix 336: hoornaar zit op de pot
     : `<span class="hz-zender-badge hz-zender-weg">🛫 weg ${t}</span>`;
+}
+// Fix 336: wegvliegende hoornaar op de (nieuwste) zichtlijn van een pot waarvan de
+// zenderhoornaar net vertrokken is. Eén laag, opnieuw opgebouwd bij elke wijziging.
+const zenderFlyGroup = L.layerGroup();
+function _latestLineOfPot(potId){
+  const ls = allLines.filter(l => l._meta?.potId === potId && l.getLatLngs().length >= 2);
+  const t = (l) => { const m = l._meta || {}; const c = _toMs(m.createdAt); return Number.isFinite(c) ? c : (Date.parse(m.date || '') || 0); };
+  return ls.sort((a, b) => t(b) - t(a))[0] || null;
+}
+let _zenderFlyBound = false;
+function _updateZenderFlyers(){
+  if (!map) return;
+  if (!_zenderFlyBound) { map.on('zoomend', () => { try { _updateZenderFlyers(); } catch {} }); _zenderFlyBound = true; }
+  zenderFlyGroup.clearLayers();
+  allMarkers.forEach(m => {
+    const meta = m._meta || {};
+    if (meta.type !== 'lokpot' || !meta.potId || !markersGroup.hasLayer(m)) return;
+    const e = _zenderState(meta.potId);
+    if (!e || e.state !== 'weg') return;
+    const line = _latestLineOfPot(meta.potId); if (!line || !linesGroup.hasLayer(line)) return; // alleen als de zichtlijn zelf zichtbaar is
+    const ll = line.getLatLngs(); const a = ll[0], b = ll[ll.length - 1];
+    const f = 0.5; // halverwege de zichtlijn
+    const pos = L.latLng(a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f);
+    const y = Math.sin((b.lng - a.lng) * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180);
+    const x = Math.cos(a.lat * Math.PI / 180) * Math.sin(b.lat * Math.PI / 180) - Math.sin(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.cos((b.lng - a.lng) * Math.PI / 180);
+    const brg = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    const icon = L.divIcon({ className: '', iconSize: [30, 36], iconAnchor: [15, 18],
+      html: `<div class="hz-zender-fly" style="transform:rotate(${brg.toFixed(0)}deg)">${IMG.hoornaar_full}</div>` });
+    L.marker(pos, { icon, interactive: false, keyboard: false }).addTo(zenderFlyGroup);
+  });
+  if (!map.hasLayer(zenderFlyGroup)) zenderFlyGroup.addTo(map);
 }
 function _logZender(potId, state){
   const cur = _curActie(); if (!cur || !potId) return;
@@ -1472,6 +1503,7 @@ function refreshAllMarkerIcons(){
   allMarkers.forEach(m => {
     if(markersGroup.hasLayer(m)) m.setIcon(getIconForMarker(m._meta||{}));
   });
+  try { _updateZenderFlyers(); } catch {} // Fix 336
 }
 // Labels en lijnen tonen/verbergen op basis van zoom
 function refreshZoomVisibility(){
@@ -4708,6 +4740,7 @@ function applyFilters(){
   });
   _renderHiddenLinesPanel();
   _saveFilterState(); // Fix 256: filterstand onthouden voor de volgende sessie
+  try { _updateZenderFlyers(); } catch {} // Fix 336
 }
 
 // Fix 256: laatst ingestelde filters onthouden tussen sessies (lokaal per toestel).

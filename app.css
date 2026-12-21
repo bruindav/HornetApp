@@ -367,8 +367,14 @@ body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middl
 .hz-pin .hz-pin-in img { filter: none !important; } /* geen witte gloed in het rondje */
 
 /* Fix 333: ster op de startpot van een opsporing */
-.hz-actie-star { position:absolute; top:-12px; left:-10px; font-size:18px; line-height:1; pointer-events:none; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.hz-actie-star { position:absolute; top:-8px; left:-15px; font-size:18px; line-height:1; pointer-events:none; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
 /* Fix 335: zenderhoornaar terug op de pot / vertrokken */
 .hz-zender-badge { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:2px; white-space:nowrap; font-size:11px; font-weight:700; line-height:1; padding:3px 6px; border-radius:10px; color:#fff; box-shadow:0 1px 4px rgba(0,0,0,.35); pointer-events:none; }
 .hz-zender-terug { background:#0aa879; }
 .hz-zender-weg { background:#ea580c; }
+/* Fix 336: hoornaar op de pot en wegvliegend langs de zichtlijn */
+.hz-zender-sit { position:absolute; top:-21px; left:50%; transform:translateX(-50%) rotate(-15deg); z-index:2; pointer-events:none; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.hz-zender-sit img { width:18px; height:29px; display:block; }
+.hz-zender-fly { width:30px; height:36px; display:flex; align-items:center; justify-content:center; pointer-events:none; filter:drop-shadow(0 2px 3px rgba(0,0,0,.45)); animation:hzFlap .5s ease-in-out infinite alternate; }
+.hz-zender-fly img { width:26px; height:31px; }
+@keyframes hzFlap { from { opacity:1; } to { opacity:.75; } }
