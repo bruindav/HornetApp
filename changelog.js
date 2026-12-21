@@ -1,4 +1,4 @@
-// changelog.js — Fix 340 — HoornaarZoeken
+// changelog.js — Fix 342 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 342', date: '2026-12-21',
+    category: 'Meldingen',
+    text: 'Type val: Glazen pot heeft nu hetzelfde icoon als de val op de kaart'
+  },
   {
     version: 'Fix 340', date: '2026-12-21',
     category: 'Meldingen',

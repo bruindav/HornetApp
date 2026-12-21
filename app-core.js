@@ -1,4 +1,4 @@
-// app-core.js — Fix 340
+// app-core.js — Fix 342
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -597,7 +597,9 @@ function _closeActie(result){
 }
 
 // ======================= Fix 340: val — type met icoon, koninginnen +1/−1 =======================
-const VAL_TYPES = [['glazen pot', 'Glazen pot', '🫙'], ['ahembriox', 'Ahembriox', '🧪'], ['anders', 'Anders', '❓']];
+// Fix 342: glazen pot = hetzelfde icoon als in de pin van een val (pot op zijn kant, rode deksel).
+// De iconen zijn vaste HTML uit de app zelf (geen gebruikersinvoer).
+const VAL_TYPES = [['glazen pot', 'Glazen pot', iconHtml('val', 30)], ['ahembriox', 'Ahembriox', '🧪'], ['anders', 'Anders', '❓']];
 function _renderValtypeIcons(readOnly){
   const box = document.getElementById('pm-valtype-icons'); const sel = document.getElementById('pm-valtype');
   if (!box || !sel) return;
@@ -608,7 +610,7 @@ function _renderValtypeIcons(readOnly){
       const b = document.createElement('button'); b.type = 'button'; b.disabled = !!readOnly;
       b.style.cssText = 'flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;'
         + (on ? 'border:2px solid #0aa879;background:#ecfdf5;color:#047857' : 'border:2px solid #e2e8f0;background:#fff;color:#334155') + (readOnly && !on ? ';opacity:.45' : '');
-      const i = document.createElement('span'); i.style.fontSize = '26px'; i.textContent = icon;
+      const i = document.createElement('span'); i.style.cssText = 'font-size:26px;height:32px;display:flex;align-items:center'; i.innerHTML = icon; // vaste app-HTML (Fix 342)
       const t = document.createElement('span'); t.textContent = label;
       b.append(i, t);
       b.addEventListener('click', () => { sel.value = on ? '' : val; draw(); });
