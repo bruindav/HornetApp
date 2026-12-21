@@ -1,4 +1,4 @@
-// app-core.js — Fix 332
+// app-core.js — Fix 333
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -343,6 +343,7 @@ function deleteActieFromCloudLocal(id){
 }
 function _refreshActieView(){
   applyFilters();
+  refreshAllMarkerIcons(); // Fix 333: ster op de startpot
   _updatePotFocusBanner();
   _updateSearchCircleGroupVisibility();
 }
@@ -365,6 +366,17 @@ function _actieSheet(title, intro){
   };
   return { ov, card, btn };
 }
+// Fix 333: knoppen in het menu van een lokpot, afhankelijk van de lopende opsporing
+function _potActieButtons(pid, isFocused){
+  const a = _curActie();
+  if(!_potFocusId || !a) return `<button data-act="pot_focus">🎯 Opsporing starten hier</button>`;
+  if(pid === a.potIds[0]) return `<button data-act="pot_focus">🎯 Opsporing stoppen</button>`;
+  if(a.potIds.includes(pid)) return canWrite() ? `<button data-act="actie_remove">➖ Uit deze opsporing halen</button>` : '';
+  const inOther = [...allActies.values()].some(x => x.id !== a.id && x.open !== false && (x.potIds || []).includes(pid));
+  if(inOther) return `<div style="font-size:12px;color:#64748b;padding:6px 10px">Hoort bij een andere opsporing</div>`;
+  return canWrite() ? `<button data-act="actie_add">➕ Toevoegen aan deze opsporing</button>` : '';
+}
+
 // Fix 332: adres per lokpot (Nominatim, max. 1 per seconde, onthouden in deze sessie)
 const _potAddrCache = new Map();
 let _addrQueue = Promise.resolve();
@@ -1301,7 +1313,7 @@ function _potActiveRecent(meta){
 }
 function _potBadge(meta){
   if (meta?.type !== 'lokpot') return '';
-  return (_potActiveRecent(meta) ? '🔥' : '') + (meta.reliable === true ? '★' : '');
+  return (_potActiveRecent(meta) ? '🔥' : '') + (meta.reliable === true ? '👍' : '');
 }
 function _fmtWhen(iso){
   const t = _toMs(iso); if (!Number.isFinite(t)) return '';
@@ -1318,7 +1330,7 @@ function _renderPotStatus(marker, beforeEl){
   const actInfo = document.createElement('div'); actInfo.className = 'pm-hint';
   const rel = document.createElement('label'); rel.className = 'pm-pot-rel';
   const relCb = document.createElement('input'); relCb.type = 'checkbox'; relCb.id = 'pm-pot-reliable';
-  const relTxt = document.createElement('span'); relTxt.textContent = '★ Betrouwbare gemerkte hoornaar komt terug';
+  const relTxt = document.createElement('span'); relTxt.textContent = '👍 Betrouwbare gemerkte hoornaar komt terug';
   rel.append(relCb, relTxt);
   const relInfo = document.createElement('div'); relInfo.className = 'pm-hint';
   const draw = () => {
@@ -1355,13 +1367,18 @@ function _renderPotStatus(marker, beforeEl){
 function getIconForMarker(meta, zoomOverride){
   const zoom = zoomOverride ?? (map?.getZoom() || 14);
   const band = zoom >= ZOOM_FULL ? 'F' : zoom >= ZOOM_SMALL ? 'S' : zoom >= ZOOM_DOT ? 'D' : zoom >= ZOOM_TINY ? 'T' : 'M';
-  const pb = _potBadge(meta); // Fix 318: 🔥 veel activiteit (laatste 3 dagen) · ★ betrouwbare hoornaar
-  const key = [meta?.type || 'pending', band, meta?.aantal, meta?.nummer, meta?.colorKey, meta?.demo ? 1 : 0, pb].join('|');
+  const pb = _potBadge(meta); // Fix 318: 🔥 veel activiteit (laatste 3 dagen) · 👍 betrouwbare hoornaar
+  // Fix 333: gouden ster op de lokpot van waaruit de opsporing loopt
+  const isStart = meta?.type === 'lokpot' && !!_potFocusId && _curActie()?.potIds?.[0] === meta.potId;
+  const key = [meta?.type || 'pending', band, meta?.aantal, meta?.nummer, meta?.colorKey, meta?.demo ? 1 : 0, pb, isStart ? 'S' : ''].join('|');
   let ic = _iconCache.get(key);
   if (!ic) {
     ic = _buildIconForMarker(meta, zoom);
     if (pb && ic?.options?.html != null && band !== 'M' && band !== 'T') {
       ic = L.divIcon({ ...ic.options, html: ic.options.html + `<span class="hz-pot-badge" aria-hidden="true">${pb}</span>`, className: (ic.options.className || '') + ' hz-pot-has-badge' });
+    }
+    if (isStart && ic?.options?.html != null) {
+      ic = L.divIcon({ ...ic.options, html: ic.options.html + '<span class="hz-actie-star" title="Startpot van de opsporing">⭐</span>' });
     }
     if (_iconCache.size > 500) _iconCache.clear(); _iconCache.set(key, ic);
   }
@@ -1581,7 +1598,7 @@ function openMarkerContextMenu(marker, x, y){
   ${_canEd && !isVpin && !(isLokpot && (_potHasLinesLocal(marker._meta?.potId) || marker._meta?.hasLines))?'<button data-act="move">✋ Verplaatsen</button>':''}
   ${isVpin?(_canEd?'<button data-act="renumber">🔢 Nummer wijzigen</button>':''):`<button data-act="edit">${_canEd?'✏️ Eigenschappen':'👁️ Eigenschappen bekijken'}</button>`}
   ${isLokpot && canWrite()?'<button data-act="new_line">📐 Zichtlijn toevoegen</button>':''}
-  ${isLokpot?`<button data-act="pot_focus">${isFocused ? '🎯 Opsporing stoppen' : '🎯 Opsporing starten hier'}</button>`:''}
+  ${isLokpot ? _potActieButtons(marker._meta?.potId, isFocused) : ''}
   ${_canDel?'<button data-act="delete">🗑️ Verwijderen</button>':''}
   ${canWrite() && !_canEd ? `<div style="font-size:11px;color:#64748b;padding:6px 10px;max-width:240px;line-height:1.4">${_NO_EDIT_MSG}</div>` : ''}`;
   el.addEventListener('click',ev=>{
@@ -1613,8 +1630,17 @@ function openMarkerContextMenu(marker, x, y){
         openPropModal({ type: marker._meta.type, init: {...marker._meta, _latlng: marker.getLatLng()}, onSave:(vals)=>{ applyPropsToMarker(marker, vals); persistMarker(marker); }});
       } else if(act==='new_line'){
         startSightLine(marker);
+      } else if(act==='actie_add' || act==='actie_remove'){ // Fix 333
+        const cur = _curActie(); const pid = marker._meta?.potId;
+        if(cur && pid){
+          if(act==='actie_add'){
+            if(cur.potIds.length >= ACTIE_MAX_POTS){ alert('Er kunnen maximaal ' + ACTIE_MAX_POTS + ' lokpotten in één opsporing.'); return; }
+            if(!cur.potIds.includes(pid)) cur.potIds = [...cur.potIds, pid];
+          } else cur.potIds = cur.potIds.filter(x => x !== pid);
+          _saveActie(cur); _refreshActieView();
+        }
       } else if(act==='pot_focus'){
-        _setPotFocus(isFocused ? null : marker._meta?.potId);
+        _setPotFocus((isFocused || (_potFocusId && _curActie()?.potIds?.[0] === marker._meta?.potId)) ? null : marker._meta?.potId); // Fix 333
       } else if(act==='delete'){
         // Fix 300: lokpot met zichtlijnen → waarschuwen; lijnen (ook van anderen) gaan mee
         if(isLokpot && marker._meta?.potId){
@@ -2446,7 +2472,7 @@ function attachMarkerPopup(marker){
   if(m.type==='hoornaar' && m.aantal) rows += row('Aantal', String(m.aantal));
   if(m.type==='lokpot' && m.sender)   rows += row('Zender', m.sender==='ja'?'Ja':'Nee');
   if(m.type==='lokpot' && m.activityAt) rows += row('🔥 Activiteit', escHtml(_fmtWhen(m.activityAt))); // Fix 318
-  if(m.type==='lokpot' && m.reliable)   rows += row('★ Betrouwbaar', 'Ja');
+  if(m.type==='lokpot' && m.reliable)   rows += row('👍 Betrouwbaar', 'Ja');
   if(m.type==='nest' && m.nesttype)   rows += row('Nesttype', cap(m.nesttype));
   if(m.type==='nest_geruimd'){
     if(m.ruimer)  rows += row('Geruimd door', m.ruimer);
@@ -4465,6 +4491,7 @@ function _setPotFocus(potId){
   _potFocusId = potId;
   _actieId = potId ? _startOrJoinActie(potId) : null; // Fix 329
   document.getElementById('actie-sheet')?.remove();
+  setTimeout(refreshAllMarkerIcons, 0); // Fix 333: ster op de startpot aan/uit
   applyFilters();
   refreshZoomVisibility();
   _updatePotFocusBanner();
@@ -4511,8 +4538,25 @@ function _computeVisiblePotIds(){
   return ids;
 }
 
+// Fix 333: lokpotten binnen 500 m van een pot in de opsporing worden licht getoond
+const ACTIE_NEAR_M = 500;
+let _nearActieIds = new Set();
+function _computeNearActieIds(){
+  const ids = new Set();
+  if(!_potFocusId) return ids;
+  const inIds = _actiePotIds();
+  const pots = allMarkers.filter(m => m._meta?.type==='lokpot' && m._meta.potId);
+  const centers = pots.filter(m => inIds.includes(m._meta.potId)).map(m => m.getLatLng());
+  pots.forEach(m => {
+    if(inIds.includes(m._meta.potId)) return;
+    const ll = m.getLatLng();
+    if(centers.some(c => c.distanceTo(ll) <= ACTIE_NEAR_M)) ids.add(m._meta.potId);
+  });
+  return ids;
+}
 function applyFilters(){
   const f=getActiveFilters();
+  _nearActieIds = _computeNearActieIds(); // Fix 333
   allMarkers.forEach(m=>{
     const meta=m._meta||{};
     let show;
@@ -4530,7 +4574,7 @@ function applyFilters(){
       // zichtlijnen (die op dezelfde plek staan) zijn genoeg als visuele referentie.
       // Fix 332: alleen de lokpotten van de lopende opsporing blijven zichtbaar (was: niets),
       // zodat je ziet welke potten bij de actie horen — ook als ze nog geen zichtlijnen hebben.
-      if(_potFocusId){ show = meta.type==='lokpot' && _actiePotIds().includes(meta.potId); }
+      if(_potFocusId){ show = meta.type==='lokpot' && (_actiePotIds().includes(meta.potId) || _nearActieIds.has(meta.potId)); }
     }
     // GBIF filter: verberg GBIF markers tenzij showGbif aan staat
     if(show && meta.source==='GBIF' && !f.showGbif) show=false;
@@ -4541,6 +4585,7 @@ function applyFilters(){
       if(meta.date < f.dateFrom) show=false; 
     }
     if(show) markersGroup.addLayer(m); else markersGroup.removeLayer(m);
+    if(meta.type==='lokpot'){ const op = (_potFocusId && _nearActieIds.has(meta.potId)) ? 0.5 : 1; if(m.options.opacity !== op) m.setOpacity(op); } // Fix 333
   });
   const visiblePotIds=_computeVisiblePotIds();
   // Polygoon omtrek-only + Fix 251: aparte 'polygonen tonen'-filter

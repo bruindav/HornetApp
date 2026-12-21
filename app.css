@@ -203,7 +203,7 @@ button { margin-right: .5rem; }
 /* Fix 313: tellertje bij nieuwe aanmeldingen */
 .hz-badge { display:inline-block; margin-left:5px; background:#e11d48; color:#fff; font-size:11px; font-weight:700; line-height:1; border-radius:10px; padding:3px 6px; vertical-align:middle; }
 
-/* Fix 318: badge op lokpot — 🔥 veel activiteit, ★ betrouwbare hoornaar */
+/* Fix 318: badge op lokpot — 🔥 veel activiteit, 👍 betrouwbare hoornaar */
 .hz-pot-badge { position:absolute; top:-8px; right:-10px; font-size:13px; line-height:1; background:#fff; border-radius:10px; padding:2px 3px; box-shadow:0 1px 4px rgba(0,0,0,.3); color:#b45309; pointer-events:none; white-space:nowrap; }
 
 /* ===== Fix 319: help die het proces volgt — groot, eenvoudig ===== */
@@ -365,3 +365,6 @@ body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middl
 .hz-pin-f.hz-pin-val .hz-pin-in img { height: 16px !important; }
 .hz-pin-s.hz-pin-val .hz-pin-in img { height: 11px !important; }
 .hz-pin .hz-pin-in img { filter: none !important; } /* geen witte gloed in het rondje */
+
+/* Fix 333: ster op de startpot van een opsporing */
+.hz-actie-star { position:absolute; top:-12px; left:-10px; font-size:18px; line-height:1; pointer-events:none; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
