@@ -1,4 +1,4 @@
-// app-core.js — Fix 331
+// app-core.js — Fix 332
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -365,26 +365,62 @@ function _actieSheet(title, intro){
   };
   return { ov, card, btn };
 }
+// Fix 332: adres per lokpot (Nominatim, max. 1 per seconde, onthouden in deze sessie)
+const _potAddrCache = new Map();
+let _addrQueue = Promise.resolve();
+function _potAddress(potId, latlng){
+  if (_potAddrCache.has(potId)) return Promise.resolve(_potAddrCache.get(potId));
+  const job = _addrQueue.then(async () => {
+    if (_potAddrCache.has(potId)) return _potAddrCache.get(potId);
+    const a = await _swLookupAddress(latlng);
+    _potAddrCache.set(potId, a || '');
+    await new Promise(r => setTimeout(r, 1100));
+    return a || '';
+  });
+  _addrQueue = job.catch(() => '');
+  return job;
+}
+function _zoomToActiePots(){
+  const ids = _actiePotIds();
+  const lls = allMarkers.filter(m => m._meta?.type === 'lokpot' && ids.includes(m._meta.potId)).map(m => m.getLatLng());
+  if (lls.length > 1) map.fitBounds(L.latLngBounds(lls), { padding: [60, 60], maxZoom: 16 });
+  else if (lls.length === 1) map.setView(lls[0], Math.max(map.getZoom(), 15));
+}
+const ACTIE_POT_RADIUS_M = 5000;
 function _openActiePotsModal(){
   const a = _curActie(); if (!a) return;
   const { ov, card, btn } = _actieSheet('Lokpotten in deze opsporing',
-    'Vink een lokpot aan om hem aan deze opsporing toe te voegen. Je ziet dan ook zijn zichtlijnen. De dichtstbijzijnde potten staan bovenaan.');
+    'De opsporing loopt al. Wil je ook vanuit een andere lokpot zoeken? Vink die pot aan: hij komt dan op de kaart, met zijn zichtlijnen. Hieronder staan de potten binnen 5 km.');
   const startM = allMarkers.find(m => m._meta?.type === 'lokpot' && m._meta.potId === a.potIds[0]);
   const ref = startM ? startM.getLatLng() : null;
   const pots = allMarkers.filter(m => m._meta?.type === 'lokpot' && m._meta.potId)
     .map(m => ({ m, d: ref ? ref.distanceTo(m.getLatLng()) : 0 }))
-    .sort((x, y) => x.d - y.d).slice(0, 20);
+    .filter(x => x.d <= ACTIE_POT_RADIUS_M || a.potIds.includes(x.m._meta.potId))
+    .sort((x, y) => x.d - y.d).slice(0, 15);
+  if (pots.length <= 1) {
+    const e = document.createElement('div'); e.style.cssText = 'font-size:13px;color:#64748b;padding:8px 4px';
+    e.textContent = 'Er zijn geen andere lokpotten binnen 5 km.'; card.appendChild(e);
+  }
   pots.forEach(({ m, d }) => {
     const pid = m._meta.potId, isStart = pid === a.potIds[0];
     const inOther = !a.potIds.includes(pid) && [...allActies.values()].some(x => x.id !== a.id && x.open !== false && (x.potIds || []).includes(pid));
+    const nLines = allLines.filter(l => l._meta?.potId === pid).length;
     const row = document.createElement('label');
-    row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px solid #f1f5f9;font-size:14px;cursor:pointer;color:#1e293b';
-    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.cssText = 'width:22px;height:22px;flex:none';
+    row.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 4px;border-top:1px solid #f1f5f9;cursor:pointer;color:#1e293b';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.cssText = 'width:24px;height:24px;flex:none';
     cb.checked = a.potIds.includes(pid); cb.disabled = isStart || inOther || !canWrite();
+    const txt = document.createElement('div'); txt.style.cssText = 'display:flex;flex-direction:column;gap:2px;min-width:0';
     const dist = d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km';
-    const txt = document.createElement('span');
-    txt.textContent = (isStart ? 'Startpot' : 'Lokpot · ' + dist) + (m._meta.date ? ' · ' + m._meta.date : '') + (m._meta.by ? ' · ' + m._meta.by : '')
-      + (inOther ? ' (hoort bij een andere opsporing)' : '');
+    const l1 = document.createElement('div'); l1.style.cssText = 'font-size:15px;font-weight:600';
+    l1.textContent = isStart ? 'Startpot' : 'Lokpot op ' + dist;
+    const addr = document.createElement('div'); addr.style.cssText = 'font-size:13px;color:#334155';
+    addr.textContent = 'Adres opzoeken…';
+    const l3 = document.createElement('div'); l3.style.cssText = 'font-size:12px;color:#64748b';
+    l3.textContent = (nLines ? nLines + (nLines === 1 ? ' zichtlijn' : ' zichtlijnen') : 'nog geen zichtlijnen')
+      + (m._meta.date ? ' · ' + m._meta.date : '') + (m._meta.by ? ' · ' + m._meta.by : '')
+      + (inOther ? ' · hoort bij een andere opsporing' : '');
+    txt.append(l1, addr, l3);
+    _potAddress(pid, m.getLatLng()).then(t => { addr.textContent = t || 'Adres onbekend'; });
     cb.addEventListener('change', () => {
       const cur = _curActie(); if (!cur) { ov.remove(); return; }
       if (cb.checked) {
@@ -395,7 +431,7 @@ function _openActiePotsModal(){
     });
     row.append(cb, txt); card.appendChild(row);
   });
-  btn('Klaar', true, () => ov.remove());
+  btn('Klaar — toon op de kaart', true, () => { ov.remove(); _zoomToActiePots(); });
 }
 function _openActieCloseModal(){
   const a = _curActie(); if (!a) return;
@@ -4445,22 +4481,24 @@ function _updatePotFocusBanner(){
     banner = document.createElement('div');
     banner.id = 'pot-focus-banner';
     banner.style.cssText = 'position:fixed;top:calc(64px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:900;'
-      + 'background:#0aa879;color:#fff;padding:8px 12px;border-radius:14px;font-size:13px;font-weight:600;max-width:94vw;'
-      + 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;box-shadow:0 3px 10px rgba(0,0,0,.25)';
+      + 'background:#0aa879;color:#fff;padding:8px 10px;border-radius:14px;font-size:13px;font-weight:600;width:max-content;max-width:94vw;'
+      + 'display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 3px 10px rgba(0,0,0,.25)';
     document.body.appendChild(banner);
   }
   // Fix 329: datum/tijd van de actie, aantal potten, en knoppen Potten / Afronden / Stoppen
   const a = _curActie(), n = _actiePotIds().length;
   const t = document.createElement('span');
-  t.textContent = '🎯 Opsporing' + (a?.startedAt ? ' ' + _fmtActieTime(a.startedAt) : '') + (n > 1 ? ' · ' + n + ' potten' : '');
+  t.textContent = '🎯 Opsporing gestart' + (a?.startedAt ? ' ' + _fmtActieTime(a.startedAt) : '') + ' · ' + n + (n === 1 ? ' pot' : ' potten');
   const mk = (label, fn) => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
     b.style.cssText = 'border:none;background:rgba(255,255,255,.25);color:#fff;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer';
     b.addEventListener('click', fn); return b;
   };
-  banner.replaceChildren(t, mk('＋ Potten', _openActiePotsModal));
-  if(canWrite()) banner.appendChild(mk('Afronden', _openActieCloseModal));
-  banner.appendChild(mk('Stoppen', () => _setPotFocus(null)));
+  const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;justify-content:center';
+  row.append(mk('＋ Potten', _openActiePotsModal));
+  if(canWrite()) row.appendChild(mk('Afronden', _openActieCloseModal));
+  row.appendChild(mk('Stoppen', () => _setPotFocus(null)));
+  banner.replaceChildren(t, row);
 }
 
 // Fix 272: gedeeld door applyFilters() en refreshZoomVisibility() — voorheen had
@@ -4490,7 +4528,9 @@ function applyFilters(){
       // Fix 264: potfocus overrulet alles — alleen het gefocuste potje zelf blijft zichtbaar.
       // Fix 266: ook het gefocuste potje-icoon zelf verbergen — de startballetjes van de
       // zichtlijnen (die op dezelfde plek staan) zijn genoeg als visuele referentie.
-      if(_potFocusId){ show = false; }
+      // Fix 332: alleen de lokpotten van de lopende opsporing blijven zichtbaar (was: niets),
+      // zodat je ziet welke potten bij de actie horen — ook als ze nog geen zichtlijnen hebben.
+      if(_potFocusId){ show = meta.type==='lokpot' && _actiePotIds().includes(meta.potId); }
     }
     // GBIF filter: verberg GBIF markers tenzij showGbif aan staat
     if(show && meta.source==='GBIF' && !f.showGbif) show=false;
