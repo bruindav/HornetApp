@@ -1,4 +1,4 @@
-// sync-engine.js — Fix 340
+// sync-engine.js — Fix 341
 // Firestore sync voor HornetApp
 // Wijziging t.o.v. Fix 12: zoneId wordt nu automatisch meegegeven
 // aan alle saveDoc-aanroepen, zodat Firestore rules canWriteZone() correct
@@ -135,6 +135,10 @@ export function deleteLineFromCloud(id) { return deleteDocument('lines', id); }
 // allebei atomair (meerdere mensen tegelijk gaat goed)
 export function addValCatch(id, entry) {
   return updateDoc(doc(db, _base, 'markers', id), { catchLog: arrayUnion(entry), koninginnen: increment(entry.delta) });
+}
+// Fix 341: betrouwbare meting op een zichtlijn toevoegen of laten vervallen (logboek, atomair)
+export function addLineMeting(id, entry) {
+  return updateDoc(doc(db, _base, 'lines', id), { metingLog: arrayUnion(entry) });
 }
 // Fix 339: alleen enkele velden van een zichtlijn bijwerken (stem betrouwbaar, kandidaat, omvang)
 export function patchLineInCloud(id, fields) { return saveDoc('lines', id, fields); }

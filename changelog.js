@@ -1,4 +1,4 @@
-// changelog.js — Fix 340 — HoornaarZoeken
+// changelog.js — Fix 341 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 341', date: '2026-12-21',
+    category: 'Kaart',
+    text: 'Betrouwbaar op de zichtlijn telt nu betrouwbare metingen: elke +1 met tijdstip en vliegtijd (afstand rekent de app uit); een meting laat je vervallen met −1'
+  },
   {
     version: 'Fix 340', date: '2026-12-21',
     category: 'Meldingen',

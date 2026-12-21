@@ -1,4 +1,4 @@
-// app-core.js — Fix 340
+// app-core.js — Fix 341
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -62,7 +62,7 @@ const _NO_EDIT_MSG = '🔒 Je kunt alleen je eigen meldingen wijzigen of verwijd
 import {
   setActiveScope,
   listenToCloudChanges,
-  saveMarkerToCloud, deleteMarkerFromCloud, patchMarkerInCloud, patchLineInCloud, addValCatch,
+  saveMarkerToCloud, deleteMarkerFromCloud, patchMarkerInCloud, patchLineInCloud, addValCatch, addLineMeting,
   saveLineToCloud, deleteLineFromCloud,
   saveSectorToCloud, deleteSectorFromCloud,
   savePolygonToCloud, deletePolygonFromCloud, patchPolygonInCloud,
@@ -601,15 +601,19 @@ function _closeActie(result){
 // (+1 / −1, één stem per persoon), de lijn kandidaat maken voor een zenderactie en de
 // omvang van de hoornaar aangeven. De lokpot toont daarvan één icoontje.
 const HORNET_SIZES = { groot: 'Groot', middel: 'Middel', klein: 'Klein' };
-function _lineScore(meta){
-  const v = meta?.reliableVotes; if (!v || typeof v !== 'object') return 0;
-  return Object.values(v).reduce((s, x) => s + (x === 1 ? 1 : x === -1 ? -1 : 0), 0);
+// Fix 341: 'betrouwbaar' = aantal betrouwbare metingen (met tijdstip en vliegtijd) op de lijn.
+// Logboek met regels {id, at, by, sec, dist} (meting) en {id, at, by, del: <meting-id>} (vervallen).
+function _lineMetingen(meta){
+  const log = Array.isArray(meta?.metingLog) ? meta.metingLog : [];
+  const gone = new Set(log.filter(e => e && typeof e.del === 'string').map(e => e.del));
+  const all = log.filter(e => e && typeof e.id === 'string' && typeof e.del !== 'string' && Number.isFinite(e.sec));
+  return { actief: all.filter(e => !gone.has(e.id)), vervallen: all.filter(e => gone.has(e.id)) };
 }
-function _lineVotes(meta){ const v = meta?.reliableVotes; return (v && typeof v === 'object') ? Object.values(v).filter(x => x === 1 || x === -1).length : 0; }
+function _lineScore(meta){ return _lineMetingen(meta).actief.length; }
 function _lineReliable(meta){ return _lineScore(meta) >= 1; }
 function _lineLabelText(meta){
   const sc = _lineScore(meta);
-  return `${Number(meta?.distance) || 0} m` + (sc > 0 ? ` · 👍${sc}` : sc < 0 ? ` · 👎${-sc}` : '') + (meta?.zenderKandidaat === true ? ' · 📡' : '');
+  return `${Number(meta?.distance) || 0} m` + (sc > 0 ? ` · 👍${sc}` : '') + (meta?.zenderKandidaat === true ? ' · 📡' : '');
 }
 function _refreshLineLabel(l){ if (l?._distLabel) l._distLabel.setContent(_lineLabelText(l._meta)); }
 let _potIconTimer = null;
@@ -627,6 +631,13 @@ function _openLineHornetSheet(line){
     try { await patchLineInCloud(m.id, cloud); }
     catch { Object.assign(m, before); _refreshLineLabel(line); _schedulePotIconRefresh(); draw(); alert('Opslaan is niet gelukt. Probeer het later opnieuw.'); }
   };
+  const addMeting = async (entry) => { // Fix 341
+    const before = m.metingLog;
+    m.metingLog = [...(Array.isArray(m.metingLog) ? m.metingLog : []), entry];
+    _refreshLineLabel(line); _schedulePotIconRefresh(); draw();
+    try { await addLineMeting(m.id, entry); }
+    catch { m.metingLog = before; _refreshLineLabel(line); _schedulePotIconRefresh(); draw(); alert('Opslaan is niet gelukt. Probeer het later opnieuw.'); }
+  };
   const bstyle = (on, col) => 'flex:1;min-height:44px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;'
     + (on ? `border:2px solid ${col};background:${col};color:#fff` : `border:2px solid ${col};background:#fff;color:${col}`);
   const sec = (title) => { const t = document.createElement('div'); t.style.cssText = 'font-size:13px;font-weight:700;color:#334155;margin:12px 0 6px'; t.textContent = title; body.appendChild(t); };
@@ -637,17 +648,49 @@ function _openLineHornetSheet(line){
     const sw = document.createElement('span'); sw.style.cssText = 'width:16px;height:16px;border-radius:50%;border:1px solid #94a3b8;flex:none;background:' + (/^#[0-9a-fA-F]{3,8}$/.test(m.color || '') ? m.color : '#ffcc00');
     const ht = document.createElement('span'); ht.textContent = 'Zichtlijn · ' + (Number(m.distance) || 0) + ' m';
     head.append(sw, ht); body.appendChild(head);
-    // betrouwbaar
-    const sc = _lineScore(m), nv = _lineVotes(m), mine = uid ? (m.reliableVotes || {})[uid] : 0;
-    sec('👍 Betrouwbaar — score ' + (sc > 0 ? '+' : '') + sc + ' (' + nv + (nv === 1 ? ' stem' : ' stemmen') + ')');
-    const r1 = document.createElement('div'); r1.style.cssText = 'display:flex;gap:8px';
-    const up = document.createElement('button'); up.type = 'button'; up.textContent = '👍 +1 Betrouwbaar'; up.style.cssText = bstyle(mine === 1, '#0aa879');
-    const dn = document.createElement('button'); dn.type = 'button'; dn.textContent = '👎 −1 Niet'; dn.style.cssText = bstyle(mine === -1, '#dc2626');
-    const vote = (v) => { if (!uid) return; const nvv = (mine === v) ? 0 : v; save({ reliableVotes: { ...(m.reliableVotes || {}), [uid]: nvv } }, { reliableVotes: { [uid]: nvv } }); };
-    up.addEventListener('click', () => vote(1)); dn.addEventListener('click', () => vote(-1));
-    up.disabled = dn.disabled = !canWrite();
-    r1.append(up, dn); body.appendChild(r1);
-    info().textContent = mine ? 'Jouw stem: ' + (mine === 1 ? '+1' : '−1') + ' (tik nog eens om je stem in te trekken).' : 'Je hebt nog niet gestemd.';
+    // Fix 341: betrouwbare metingen
+    const { actief, vervallen } = _lineMetingen(m);
+    sec('👍 Betrouwbare metingen: ' + actief.length);
+    const fmtSec = (x) => Math.floor(x / 60) + ':' + String(Math.round(x % 60)).padStart(2, '0') + ' min';
+    const lst = document.createElement('div'); lst.style.cssText = 'display:flex;flex-direction:column;gap:4px;max-height:140px;overflow:auto';
+    const rowOf = (e, isGone) => {
+      const r = document.createElement('div'); r.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:12px;color:' + (isGone ? '#94a3b8' : '#334155') + (isGone ? ';text-decoration:line-through' : '');
+      const t = document.createElement('span'); t.style.flex = '1';
+      t.textContent = _fmtWhen(e.at) + ' · ' + fmtSec(e.sec) + ' · ≈ ' + (Number(e.dist) || 0) + ' m · ' + String(e.by || '').slice(0, 100);
+      r.appendChild(t);
+      if (!isGone && canWrite()) {
+        const x = document.createElement('button'); x.type = 'button'; x.textContent = '−1'; x.title = 'Deze meting laten vervallen';
+        x.style.cssText = 'border:1px solid #fecaca;background:#fff;color:#b91c1c;border-radius:8px;padding:3px 8px;font-weight:700;cursor:pointer';
+        x.addEventListener('click', () => { if (confirm('Deze meting laten vervallen?')) addMeting({ id: genId('mt'), at: new Date().toISOString(), by: myName(), del: e.id }); });
+        r.appendChild(x);
+      }
+      return r;
+    };
+    actief.slice().sort((p, q) => String(q.at).localeCompare(String(p.at))).forEach(e => lst.appendChild(rowOf(e, false)));
+    vervallen.forEach(e => lst.appendChild(rowOf(e, true)));
+    if (!actief.length && !vervallen.length) { const e = document.createElement('div'); e.className = 'pm-hint'; e.textContent = 'Nog geen metingen.'; lst.appendChild(e); }
+    body.appendChild(lst);
+    if (canWrite()) {
+      const f = document.createElement('div'); f.style.cssText = 'display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-top:8px;padding:8px;border:1px solid #e2e8f0;border-radius:10px';
+      const lab = (txt, el) => { const l = document.createElement('label'); l.style.cssText = 'display:flex;flex-direction:column;font-size:11px;color:#64748b;gap:2px'; l.append(document.createTextNode(txt), el); return l; };
+      const tIn = document.createElement('input'); tIn.type = 'time'; tIn.value = new Date().toTimeString().slice(0, 5); tIn.style.cssText = 'padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px';
+      const mIn = document.createElement('input'); mIn.type = 'number'; mIn.min = '0'; mIn.max = '59'; mIn.inputMode = 'numeric'; mIn.placeholder = 'min'; mIn.style.cssText = 'width:58px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px';
+      const sIn = document.createElement('input'); sIn.type = 'number'; sIn.min = '0'; sIn.max = '59'; sIn.inputMode = 'numeric'; sIn.placeholder = 'sec'; sIn.style.cssText = mIn.style.cssText;
+      const calc = document.createElement('div'); calc.style.cssText = 'font-size:12px;color:#047857;font-weight:600;min-width:70px';
+      const secs = () => (Math.max(0, parseInt(mIn.value, 10) || 0) * 60) + Math.max(0, Math.min(59, parseInt(sIn.value, 10) || 0));
+      const upd = () => { const x = secs(); calc.textContent = x ? '≈ ' + Math.round(x / _flightSecondsPerMeter) + ' m' : ''; };
+      mIn.addEventListener('input', upd); sIn.addEventListener('input', upd);
+      const add = document.createElement('button'); add.type = 'button'; add.textContent = '👍 +1 meting';
+      add.style.cssText = 'height:40px;padding:0 12px;border:0;border-radius:8px;background:#0aa879;color:#fff;font-weight:700;cursor:pointer';
+      add.addEventListener('click', () => {
+        const x = secs(); if (!x) { alert('Vul de vliegtijd in (minuten en/of seconden).'); return; }
+        const d = new Date(); const [hh, mm] = (tIn.value || '').split(':').map(n => parseInt(n, 10));
+        if (Number.isFinite(hh) && Number.isFinite(mm)) d.setHours(hh, mm, 0, 0);
+        addMeting({ id: genId('mt'), at: d.toISOString(), by: myName(), sec: x, dist: Math.round(x / _flightSecondsPerMeter) });
+      });
+      f.append(lab('Tijdstip', tIn), lab('Vliegtijd min', mIn), lab('sec', sIn), calc, add);
+      body.appendChild(f);
+    }
     // kandidaat
     sec('📡 Kandidaat voor zenderactie');
     const r2 = document.createElement('div'); r2.style.cssText = 'display:flex;gap:8px';
