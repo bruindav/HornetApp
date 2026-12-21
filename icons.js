@@ -1,4 +1,4 @@
-// icons.js — Fix 293 · Fix 324: nest zonder kruis
+// icons.js — Fix 328 · Fix 324: nest zonder kruis
 // ENIGE plek waar de icoon-afbeeldingen van de app staan. Alles wat een icoon toont
 // (kaart, filter, overzicht, eenvoudige modus, help) haalt het hier vandaan.
 //  - JS:    import { iconHtml } from './icons.js';  →  iconHtml('lokpot', 18)
@@ -32,6 +32,15 @@ export const IMG = {
 const EMOJI = { hoornaar:'🐝', nest:'🪹', nest_geruimd:'✅', lokpot:'🍯', val:'🪤', polygon:'⬡' };
 
 // Inline icoon als HTML. 'size' = grootste zijde in px; verhouding blijft behouden.
+// Fix 328: vaste namen van de vijf meldingen — overal in de app dezelfde termen gebruiken
+export const TYPE_LABEL = {
+  hoornaar:     'Waarneming',
+  lokpot:       'Lokpot opgehangen',
+  val:          'Val geplaatst',
+  nest:         'Nest gevonden',
+  nest_geruimd: 'Nest geruimd',
+};
+
 export function iconHtml(type, size = 16) {
   const img = IMG[type + '_small'] || IMG[type + '_full'];
   if (!img) return EMOJI[type] || '📍';
