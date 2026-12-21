@@ -1,4 +1,4 @@
-// firestore.rules — Fix 339
+// firestore.rules — Fix 340
 // Wordt automatisch gepubliceerd naar Firebase (project hornet-mapper) zodra dit bestand
 // op main verandert: zie .github/workflows/firestore-rules.yml.
 // De geschiedenis van alle wijzigingen staat in git (git log -p firestore.rules).
@@ -109,6 +109,24 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
 
+    // Fix 340: koninginnen in een val — precies één regel (+1 of −1, eigen naam) erbij en de
+    // teller gaat met dezelfde stap mee; nooit onder 0
+    function valCatchOk() {
+      let d = request.resource.data;
+      let old = resource.data.get('catchLog', []);
+      let added = d.catchLog.removeAll(old);
+      let k0 = resource.data.get('koninginnen', 0);
+      let base = k0 is int ? k0 : 0;
+      let me = get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.get('displayName', '');
+      return onlyChanges(['catchLog', 'koninginnen'])
+        && d.catchLog is list && d.catchLog.size() == old.size() + 1 && d.catchLog.size() <= 1000
+        && d.catchLog.hasAll(old) && added.size() == 1
+        && added[0].keys().hasOnly(['at', 'by', 'delta'])
+        && added[0].delta in [1, -1] && added[0].by == me
+        && added[0].at is string && added[0].at.size() <= 40
+        && d.koninginnen is int && d.koninginnen == base + added[0].delta && d.koninginnen >= 0;
+    }
+
     // Fix 339: stem 'betrouwbaar' op een zichtlijn — alleen je eigen stem (+1, −1 of 0)
     function lineVoteOk() {
       let before = resource.data.get('reliableVotes', {});
@@ -206,6 +224,8 @@ service cloud.firestore {
         || resource.data.type in ['vlag', 'vpin']
         // iedereen in het gebied mag de vlag 'heeft zichtlijnen' op een lokpot zetten
         || (resource.data.type == 'lokpot' && onlyChanges(['hasLines']) && request.resource.data.hasLines is bool)
+        // Fix 340: koninginnen in een val bijhouden (iedereen in het gebied)
+        || (resource.data.type == 'val' && valCatchOk())
         // Fix 318: status van de pot (iedereen in het gebied)
         || (resource.data.type == 'lokpot' && potStatusOk()
             && onlyChanges(['activityAt', 'activityBy', 'reliable', 'reliableAt', 'reliableBy']))

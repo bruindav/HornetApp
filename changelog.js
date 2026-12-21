@@ -1,4 +1,4 @@
-// changelog.js — Fix 339 — HoornaarZoeken
+// changelog.js — Fix 340 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 340', date: '2026-12-21',
+    category: 'Meldingen',
+    text: 'Val geplaatst: type val kies je met een icoon. Koninginnen gevangen is een eigen blok met +1/−1, en elke tik komt als regel met datum en tijd in het logboek'
+  },
   {
     version: 'Fix 339', date: '2026-12-21',
     category: 'Kaart',
