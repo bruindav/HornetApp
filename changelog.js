@@ -1,4 +1,4 @@
-// changelog.js — Fix 333 — HoornaarZoeken
+// changelog.js — Fix 334 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 334', date: '2026-12-21',
+    category: 'Kaart',
+    text: 'Opsporing: lichte lokpotten alleen nog binnen 500 m van de startpot (⭐)'
+  },
   {
     version: 'Fix 333', date: '2026-12-21',
     category: 'Kaart',
