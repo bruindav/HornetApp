@@ -15,7 +15,7 @@ const CHANGELOG = [
   {
     version: 'Fix 333', date: '2026-12-21',
     category: 'Kaart',
-    text: 'Opsporing: startpot heeft een ster, lokpotten tot 500 m staan licht op de kaart en voeg je toe via ingedrukt houden'
+    text: 'Opsporing: startpot heeft een ster, lokpotten tot 500 m staan licht op de kaart en voeg je toe via ingedrukt houden. Betrouwbare gemerkte hoornaar is nu een duimpje 👍'
   },
   {
     version: 'Fix 332', date: '2026-12-21',

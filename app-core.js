@@ -1313,7 +1313,7 @@ function _potActiveRecent(meta){
 }
 function _potBadge(meta){
   if (meta?.type !== 'lokpot') return '';
-  return (_potActiveRecent(meta) ? '🔥' : '') + (meta.reliable === true ? '★' : '');
+  return (_potActiveRecent(meta) ? '🔥' : '') + (meta.reliable === true ? '👍' : '');
 }
 function _fmtWhen(iso){
   const t = _toMs(iso); if (!Number.isFinite(t)) return '';
@@ -1330,7 +1330,7 @@ function _renderPotStatus(marker, beforeEl){
   const actInfo = document.createElement('div'); actInfo.className = 'pm-hint';
   const rel = document.createElement('label'); rel.className = 'pm-pot-rel';
   const relCb = document.createElement('input'); relCb.type = 'checkbox'; relCb.id = 'pm-pot-reliable';
-  const relTxt = document.createElement('span'); relTxt.textContent = '★ Betrouwbare gemerkte hoornaar komt terug';
+  const relTxt = document.createElement('span'); relTxt.textContent = '👍 Betrouwbare gemerkte hoornaar komt terug';
   rel.append(relCb, relTxt);
   const relInfo = document.createElement('div'); relInfo.className = 'pm-hint';
   const draw = () => {
@@ -1367,7 +1367,7 @@ function _renderPotStatus(marker, beforeEl){
 function getIconForMarker(meta, zoomOverride){
   const zoom = zoomOverride ?? (map?.getZoom() || 14);
   const band = zoom >= ZOOM_FULL ? 'F' : zoom >= ZOOM_SMALL ? 'S' : zoom >= ZOOM_DOT ? 'D' : zoom >= ZOOM_TINY ? 'T' : 'M';
-  const pb = _potBadge(meta); // Fix 318: 🔥 veel activiteit (laatste 3 dagen) · ★ betrouwbare hoornaar
+  const pb = _potBadge(meta); // Fix 318: 🔥 veel activiteit (laatste 3 dagen) · 👍 betrouwbare hoornaar
   // Fix 333: gouden ster op de lokpot van waaruit de opsporing loopt
   const isStart = meta?.type === 'lokpot' && !!_potFocusId && _curActie()?.potIds?.[0] === meta.potId;
   const key = [meta?.type || 'pending', band, meta?.aantal, meta?.nummer, meta?.colorKey, meta?.demo ? 1 : 0, pb, isStart ? 'S' : ''].join('|');
@@ -2472,7 +2472,7 @@ function attachMarkerPopup(marker){
   if(m.type==='hoornaar' && m.aantal) rows += row('Aantal', String(m.aantal));
   if(m.type==='lokpot' && m.sender)   rows += row('Zender', m.sender==='ja'?'Ja':'Nee');
   if(m.type==='lokpot' && m.activityAt) rows += row('🔥 Activiteit', escHtml(_fmtWhen(m.activityAt))); // Fix 318
-  if(m.type==='lokpot' && m.reliable)   rows += row('★ Betrouwbaar', 'Ja');
+  if(m.type==='lokpot' && m.reliable)   rows += row('👍 Betrouwbaar', 'Ja');
   if(m.type==='nest' && m.nesttype)   rows += row('Nesttype', cap(m.nesttype));
   if(m.type==='nest_geruimd'){
     if(m.ruimer)  rows += row('Geruimd door', m.ruimer);
