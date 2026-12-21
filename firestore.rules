@@ -130,13 +130,21 @@ service cloud.firestore {
         && d.koninginnen is int && d.koninginnen == base + added[0].delta && d.koninginnen >= 0;
     }
 
-    // Fix 339: stem 'betrouwbaar' op een zichtlijn — alleen je eigen stem (+1, −1 of 0)
-    function lineVoteOk() {
-      let before = resource.data.get('reliableVotes', {});
-      let after = request.resource.data.get('reliableVotes', {});
-      return onlyChanges(['reliableVotes']) && after is map && after.size() <= 500
-        && after.diff(before).affectedKeys().hasOnly([request.auth.uid])
-        && after[request.auth.uid] in [1, -1, 0];
+    // Fix 341: betrouwbare meting op een zichtlijn — precies één regel erbij met eigen naam:
+    // een meting (vliegtijd sec, afstand dist) of het laten vervallen van een meting (del)
+    function lineMetingOk() {
+      let d = request.resource.data;
+      let old = resource.data.get('metingLog', []);
+      let added = d.metingLog.removeAll(old);
+      let e = added[0];
+      let me = get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.get('displayName', '');
+      return onlyChanges(['metingLog'])
+        && d.metingLog is list && d.metingLog.size() == old.size() + 1 && d.metingLog.size() <= 1000
+        && d.metingLog.hasAll(old) && added.size() == 1
+        && e.id is string && e.id.size() <= 40 && e.at is string && e.at.size() <= 40 && e.by == me
+        && ((e.keys().hasOnly(['id', 'at', 'by', 'sec', 'dist']) && e.sec is int && e.sec > 0 && e.sec <= 7200
+              && e.dist is int && e.dist >= 0 && e.dist <= 20000)
+            || (e.keys().hasOnly(['id', 'at', 'by', 'del']) && e.del is string && e.del.size() <= 40));
     }
     // Fix 339: kandidaat voor zenderactie (servertijd + eigen naam) en omvang van de hoornaar
     function lineHornetOk() {
@@ -259,8 +267,8 @@ service cloud.firestore {
             || get(/databases/$(database)/documents/maps/$(year)/$(group)/data/markers/$(request.resource.data.potMarkerId)).data.get('hasLines', false) == true);
       allow update: if isAdmin() || noteOk() && isAccepted() && sameZone(group) && keepsCreator() && (
         isStaffIn(resource.data.get('zoneId', group)) || (isOwner() && withinWeek())
-        // Fix 339: iedereen in het gebied — stem betrouwbaar, kandidaat zenderactie, omvang
-        || lineVoteOk() || lineHornetOk()
+        // Fix 339/341: iedereen in het gebied — betrouwbare meting, kandidaat zenderactie, omvang
+        || lineMetingOk() || lineHornetOk()
       );
       allow delete: if isAdmin() || isMemberIn(resource.data.get('zoneId', group)) && (
         isStaffIn(resource.data.get('zoneId', group)) || (isOwner() && withinWeek())
