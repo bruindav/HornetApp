@@ -1,4 +1,4 @@
-// changelog.js — Fix 324 — HoornaarZoeken
+// changelog.js — Fix 326 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 326', date: '2026-12-21',
+    category: 'Uiterlijk',
+    text: 'Nieuw app-icoon: een echte geelpoothoornaar in een groene peilcirkel. Installeer de app opnieuw als je het oude icoon nog ziet'
+  },
   {
     version: 'Fix 324', date: '2026-12-21',
     category: 'Kaart',
