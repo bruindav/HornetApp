@@ -1,4 +1,4 @@
-// firestore.rules — Fix 340
+// firestore.rules — Fix 344
 // Wordt automatisch gepubliceerd naar Firebase (project hornet-mapper) zodra dit bestand
 // op main verandert: zie .github/workflows/firestore-rules.yml.
 // De geschiedenis van alle wijzigingen staat in git (git log -p firestore.rules).
@@ -121,7 +121,10 @@ service cloud.firestore {
       return onlyChanges(['catchLog', 'koninginnen'])
         && d.catchLog is list && d.catchLog.size() == old.size() + 1 && d.catchLog.size() <= 1000
         && d.catchLog.hasAll(old) && added.size() == 1
-        && added[0].keys().hasOnly(['at', 'by', 'delta'])
+        && (added[0].keys().hasOnly(['at', 'by', 'delta'])
+            // Fix 344: −1 met verwijzing naar de regel die als fout wordt verwijderd
+            || (added[0].keys().hasOnly(['at', 'by', 'delta', 'ref']) && added[0].delta == -1
+                && added[0].ref is string && added[0].ref.size() <= 40))
         && added[0].delta in [1, -1] && added[0].by == me
         && added[0].at is string && added[0].at.size() <= 40
         && d.koninginnen is int && d.koninginnen == base + added[0].delta && d.koninginnen >= 0;

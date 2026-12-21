@@ -1,4 +1,4 @@
-// changelog.js — Fix 342 — HoornaarZoeken
+// changelog.js — Fix 344 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 344', date: '2026-12-21',
+    category: 'Meldingen',
+    text: 'Koninginnen gevangen: een foute telling verwijder je met het kruisje ✕ achter de regel (de knop −1 is weg)'
+  },
   {
     version: 'Fix 342', date: '2026-12-21',
     category: 'Meldingen',
