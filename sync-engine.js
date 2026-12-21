@@ -1,4 +1,4 @@
-// sync-engine.js — Fix 315
+// sync-engine.js — Fix 329
 // Firestore sync voor HornetApp
 // Wijziging t.o.v. Fix 12: zoneId wordt nu automatisch meegegeven
 // aan alle saveDoc-aanroepen, zodat Firestore rules canWriteZone() correct
@@ -51,7 +51,8 @@ export function listenToCloudChanges({
   onLineUpdate,    onLineDelete,
   onSectorUpdate,  onSectorDelete,
   onPolygonUpdate, onPolygonDelete,
-  onSearchCircleUpdate, onSearchCircleDelete
+  onSearchCircleUpdate, onSearchCircleDelete,
+  onActieUpdate, onActieDelete // Fix 329
 }) {
   _unsubscribers.forEach(fn => { try { fn(); } catch {} });
   _unsubscribers = [];
@@ -81,6 +82,7 @@ export function listenToCloudChanges({
   listen('sectors',  onSectorUpdate,  onSectorDelete);
   listen('polygons', onPolygonUpdate, onPolygonDelete);
   listen('searchcircles', onSearchCircleUpdate, onSearchCircleDelete);
+  listen('acties', onActieUpdate, onActieDelete); // Fix 329: opsporingsacties
 }
 
 // ======================= Schrijf helpers =======================
@@ -150,6 +152,11 @@ export function saveSearchCircleToCloud(data) {
   return saveDoc('searchcircles', data.id, { ...data, zoneId: data.zoneId || _group });
 }
 export function deleteSearchCircleFromCloud(id) { return deleteDocument('searchcircles', id); }
+
+// Fix 329: opsporingsactie (datum/tijd, lokpotten, uitkomst)
+export function saveActieToCloud(data) {
+  return saveDoc('acties', data.id, { ...data, zoneId: data.zoneId || _group });
+}
 
 // ======================= Reacties (Fix 310) =======================
 // Reacties bij een melding: alleen toevoegen (max 100 tekens), nooit wijzigen. Staf mag wissen.

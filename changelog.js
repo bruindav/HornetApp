@@ -1,4 +1,4 @@
-// changelog.js — Fix 328 — HoornaarZoeken
+// changelog.js — Fix 329 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 329', date: '2026-12-21',
+    category: 'Kaart',
+    text: 'Opsporing per actie: met datum en tijd, eigen vlaggetjes, pins en cirkels, extra lokpotten toevoegen en afronden met uitkomst. Acties staan in het overzicht'
+  },
   {
     version: 'Fix 328', date: '2026-12-21',
     category: 'Algemeen',

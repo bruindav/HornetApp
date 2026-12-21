@@ -1,4 +1,4 @@
-// app-core.js — Fix 328
+// app-core.js — Fix 329
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -67,7 +67,8 @@ import {
   saveSectorToCloud, deleteSectorFromCloud,
   savePolygonToCloud, deletePolygonFromCloud, patchPolygonInCloud,
   listComments, addComment, deleteComment, // Fix 310
-  saveSearchCircleToCloud, deleteSearchCircleFromCloud
+  saveSearchCircleToCloud, deleteSearchCircleFromCloud,
+  saveActieToCloud // Fix 329
 } from "./sync-engine.js";
 try { localStorage.removeItem('hz_beheer_nieuw'); } catch {} // Fix 314: testschakelaar vervallen
 // ======================= Kleine helpers =======================
@@ -135,13 +136,13 @@ function _addSignalFlag(latlng, colorKey){
     date: new Date().toISOString().slice(0,10),
     by: auth.currentUser?.displayName || auth.currentUser?.email || null
   });
+  marker._meta.actieId = _actieId; // Fix 329
   persistMarker(marker);
   _logAction?.('vlag', { colorKey }, marker);
 }
 function _clearSignalFlags(){
-  // Fix 275: verwijdert alle momenteel geladen vlaggetjes voor iedereen (gedeeld) — niet
-  // meer alleen lokaal wissen.
-  allMarkers.filter(m => m._meta?.type==='vlag').slice().forEach(m => {
+  // Fix 275: verwijdert vlaggetjes voor iedereen (gedeeld). Fix 329: alleen die van deze opsporing.
+  allMarkers.filter(m => m._meta?.type==='vlag' && _inActie(m._meta)).slice().forEach(m => {
     const id = m._meta?.id;
     deleteMarkerAndAssociations(m);
     if(id) deleteMarkerFromCloud(id);
@@ -162,7 +163,8 @@ function persistSearchCircle(circle){
   circle._savedLL = L.latLng(ll.lat, ll.lng);
   const doc = {
     id: m.id, lat: ll.lat, lng: ll.lng, radius: circle.getRadius(),
-    color: m.color || '#dc2626', by: m.by || null, date: m.date || null
+    color: m.color || '#dc2626', by: m.by || null, date: m.date || null,
+    actieId: m.actieId || null // Fix 329
   };
   if(_isDemoAccount()) doc.demo = true;
   saveSearchCircleToCloud(doc);
@@ -218,7 +220,8 @@ function _createSearchCircle(latlng){
   circle._meta = {
     id: genId('circle'), color:'#dc2626',
     by: auth.currentUser?.displayName || auth.currentUser?.email || null,
-    date: new Date().toISOString().slice(0,10)
+    date: new Date().toISOString().slice(0,10),
+    actieId: _actieId // Fix 329
   };
   allSearchCircles.push(circle);
   // Fix 278: op het moment van HANDMATIG aanmaken staat de laag altijd al op de kaart
@@ -234,7 +237,7 @@ function upsertSearchCircleFromCloud(doc){
   let c = allSearchCircles.find(x => x._meta?.id === doc.id);
   if(!c){
     c = L.circle([doc.lat, doc.lng], { radius: doc.radius||150, color: doc.color||'#dc2626', weight:3, fillOpacity:0.08, dashArray:'6 6' }).addTo(searchCircleGroup);
-    c._meta = { id: doc.id, color: doc.color||'#dc2626', by: doc.by||null, date: doc.date||null, demo: doc.demo===true };
+    c._meta = { id: doc.id, color: doc.color||'#dc2626', by: doc.by||null, date: doc.date||null, demo: doc.demo===true, actieId: doc.actieId||null };
     allSearchCircles.push(c);
     _bindSearchCircleContextMenu(c);
     // Fix 278: editing NIET meteen hier inschakelen — bij het laden vanuit Firestore
@@ -262,6 +265,7 @@ function upsertSearchCircleFromCloud(doc){
     }
     c._meta.color = doc.color||'#dc2626';
     c._meta.demo = doc.demo===true;
+    c._meta.actieId = doc.actieId||null; // Fix 329
   }
   _updateSearchCircleGroupVisibility();
 }
@@ -270,15 +274,153 @@ function deleteSearchCircleFromCloudLocal(id){
   if(c){ searchCircleGroup.removeLayer(c); allSearchCircles = allSearchCircles.filter(x=>x!==c); }
 }
 function _updateSearchCircleGroupVisibility(){
-  if(_trackingMode || _potFocusId){
+  if(_actieId){ // Fix 329: alleen tijdens een opsporingsactie, en alleen de cirkels van die actie
     searchCircleGroup.addTo(map);
-    // Fix 278: nu de laag zeker op de kaart staat, editing (opnieuw) inschakelen voor
-    // alle cirkels — ook degene die eerder (nog verborgen) vanuit Firestore geladen zijn.
-    allSearchCircles.forEach(c => _enableSearchCircleEditing(c));
+    // Fix 278: nu de laag zeker op de kaart staat, editing (opnieuw) inschakelen.
+    allSearchCircles.forEach(c => {
+      if(_inActie(c._meta)){ if(!searchCircleGroup.hasLayer(c)) searchCircleGroup.addLayer(c); _enableSearchCircleEditing(c); }
+      else { try{ c.pm?.disable(); }catch{} searchCircleGroup.removeLayer(c); }
+    });
   } else {
     allSearchCircles.forEach(c => { try{ c.pm?.disable(); }catch{} });
     map.removeLayer(searchCircleGroup);
   }
+}
+
+// ======================= Fix 329: opsporingsacties =======================
+// Een opsporingsactie start vanuit een lokpot en krijgt een datum en tijd (op één dag
+// kunnen er meerdere zijn). Vlaggetjes, vrijwilliger-pins en zoekcirkels horen bij één
+// actie en zijn alleen binnen die actie zichtbaar. Extra lokpotten kunnen aan de actie
+// worden toegevoegd. Afronden legt de uitkomst vast (voor de overzichten) en wist de
+// signalen van de actie. De opsporingsmodus (filter) toont alle zichtlijnen, geen signalen.
+const allActies = new Map();
+let _actieId = null;
+const ACTIE_MAX_POTS = 10;
+const ACTIE_RESULTS = { nest: 'Nest gevonden', geen_nest: 'Geen nest gevonden', gestopt: 'Gestopt zonder resultaat' };
+function _curActie(){ return _actieId ? (allActies.get(_actieId) || null) : null; }
+function _actiePotIds(){ const a = _curActie(); return a?.potIds?.length ? a.potIds : (_potFocusId ? [_potFocusId] : []); }
+function _inActie(meta){ return !!_actieId && meta?.actieId === _actieId; }
+function _myName(){ return String(_currentDisplayName || auth.currentUser?.displayName || auth.currentUser?.email || '').slice(0, 100); }
+function _fmtActieTime(iso){
+  try { const d = new Date(iso); if (isNaN(d)) return '';
+    return d.toLocaleDateString('nl-NL', { day:'numeric', month:'short' }) + ' ' + d.toLocaleTimeString('nl-NL', { hour:'2-digit', minute:'2-digit' });
+  } catch { return ''; }
+}
+function _saveActie(a){
+  const doc = { id: a.id, potIds: a.potIds.slice(0, ACTIE_MAX_POTS), startedAt: a.startedAt, startedBy: a.startedBy || '', open: a.open !== false };
+  ['closedAt', 'closedBy', 'result', 'nFlags', 'nPins', 'nCircles'].forEach(k => { if (a[k] !== undefined) doc[k] = a[k]; });
+  if (_isDemoAccount()) doc.demo = true;
+  saveActieToCloud(doc).catch(() => alert('Opslaan van de opsporing is mislukt. Controleer je verbinding en probeer het opnieuw.'));
+}
+function _openActieForPot(potId){
+  return [...allActies.values()]
+    .filter(a => a.open !== false && (a.potIds || []).includes(potId))
+    .sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)))[0] || null;
+}
+// Loopt er al een opsporing waar deze pot bij hoort? Dan doe je daaraan mee; anders start een nieuwe.
+function _startOrJoinActie(potId){
+  let a = _openActieForPot(potId);
+  if (!a) {
+    a = { id: genId('actie'), potIds: [potId], startedAt: new Date().toISOString(), startedBy: _myName(), open: true };
+    allActies.set(a.id, a);
+    if (canWrite()) _saveActie(a);
+  }
+  return a.id;
+}
+function upsertActieFromCloud(doc){
+  allActies.set(doc.id, { ...doc, potIds: Array.isArray(doc.potIds) ? doc.potIds.filter(x => typeof x === 'string') : [] });
+  if (doc.id !== _actieId) return;
+  if (doc.open === false) {
+    _setPotFocus(null);
+    alert('Deze opsporing is afgerond' + (doc.closedBy ? ' door ' + String(doc.closedBy).slice(0, 100) : '') + '.');
+    return;
+  }
+  _refreshActieView();
+}
+function deleteActieFromCloudLocal(id){
+  allActies.delete(id);
+  if (id === _actieId) _setPotFocus(null);
+}
+function _refreshActieView(){
+  applyFilters();
+  _updatePotFocusBanner();
+  _updateSearchCircleGroupVisibility();
+}
+function _actieSheet(title, intro){
+  document.getElementById('actie-sheet')?.remove();
+  const ov = document.createElement('div'); ov.id = 'actie-sheet';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:3000;background:rgba(15,23,42,.45);display:flex;align-items:flex-end;justify-content:center';
+  const card = document.createElement('div');
+  card.style.cssText = 'background:#fff;width:100%;max-width:440px;max-height:80dvh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));font-family:inherit';
+  const h = document.createElement('div'); h.style.cssText = 'font-weight:700;font-size:16px;margin-bottom:4px;color:#0f172a'; h.textContent = title;
+  const p = document.createElement('div'); p.style.cssText = 'font-size:13px;color:#64748b;margin-bottom:10px;line-height:1.4'; p.textContent = intro;
+  card.append(h, p); ov.appendChild(card);
+  ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+  document.body.appendChild(ov);
+  const btn = (label, primary, fn) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    b.style.cssText = 'width:100%;margin-top:8px;height:46px;border-radius:10px;font-weight:700;font-size:15px;cursor:pointer;'
+      + (primary ? 'border:0;background:#0aa879;color:#fff' : 'border:1px solid #cbd5e1;background:#fff;color:#334155');
+    b.addEventListener('click', fn); card.appendChild(b); return b;
+  };
+  return { ov, card, btn };
+}
+function _openActiePotsModal(){
+  const a = _curActie(); if (!a) return;
+  const { ov, card, btn } = _actieSheet('Lokpotten in deze opsporing',
+    'Vink een lokpot aan om hem aan deze opsporing toe te voegen. Je ziet dan ook zijn zichtlijnen. De dichtstbijzijnde potten staan bovenaan.');
+  const startM = allMarkers.find(m => m._meta?.type === 'lokpot' && m._meta.potId === a.potIds[0]);
+  const ref = startM ? startM.getLatLng() : null;
+  const pots = allMarkers.filter(m => m._meta?.type === 'lokpot' && m._meta.potId)
+    .map(m => ({ m, d: ref ? ref.distanceTo(m.getLatLng()) : 0 }))
+    .sort((x, y) => x.d - y.d).slice(0, 20);
+  pots.forEach(({ m, d }) => {
+    const pid = m._meta.potId, isStart = pid === a.potIds[0];
+    const inOther = !a.potIds.includes(pid) && [...allActies.values()].some(x => x.id !== a.id && x.open !== false && (x.potIds || []).includes(pid));
+    const row = document.createElement('label');
+    row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px solid #f1f5f9;font-size:14px;cursor:pointer;color:#1e293b';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.cssText = 'width:22px;height:22px;flex:none';
+    cb.checked = a.potIds.includes(pid); cb.disabled = isStart || inOther || !canWrite();
+    const dist = d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km';
+    const txt = document.createElement('span');
+    txt.textContent = (isStart ? 'Startpot' : 'Lokpot · ' + dist) + (m._meta.date ? ' · ' + m._meta.date : '') + (m._meta.by ? ' · ' + m._meta.by : '')
+      + (inOther ? ' (hoort bij een andere opsporing)' : '');
+    cb.addEventListener('change', () => {
+      const cur = _curActie(); if (!cur) { ov.remove(); return; }
+      if (cb.checked) {
+        if (cur.potIds.length >= ACTIE_MAX_POTS) { cb.checked = false; alert('Er kunnen maximaal ' + ACTIE_MAX_POTS + ' lokpotten in één opsporing.'); return; }
+        if (!cur.potIds.includes(pid)) cur.potIds = [...cur.potIds, pid];
+      } else cur.potIds = cur.potIds.filter(x => x !== pid);
+      _saveActie(cur); _refreshActieView();
+    });
+    row.append(cb, txt); card.appendChild(row);
+  });
+  btn('Klaar', true, () => ov.remove());
+}
+function _openActieCloseModal(){
+  const a = _curActie(); if (!a) return;
+  const { ov, btn } = _actieSheet('Opsporing afronden',
+    'Wat is de uitkomst? Daarna worden de vlaggetjes, pins en zoekcirkels van deze opsporing gewist. De uitkomst komt in het overzicht.');
+  Object.entries(ACTIE_RESULTS).forEach(([key, label], i) => btn(label, i === 0, () => { ov.remove(); _closeActie(key); }));
+  btn('Terug', false, () => ov.remove());
+}
+function _closeActie(result){
+  const a = _curActie(); if (!a) return;
+  const flags = allMarkers.filter(m => m._meta?.type === 'vlag' && m._meta.actieId === a.id);
+  const pins  = allMarkers.filter(m => m._meta?.type === 'vpin' && m._meta.actieId === a.id);
+  const circles = allSearchCircles.filter(c => c._meta?.actieId === a.id);
+  Object.assign(a, { open: false, closedAt: new Date().toISOString(), closedBy: _myName(), result,
+    nFlags: flags.length, nPins: pins.length, nCircles: circles.length });
+  [...flags, ...pins].forEach(m => { const id = m._meta?.id; deleteMarkerAndAssociations(m); if (id) deleteMarkerFromCloud(id); });
+  circles.forEach(c => {
+    try { c.pm?.disable(); } catch {}
+    searchCircleGroup.removeLayer(c);
+    allSearchCircles = allSearchCircles.filter(x => x !== c);
+    if (c._meta?.id) deleteSearchCircleFromCloud(c._meta.id);
+  });
+  _setPotFocus(null); // eerst de actie verlaten, dan pas opslaan (geen melding 'afgerond' aan jezelf)
+  _saveActie(a);
+  if (result === 'nest') alert('Opsporing afgerond. Vergeet niet het nest te melden met "' + TYPE_LABEL.nest + '".');
 }
 
 // Fix 274: klein invoervenster voor het nummer — voor het plaatsen van een NIEUWE
@@ -288,7 +430,7 @@ function _updateSearchCircleGroupVisibility(){
 function _openVpinNumberModal(latlng, existingMarker=null){
   const existing = document.getElementById('vpin-modal');
   if(existing) existing.remove();
-  const existingNums = allMarkers.filter(m=>m._meta?.type==='vpin' && m!==existingMarker).map(m=>m._meta.nummer).filter(n=>typeof n==='number');
+  const existingNums = allMarkers.filter(m=>m._meta?.type==='vpin' && m!==existingMarker && _inActie(m._meta)).map(m=>m._meta.nummer).filter(n=>typeof n==='number');
   const suggested = existingMarker ? (existingMarker._meta?.nummer ?? 1) : (existingNums.length ? Math.max(...existingNums)+1 : 1);
   const modal = document.createElement('div');
   modal.id = 'vpin-modal';
@@ -316,6 +458,7 @@ function _openVpinNumberModal(latlng, existingMarker=null){
         date: new Date().toISOString().slice(0,10),
         by: auth.currentUser?.displayName || auth.currentUser?.email || null
       });
+      marker._meta.actieId = _actieId; // Fix 329
       persistMarker(marker);
       _logAction?.('vpin', { nummer }, marker);
     }
@@ -1324,14 +1467,14 @@ function openMapContextMenu(latlng, x, y){
   // Fix 267/268: tijdens opsporingsmodus ÉN opsporing-bij-één-potje tonen we ALLEEN de
   // vlaggetjes-opties (om zendersignaal te markeren) i.p.v. de normale iconen — die zijn
   // toch al verborgen in beide gevallen.
-  if(_trackingMode || _potFocusId){
-    const hasFlags = allMarkers.some(m => m._meta?.type==='vlag');
+  if(_actieId){ // Fix 329: signalen alleen binnen een opsporingsactie
+    const hasFlags = allMarkers.some(m => m._meta?.type==='vlag' && _inActie(m._meta));
     // Fix 279: 'Dichtstbijzijnde cirkel verwijderen' toevoegen — direct op de cirkel zelf
     // lang-indrukken botst vaak met Geoman's eigen sleep/vergroot-handvatten (elke kleine
     // vingerbeweging tijdens het indrukken wordt dan als 'verslepen' geïnterpreteerd,
     // waardoor het contextmenu op de cirkel zelf onbetrouwbaar is). Dit werkt wel altijd.
     let nearestCircle = null, nearestDist = Infinity;
-    allSearchCircles.forEach(c => {
+    allSearchCircles.filter(c => _inActie(c._meta)).forEach(c => {
       const d = latlng.distanceTo(c.getLatLng());
       if(d < nearestDist){ nearestDist = d; nearestCircle = c; }
     });
@@ -1341,7 +1484,7 @@ function openMapContextMenu(latlng, x, y){
     <button data-flag="felgroen">🟢 Vlag: fel groen</button>
     <button data-flag="lichtgroen">🟢 Vlag: licht groen</button>
     <button data-flag="oranje">🟠 Vlag: oranje</button>
-    ${hasFlags ? '<button data-flag="clear">🗑️ Alle vlaggetjes wissen</button>' : ''}
+    ${hasFlags ? '<button data-flag="clear">🗑️ Vlaggetjes van deze opsporing wissen</button>' : ''}
     <button data-act="vpin">📍 Vrijwilliger-pin plaatsen</button>
     <button data-act="circle">⭕ Zoekcirkel plaatsen</button>
     ${circleDeleteBtn}`;
@@ -2562,7 +2705,8 @@ function persistMarker(marker){
     ruimer:m.ruimer||null, methode:m.methode||null, succes:m.succes||null,
     valtype:m.valtype||null, koninginnen:m.koninginnen!=null?m.koninginnen:null,
     photoUrl:m.photoUrl||null, photoPath:m.photoPath||null,
-    nummer:m.nummer!=null?m.nummer:null, colorKey:m.colorKey||null
+    nummer:m.nummer!=null?m.nummer:null, colorKey:m.colorKey||null,
+    actieId:m.actieId||null // Fix 329
   };
   if(_isDemoAccount()) doc.demo = true;
   if(!_SHARED_TYPES.includes(m.type)) _warnIfNotMySubarea(ll); // Fix 303
@@ -4255,9 +4399,10 @@ function _sectorsOverlap(sectorA, sectorB){
 // Geeft de set met line-id's terug die bij het focus-potje horen, óf een van diens eigen
 // zichtlijnen kruisen/tot op 100m passeren, óf waarvan de boog overlap heeft met een
 // boog van het focus-potje.
-function _computePotFocusLineIds(potId){
+function _computePotFocusLineIds(potIds){
   const ids = new Set();
-  const focusLines = allLines.filter(l => l._meta?.potId === potId);
+  const potSet = new Set(Array.isArray(potIds) ? potIds : [potIds]); // Fix 329: alle potten van de actie
+  const focusLines = allLines.filter(l => potSet.has(l._meta?.potId));
   focusLines.forEach(l => { if(l._meta?.id) ids.add(l._meta.id); });
   const focusSegs = focusLines.map(l => l.getLatLngs()).filter(ll => ll.length>=2).map(ll => [ll[0], ll[ll.length-1]]);
   const focusSectors = focusLines.map(l => l._sector).filter(Boolean);
@@ -4281,6 +4426,8 @@ function _computePotFocusLineIds(potId){
 }
 function _setPotFocus(potId){
   _potFocusId = potId;
+  _actieId = potId ? _startOrJoinActie(potId) : null; // Fix 329
+  document.getElementById('actie-sheet')?.remove();
   applyFilters();
   refreshZoomVisibility();
   _updatePotFocusBanner();
@@ -4296,13 +4443,23 @@ function _updatePotFocusBanner(){
   if(!banner){
     banner = document.createElement('div');
     banner.id = 'pot-focus-banner';
-    banner.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:900;'
-      + 'background:#0aa879;color:#fff;padding:9px 16px;border-radius:999px;font-size:13px;font-weight:600;'
-      + 'display:flex;align-items:center;gap:10px;box-shadow:0 3px 10px rgba(0,0,0,.25);white-space:nowrap';
-    banner.innerHTML = `<span>🎯 Opsporing actief</span><button id="pot-focus-stop" style="border:none;background:rgba(255,255,255,.25);color:#fff;border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer">Stoppen</button>`;
+    banner.style.cssText = 'position:fixed;top:calc(64px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:900;'
+      + 'background:#0aa879;color:#fff;padding:8px 12px;border-radius:14px;font-size:13px;font-weight:600;max-width:94vw;'
+      + 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;box-shadow:0 3px 10px rgba(0,0,0,.25)';
     document.body.appendChild(banner);
-    banner.querySelector('#pot-focus-stop').addEventListener('click', () => _setPotFocus(null));
   }
+  // Fix 329: datum/tijd van de actie, aantal potten, en knoppen Potten / Afronden / Stoppen
+  const a = _curActie(), n = _actiePotIds().length;
+  const t = document.createElement('span');
+  t.textContent = '🎯 Opsporing' + (a?.startedAt ? ' ' + _fmtActieTime(a.startedAt) : '') + (n > 1 ? ' · ' + n + ' potten' : '');
+  const mk = (label, fn) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    b.style.cssText = 'border:none;background:rgba(255,255,255,.25);color:#fff;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer';
+    b.addEventListener('click', fn); return b;
+  };
+  banner.replaceChildren(t, mk('＋ Potten', _openActiePotsModal));
+  if(canWrite()) banner.appendChild(mk('Afronden', _openActieCloseModal));
+  banner.appendChild(mk('Stoppen', () => _setPotFocus(null)));
 }
 
 // Fix 272: gedeeld door applyFilters() en refreshZoomVisibility() — voorheen had
@@ -4324,7 +4481,7 @@ function applyFilters(){
       // Fix 274/275: vrijwilliger-pin en signaal-vlaggetje zijn een uitzondering — die
       // zijn juist ALLEEN zichtbaar tijdens opsporingsmodus/potfocus, omgekeerd aan alle
       // andere iconen.
-      show = !!(_trackingMode || _potFocusId);
+      show = _inActie(meta); // Fix 329: alleen de signalen van de lopende opsporingsactie
     } else {
       show=!!f[meta.type];
       // Fix 252: geen losse _trackingMode-overrule meer nodig — opsporingsmodus zet de
@@ -4382,7 +4539,7 @@ function applyFilters(){
   const showLinesFilter = !!$('f_show_lines')?.checked;
   // Fix 264: bij actieve potfocus, vooraf berekenen welke lijnen getoond mogen worden
   // (eigen lijnen van het gefocuste potje + lijnen van andere potjes die er een kruisen).
-  const potFocusLineIds = _potFocusId ? _computePotFocusLineIds(_potFocusId) : null;
+  const potFocusLineIds = _potFocusId ? _computePotFocusLineIds(_actiePotIds()) : null;
   allLines.forEach(line=>{
     const meta=line._meta||{};
     let should = (_trackingMode ? showLinesFilter : (showLinesFilter && visiblePotIds.has(meta.potId))) && !_hiddenLineIds.has(meta.id);
@@ -4471,6 +4628,7 @@ function upsertMarkerFromCloud(doc){
       photoUrl: doc.photoUrl||null, photoPath: doc.photoPath||null,
       nummer: doc.nummer!=null ? doc.nummer : null,
       colorKey: doc.colorKey||null,
+      actieId: doc.actieId||null, // Fix 329
       demo: doc.demo === true,
       // Bron metadata
       source: doc.source||null, externalId: doc.externalId||null,
@@ -4535,6 +4693,7 @@ function upsertMarkerFromCloud(doc){
     m._meta.photoPath = doc.photoPath||null;
     m._meta.nummer = doc.nummer!=null ? doc.nummer : null;
     m._meta.colorKey = doc.colorKey||null;
+    m._meta.actieId = doc.actieId||null; // Fix 329
     m._meta.demo = doc.demo === true;
     m._meta.source = doc.source||null;
     m._meta.externalId = doc.externalId||null;
@@ -4820,7 +4979,9 @@ function activateScope(year, group, reload=false){
     onPolygonUpdate: upsertPolygonFromCloud,
     onPolygonDelete: deletePolygonFromCloudLocal,
     onSearchCircleUpdate: upsertSearchCircleFromCloud,
-    onSearchCircleDelete: deleteSearchCircleFromCloudLocal
+    onSearchCircleDelete: deleteSearchCircleFromCloudLocal,
+    onActieUpdate: upsertActieFromCloud, // Fix 329
+    onActieDelete: deleteActieFromCloudLocal
   });
   if(reload){
     // Eerst polygon labels verwijderen (zijn losse tooltips op de map)
@@ -4830,6 +4991,7 @@ function activateScope(year, group, reload=false){
     markersGroup.clearLayers(); linesGroup.clearLayers(); circlesGroup.clearLayers(); handlesGroup.clearLayers(); polygonsGroup.clearLayers();
     searchCircleGroup.clearLayers(); allSearchCircles=[]; // Fix 275
     allLines.forEach(l=>{ if(l._distLabel){ try{map.removeLayer(l._distLabel);}catch{} } });
+    allActies.clear(); _actieId = null; // Fix 329
     if(_potFocusId){ _potFocusId=null; document.getElementById('pot-focus-banner')?.remove(); _updateSimpleModeButtonVisibility(); } // Fix 264: focus is gebonden aan dit gebied/jaar
   allMarkers=[]; allLines=[]; allSectors=[];
   }
@@ -6275,6 +6437,25 @@ function addCount(c, type) {
 }
 function rowTotal(c) { return c.waarnemingen+c.lokpotten+c.nesten+c.geruimd+c.vallen; }
 
+// Fix 329: opsporingsacties in het overzicht (aantal, uitkomst, gemiddelde duur)
+function _emptyActieStats() { return { n:0, nest:0, geen_nest:0, gestopt:0, open:0, mins:0, nDur:0 }; }
+function _renderActieStats(list) {
+  if (!list.length) return '';
+  const fmtDur = (s) => { if (!s.nDur) return '\u2013'; const m = s.mins / s.nDur; return m >= 60 ? Math.floor(m / 60) + ' u ' + Math.round(m % 60) + ' min' : Math.round(m) + ' min'; };
+  const td = (v, b) => '<td style="text-align:center;padding:3px 4px;' + (b ? 'font-weight:700;' : '') + 'color:' + (v ? '#1e293b' : '#cbd5e1') + '">' + (v || '\u2013') + '</td>';
+  const row = (label, x, bold) => '<tr style="border-bottom:1px solid #f1f5f9' + (bold ? ';background:#f8fafc' : '') + '"><td style="padding:3px 4px;' + (bold ? 'font-weight:700' : '') + '">' + escHtml(label) + '</td>'
+    + td(x.n, bold) + td(x.nest, bold) + td(x.geen_nest, bold) + td(x.gestopt, bold) + td(x.open, bold)
+    + '<td style="text-align:center;padding:3px 4px;color:#475569">' + fmtDur(x) + '</td></tr>';
+  let h = '<div style="margin-top:14px;margin-bottom:4px;font-size:12px;font-weight:700;color:#1e293b">🎯 Opsporingsacties</div>'
+    + '<table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr style="border-bottom:2px solid #e2e8f0;color:#94a3b8">'
+    + '<th style="text-align:left;padding:3px 4px">Gebied</th><th style="padding:3px 4px">Acties</th><th style="padding:3px 4px">Nest gevonden</th>'
+    + '<th style="padding:3px 4px">Geen nest</th><th style="padding:3px 4px">Gestopt</th><th style="padding:3px 4px">Loopt nog</th><th style="padding:3px 4px">Gem. duur</th></tr></thead><tbody>';
+  const tot = _emptyActieStats();
+  list.forEach(x => { h += row(x.zone, x, false); Object.keys(tot).forEach(k => { tot[k] += x[k]; }); });
+  if (list.length > 1) h += row('Totaal', tot, true);
+  return h + '</tbody></table>';
+}
+
 function renderCountCells(c) {
   const v = (n, col) => '<td style="text-align:center;padding:3px 4px;color:' + (n?col:'#cbd5e1') + '">' + (n||'\u2013') + '</td>';
   return v(c.waarnemingen,'#cc2222') + v(c.lokpotten,'#2d6b50') + v(c.nesten,'#334466') + v(c.geruimd,'#1a7a40') + v(c.vallen,'#8b6030');
@@ -6314,15 +6495,33 @@ async function loadReport(days, targetId = 'report-content', excludeGbif = false
 
     let totAll = emptyCount();
     let anyData = false;
+    const actieStats = []; // Fix 329
 
     for (const zone of zones) {
       const base = 'maps/' + year + '/' + zone + '/data';
 
       // Polygonen en markers parallel ophalen
-      const [markerSnap, polySnap] = await Promise.all([
+      const [markerSnap, polySnap, actieSnap] = await Promise.all([
         getDocs(collection(_db, base, 'markers')),
-        getDocs(collection(_db, base, 'polygons'))
+        getDocs(collection(_db, base, 'polygons')),
+        getDocs(collection(_db, base, 'acties')).catch(() => null) // Fix 329
       ]);
+      // Fix 329: opsporingsacties in deze periode (op startdatum)
+      const ac = _emptyActieStats();
+      actieSnap?.forEach(d => {
+        const x = d.data();
+        if (x.demo === true) return;
+        const day = String(x.startedAt || '').slice(0, 10);
+        if (isToday ? day !== todayStr : (dateFrom && day && day < dateFrom)) return;
+        ac.n++;
+        if (x.open !== false) ac.open++;
+        else if (Object.hasOwn(ACTIE_RESULTS, x.result)) ac[x.result]++;
+        if (x.open === false && x.closedAt && x.startedAt) {
+          const mins = (new Date(x.closedAt) - new Date(x.startedAt)) / 60000;
+          if (mins > 0 && mins < 24 * 60) { ac.mins += mins; ac.nDur++; }
+        }
+      });
+      if (ac.n) actieStats.push({ zone, ...ac });
 
       // Markers filteren op periode en optioneel GBIF uitsluiten
       const markers = [];
@@ -6399,7 +6598,7 @@ async function loadReport(days, targetId = 'report-content', excludeGbif = false
     }
 
     if (!anyData) {
-      el.innerHTML = '<span style="color:#94a3b8;font-size:12px">Geen gegevens in deze periode.</span>';
+      el.innerHTML = '<span style="color:#94a3b8;font-size:12px">Geen meldingen in deze periode.</span>' + _renderActieStats(actieStats);
       return;
     }
 
@@ -6408,7 +6607,7 @@ async function loadReport(days, targetId = 'report-content', excludeGbif = false
       ${renderCountCells(totAll)}
     </tr>`;
     html += '</tbody></table>';
-    el.innerHTML = HDR + html;
+    el.innerHTML = HDR + html + _renderActieStats(actieStats);
 
   } catch(e) {
     console.warn('[rapport] fout:', e);
