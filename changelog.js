@@ -1,4 +1,4 @@
-// changelog.js — Fix 331 — HoornaarZoeken
+// changelog.js — Fix 332 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 332', date: '2026-12-21',
+    category: 'Kaart',
+    text: 'Opsporing duidelijker: compacte balk "Opsporing gestart", de potten van de actie staan op de kaart, en bij Potten zie je adres en aantal zichtlijnen'
+  },
   {
     version: 'Fix 331', date: '2026-12-21',
     category: 'Filter',
