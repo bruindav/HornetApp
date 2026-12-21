@@ -1,4 +1,4 @@
-// app-core.js — Fix 337
+// app-core.js — Fix 338
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -435,7 +435,7 @@ function _logZender(potId, state){
 // Fix 333: knoppen in het menu van een lokpot, afhankelijk van de lopende opsporing
 function _potActieButtons(pid, isFocused){
   const a = _curActie();
-  if(!_potFocusId || !a) return `<button data-act="pot_focus">🎯 Opsporing starten hier</button>`;
+  if(!_potFocusId || !a) return `<button data-act="pot_focus">🎯 Opsporing starten hier</button><button data-act="pot_acties">🕓 Opsporingsacties van deze pot</button>`; // Fix 338
   if(pid === a.potIds[0]) return (canWrite() ? _zenderButtons() : '') + `<button data-act="pot_focus">🎯 Opsporing stoppen</button>`;
   if(a.potIds.includes(pid)) return canWrite() ? _zenderButtons() + `<button data-act="actie_remove">➖ Uit deze opsporing halen</button>` : '';
   const inOther = [...allActies.values()].some(x => x.id !== a.id && x.open !== false && (x.potIds || []).includes(pid));
@@ -512,12 +512,14 @@ function _openActiePotsModal(){
   btn('Klaar — toon op de kaart', true, () => { ov.remove(); _zoomToActiePots(); });
 }
 // Fix 337: overzicht van lopende en de laatst afgeronde opsporingsactie, met 'Actie vervolgen'
-function _openActieOverview(){
-  const all = [...allActies.values()].filter(a => a && a.startedAt)
+function _openActieOverview(potId){
+  // Fix 338: met potId alleen de acties waar deze lokpot bij hoort(de)
+  const all = [...allActies.values()].filter(a => a && a.startedAt && (!potId || (a.potIds || []).includes(potId)))
     .sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
   const open = all.filter(a => a.open !== false);
   const lastClosed = all.find(a => a.open === false);
-  const { ov, card, btn } = _actieSheet('Opsporingsacties',
+  const { ov, card, btn } = _actieSheet(potId ? 'Opsporingsacties van deze lokpot' : 'Opsporingsacties',
+    (potId && !all.length) ? 'Deze lokpot heeft dit jaar nog geen opsporingsacties. Start er een door de pot ingedrukt te houden en "Opsporing starten hier" te kiezen.' :
     open.length ? 'Lopende acties staan bovenaan. Met "Actie vervolgen" doe je weer mee: je ziet dan de vlaggetjes, pins, cirkels en zenderhoornaar van die actie.'
                 : 'Er loopt nu geen opsporing. Start een nieuwe door een lokpot ingedrukt te houden en "Opsporing starten hier" te kiezen.');
   const potExists = (pid) => allMarkers.some(m => m._meta?.type === 'lokpot' && m._meta.potId === pid);
@@ -1485,6 +1487,15 @@ function _renderPotStatus(marker, beforeEl){
   } else { act.disabled = true; relCb.disabled = true; }
   draw();
   box.append(h, act, actInfo, rel, relInfo);
+  // Fix 338: opsporingsacties van deze pot opvragen (en eventueel vervolgen)
+  if (m.potId) {
+    const n = [...allActies.values()].filter(a => (a.potIds || []).includes(m.potId)).length;
+    const ab = document.createElement('button'); ab.type = 'button'; ab.className = 'pm-pot-act';
+    ab.textContent = '🕓 Opsporingsacties van deze pot' + (n ? ' (' + n + ')' : '');
+    ab.style.cssText = 'margin-top:8px;border-color:#0aa879;color:#047857';
+    ab.addEventListener('click', () => { document.getElementById('pm-cancel')?.click(); _openActieOverview(m.potId); });
+    box.appendChild(ab);
+  }
   beforeEl.appendChild(box); // Fix 321: beforeEl is het vak #pm-slot-status
 }
 function getIconForMarker(meta, zoomOverride){
@@ -1758,6 +1769,8 @@ function openMarkerContextMenu(marker, x, y){
         openPropModal({ type: marker._meta.type, init: {...marker._meta, _latlng: marker.getLatLng()}, onSave:(vals)=>{ applyPropsToMarker(marker, vals); persistMarker(marker); }});
       } else if(act==='new_line'){
         startSightLine(marker);
+      } else if(act==='pot_acties'){ // Fix 338
+        _openActieOverview(marker._meta?.potId);
       } else if(act==='zender_terug' || act==='zender_weg'){ // Fix 335
         _logZender(marker._meta?.potId, act==='zender_terug' ? 'terug' : 'weg');
       } else if(act==='actie_add' || act==='actie_remove'){ // Fix 333

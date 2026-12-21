@@ -1,4 +1,4 @@
-// changelog.js — Fix 337 — HoornaarZoeken
+// changelog.js — Fix 338 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 338', date: '2026-12-21',
+    category: 'Kaart',
+    text: 'Bij een lokpot: Opsporingsacties van deze pot bekijken en een lopende actie vervolgen (tik op de pot of houd hem ingedrukt)'
+  },
   {
     version: 'Fix 337', date: '2026-12-21',
     category: 'Kaart',
