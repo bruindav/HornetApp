@@ -1,4 +1,4 @@
-// app-core.js — Fix 329
+// app-core.js — Fix 331
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -4286,6 +4286,7 @@ function _setTrackingMode(on){
       const backup = JSON.parse(localStorage.getItem(TRACKING_MODE_BACKUP_KEY) || '{}');
       TRACKING_MODE_IDS.forEach(id => { const el=$(id); if(el && id in backup) el.checked = backup[id]; });
     } catch {}
+    try { localStorage.removeItem(TRACKING_MODE_BACKUP_KEY); } catch {} // Fix 331
   }
   _syncFilterModalFromState(); // filtermenu-vinkjes meteen bijwerken als dat open/aangemaakt is
   applyFilters();
@@ -4589,6 +4590,9 @@ const FILTER_STATE_KEY = 'hornetapp_filter_state';
 const FILTER_STATE_IDS = ['f_type_hoornaar','f_type_nest','f_type_nest_geruimd','f_type_lokpot',
   'f_type_val','f_show_lines','f_show_polygons','f_poly_outline'];
 function _saveFilterState(){
+  // Fix 331: niet opslaan zolang de opsporingsmodus aan staat — die zet tijdelijk alle
+  // iconen uit. Werd dat opgeslagen, dan bleven na herstarten alle meldingen verborgen.
+  if(_trackingMode) return;
   try {
     const state = {};
     FILTER_STATE_IDS.forEach(id => { const el=$(id); if(el) state[id]=el.checked; });
@@ -4602,6 +4606,14 @@ function _restoreFilterState(){
     if(!raw) return;
     const state = JSON.parse(raw);
     FILTER_STATE_IDS.forEach(id => { const el=$(id); if(el && id in state) el.checked = !!state[id]; });
+    // Fix 331: stond de opsporingsmodus aan toen de app werd afgesloten (of bijgewerkt), dan
+    // de stand van vóór de opsporingsmodus terugzetten — de opsporingsmodus zelf start altijd uit.
+    const backupRaw = localStorage.getItem(TRACKING_MODE_BACKUP_KEY);
+    if(backupRaw){
+      const backup = JSON.parse(backupRaw) || {};
+      TRACKING_MODE_IDS.forEach(id => { const el=$(id); if(el && id in backup) el.checked = !!backup[id]; });
+      localStorage.removeItem(TRACKING_MODE_BACKUP_KEY);
+    }
     const slider = $('f_period_slider');
     if(slider && state.f_period_slider != null){
       slider.value = state.f_period_slider;
