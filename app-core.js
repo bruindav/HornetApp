@@ -1,4 +1,4 @@
-// app-core.js — Fix 336
+// app-core.js — Fix 337
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -377,7 +377,9 @@ function _zenderButtons(){
 // laatste zendermelding voor deze pot in een lopende opsporing (of null)
 function _zenderState(potId){
   let best = null;
-  for (const a of allActies.values()) {
+  // Fix 337: alleen zichtbaar zolang jij in de opsporing zit (daarna verborgen)
+  const cur = _curActie();
+  for (const a of (cur ? [cur] : [])) {
     if (a.open === false || !(a.potIds || []).includes(potId)) continue;
     for (const e of (a.zenderLog || [])) {
       if (e && e.potId === potId && (e.state === 'terug' || e.state === 'weg') && (!best || String(e.at) > String(best.at))) best = e;
@@ -509,6 +511,63 @@ function _openActiePotsModal(){
   });
   btn('Klaar — toon op de kaart', true, () => { ov.remove(); _zoomToActiePots(); });
 }
+// Fix 337: overzicht van lopende en de laatst afgeronde opsporingsactie, met 'Actie vervolgen'
+function _openActieOverview(){
+  const all = [...allActies.values()].filter(a => a && a.startedAt)
+    .sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
+  const open = all.filter(a => a.open !== false);
+  const lastClosed = all.find(a => a.open === false);
+  const { ov, card, btn } = _actieSheet('Opsporingsacties',
+    open.length ? 'Lopende acties staan bovenaan. Met "Actie vervolgen" doe je weer mee: je ziet dan de vlaggetjes, pins, cirkels en zenderhoornaar van die actie.'
+                : 'Er loopt nu geen opsporing. Start een nieuwe door een lokpot ingedrukt te houden en "Opsporing starten hier" te kiezen.');
+  const potExists = (pid) => allMarkers.some(m => m._meta?.type === 'lokpot' && m._meta.potId === pid);
+  const cardFor = (a) => {
+    const box = document.createElement('div');
+    box.style.cssText = 'border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-top:8px;display:flex;flex-direction:column;gap:4px';
+    const h = document.createElement('div'); h.style.cssText = 'font-weight:700;font-size:14px;color:#0f172a';
+    const n = (a.potIds || []).length;
+    h.textContent = '🎯 ' + _fmtActieTime(a.startedAt) + ' · ' + n + (n === 1 ? ' pot' : ' potten');
+    const l2 = document.createElement('div'); l2.style.cssText = 'font-size:12px;color:#64748b';
+    l2.textContent = 'Gestart door ' + (a.startedBy || 'onbekend');
+    const l3 = document.createElement('div'); l3.style.cssText = 'font-size:13px;font-weight:600;color:' + (a.open === false ? '#475569' : '#047857');
+    l3.textContent = a.open === false
+      ? 'Afgerond: ' + (ACTIE_RESULTS[a.result] || 'onbekend') + (a.closedAt ? ' (' + _fmtActieTime(a.closedAt) + ')' : '')
+      : (a.id === _actieId ? 'Loopt — je doet mee' : 'Loopt nog');
+    box.append(h, l2, l3);
+    const last = (a.zenderLog || []).filter(e => e && (e.state === 'terug' || e.state === 'weg'))
+      .sort((x, y) => String(y.at).localeCompare(String(x.at)))[0];
+    if (last) {
+      const l4 = document.createElement('div'); l4.style.cssText = 'font-size:12px;color:#334155';
+      const t = new Date(last.at); const tt = isNaN(t) ? '' : t.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+      l4.textContent = (last.state === 'terug' ? '📡 Zenderhoornaar terug op de pot ' : '🛫 Zenderhoornaar vertrokken ') + tt;
+      box.appendChild(l4);
+    }
+    if (a.open !== false && a.id !== _actieId) {
+      const pid = (a.potIds || []).find(potExists);
+      const b = document.createElement('button'); b.type = 'button';
+      b.textContent = pid ? 'Actie vervolgen' : 'Lokpotten van deze actie bestaan niet meer';
+      b.disabled = !pid;
+      b.style.cssText = 'margin-top:6px;height:42px;border:0;border-radius:8px;font-weight:700;font-size:14px;cursor:pointer;background:' + (pid ? '#0aa879' : '#cbd5e1') + ';color:#fff';
+      b.addEventListener('click', () => {
+        ov.remove();
+        _actieId = null; _potFocusId = null;
+        const start = (a.potIds || []).includes(a.potIds[0]) && potExists(a.potIds[0]) ? a.potIds[0] : pid;
+        _setPotFocus(start);
+        _zoomToActiePots();
+      });
+      box.appendChild(b);
+    }
+    card.appendChild(box);
+  };
+  open.forEach(cardFor);
+  if (lastClosed) {
+    const t = document.createElement('div'); t.style.cssText = 'font-size:12px;font-weight:700;color:#64748b;margin-top:14px';
+    t.textContent = 'Laatst afgerond'; card.appendChild(t);
+    cardFor(lastClosed);
+  }
+  btn('Sluiten', false, () => ov.remove());
+}
+
 function _openActieCloseModal(){
   const a = _curActie(); if (!a) return;
   const { ov, btn } = _actieSheet('Opsporing afronden',
@@ -2156,6 +2215,9 @@ function openFilterModal(){
             <span>🎯</span><span>Opsporingsmodus (alleen zichtlijnen)</span>
           </button>
           <div style="font-size:10px;color:#94a3b8;margin-top:-2px">Verbergt alle iconen én polygonen, toont alleen zichtlijnen. Alleen bij jou (lokaal).</div>
+          <button id="fm_actie_overview_btn" type="button" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #a7f3d0;background:#ecfdf5;color:#047857;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px">
+            <span>🕓</span><span>Laatste opsporingsacties</span>
+          </button>
 
           <div style="border-top:1px solid #e2e8f0;margin-top:4px;padding-top:12px">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
@@ -2206,6 +2268,7 @@ function openFilterModal(){
     });
     // Opsporingsmodus — Fix 251: verhuisd van de zijbalk naar hier, het is feitelijk een filter
     modal.querySelector('#fm_tracking_mode_btn').addEventListener('click', () => _setTrackingMode(!_trackingMode));
+    modal.querySelector('#fm_actie_overview_btn').addEventListener('click', () => { _closeFilterModal(); _openActieOverview(); }); // Fix 337
     modal.addEventListener('click', e=>{ if(e.target===modal) _closeFilterModal(); });
   }
   // Sync huidige staat naar modal
