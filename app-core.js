@@ -482,7 +482,7 @@ function initMap(){
     };
     // Aktiveer kompas zodra locatieknop aangeklikt wordt
     document.addEventListener('click', e => {
-      if (e.target === _locBtnEl) requestCompass();
+      if (_locBtnEl && _locBtnEl.contains(e.target)) requestCompass(); // Fix 327
     }, { once: false });
   }
 

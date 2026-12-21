@@ -1,4 +1,4 @@
-// changelog.js — Fix 326 — HoornaarZoeken
+// changelog.js — Fix 327 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 327', date: '2026-12-21',
+    category: 'Beheer',
+    text: 'Iemand uitnodigen: in Beheer › Gebruikers staat de link om je aan te melden, met knoppen Delen en Kopiëren. iPhone: bovenbalk niet meer onder de klok'
+  },
   {
     version: 'Fix 326', date: '2026-12-21',
     category: 'Uiterlijk',
