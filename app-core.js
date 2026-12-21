@@ -1,4 +1,4 @@
-// app-core.js — Fix 321
+// app-core.js — Fix 322
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -588,12 +588,13 @@ function initMap(){
   // Fix 303: de vorige aanpak zocht workingLayer._markers, maar die bestaat alleen in de
   // bewerk-modus; tijdens tekenen geeft Geoman het nieuwe hoekpunt mee als ev.marker.
   // Het eerste punt wordt rood en krijgt een rode rand, zodat je ziet waar je moet tikken.
+  // Fix 322: een geplaatst punt (niet het rode eerste punt) haal je weg door er twee keer op te tikken.
   map.on('pm:drawstart', ({ workingLayer, shape }) => {
     if (!workingLayer || (shape && shape !== 'Polygon')) return;
+    const d = map.pm.Draw.Polygon;
     let first = null;
-    workingLayer.on('pm:vertexadded', (ev) => {
-      if (first) return;
-      first = ev.marker || null;
+    const paintFirst = (mk) => {
+      first = mk || null;
       const paint = () => {
         const el = first?.getElement?.();
         if (!el) return;
@@ -601,6 +602,37 @@ function initMap(){
         el.title = 'Eerste punt — tik hier om de vorm te sluiten';
       };
       paint(); setTimeout(paint, 0);
+    };
+    const removeVertex = (mk) => {
+      try {
+        const markers = d._markers || [];
+        const mi = markers.indexOf(mk);
+        if (mi <= 0) return;                               // eerste punt: tikken = vorm sluiten
+        if (mi === markers.length - 1) { d._removeLastVertex(); return; }
+        const coords = d._layer.getLatLngs();
+        const ci = coords.indexOf(mk.getLatLng());
+        if (ci < 0) return;
+        coords.splice(ci, 1);
+        d._layer._latlngInfo?.splice(ci, 1);
+        d._layer.setLatLngs(coords);
+        markers.splice(mi, 1);
+        d._layerGroup.removeLayer(mk);
+        d._syncHintLine?.();
+        d._setTooltipText?.();
+        d._change?.(d._layer.getLatLngs());
+      } catch (err) { console.warn('[draw] punt weghalen mislukt'); }
+    };
+    workingLayer.on('pm:vertexadded', (ev) => {
+      const mk = ev.marker; if (!mk) return;
+      if (!first) { paintFirst(mk); return; }
+      let lastTap = 0;
+      mk.on('click', (e) => {
+        if (e?.originalEvent) L.DomEvent.stop(e.originalEvent);
+        const now = Date.now();
+        if (now - lastTap < 450) { lastTap = 0; removeVertex(mk); }
+        else lastTap = now;
+      });
+      const el = mk.getElement?.(); if (el) el.title = 'Tik twee keer om dit punt weg te halen';
     });
   });
   // Create polygonen → initialiseren + opslaan naar cloud
@@ -619,17 +651,18 @@ function initMap(){
   // Kaart‑click/contextmenu → nieuw‑icoon menu (alleen wanneer niet aan het tekenen)
   let drawing=false;
   map.on('pm:drawstart',()=>{ drawing=true; if(_editingPoly) _endPolyEdit(true);
+    _setShapeMode(true); // Fix 322: al het andere uit tijdens tekenen
     // Fix 305: vaste hulpregel boven de Geoman-knoppen (pointer-events uit, zit nooit in de weg)
     document.getElementById('hz-draw-hint')?.remove();
     const h=document.createElement('div'); h.id='hz-draw-hint'; h.className='hz-poly-hint';
-    h.textContent='Tik de hoekpunten aan · sluit af op het rode punt of ✓ Klaar';
+    h.textContent='Tik de hoekpunten aan · 2× tikken op een punt = weghalen · sluit af op het rode punt of ✓ Klaar';
     document.body.appendChild(h);
   });
-  map.on('pm:drawend', ()=>{ drawing=false; document.getElementById('hz-draw-hint')?.remove(); });
+  map.on('pm:drawend', ()=>{ drawing=false; document.getElementById('hz-draw-hint')?.remove(); if(!_editingPoly) _setShapeMode(false); });
   // Desktop: contextmenu (rechtermuisknop)
   map.on('contextmenu', e=>{
     if(shouldDebounce()) return;
-    if(drawing) return;
+    if(drawing || _inShapeMode()) return;
     openMapContextMenu(e.latlng, e.originalEvent?.clientX||0, e.originalEvent?.clientY||0);
   });
 
@@ -642,7 +675,7 @@ function initMap(){
                y: e.originalEvent?.touches?.[0]?.clientY ?? e.originalEvent?.clientY ?? 0 };
     clearTimeout(_lpTimer);
     _lpTimer = setTimeout(() => {
-      if (!_lpMoved && !drawing && !shouldDebounce()) {
+      if (!_lpMoved && !drawing && !_inShapeMode() && !shouldDebounce()) {
         openMapContextMenu(_lpLatLng, _lpXY.x, _lpXY.y);
       }
     }, 600);
@@ -1250,6 +1283,7 @@ function positionMenu(el, x, y){
 function escClose(e){ if(e.key==='Escape') closeContextMenu(); }
 function closeContextMenuOnce(){ closeContextMenu(); }
 function openMapContextMenu(latlng, x, y){
+  if (_inShapeMode()) return; // Fix 322
   if(!canWrite()) return;  // volunteer mag iconen plaatsen, pending/andere niet
   closeContextMenu();
   if(!_inArea(latlng)){ _showAreaBlocked(); return; } // Fix 304
@@ -1324,6 +1358,7 @@ function openMapContextMenu(latlng, x, y){
   document.addEventListener('click',closeContextMenuOnce,true);
 }
 function openMarkerContextMenu(marker, x, y){
+  if (_inShapeMode()) return; // Fix 322
   closeContextMenu(); const isLokpot=(marker._meta||{}).type==='lokpot';
   const isVpin=(marker._meta||{}).type==='vpin';
   const isFocused = isLokpot && _potFocusId === marker._meta?.potId;
@@ -1394,6 +1429,7 @@ function openMarkerContextMenu(marker, x, y){
   document.addEventListener('keydown',escClose); document.addEventListener('click',closeContextMenuOnce,true);
 }
 function openLineContextMenu(line, x, y){
+  if (_inShapeMode()) return; // Fix 322
   closeContextMenu();
   const note = line._meta?.note || '';
   const isHidden = _hiddenLineIds.has(line._meta?.id);
@@ -1517,6 +1553,7 @@ async function _renderComments(markerId, beforeEl){
   load();
 }
 function openPropModal({type, init={}, onSave, readOnly=false}){
+  if (_inShapeMode()) return; // Fix 322: niet tijdens tekenen of vorm bewerken
   const modalEl2 = document.getElementById('prop-modal');
   if(!modalEl2){ console.warn('[UI] prop-modal ontbreekt'); return; }
   const pmDate2   = document.getElementById('pm-date');
@@ -2238,6 +2275,7 @@ function attachMarkerPopup(marker){
   marker.unbindTooltip();
   marker.on('click', (e)=>{
     L.DomEvent.stopPropagation(e);
+    if (_inShapeMode()) return; // Fix 322: tijdens tekenen geen meldingen openen
     const isImport = m.source === 'GBIF' || m.source === 'waarneming.nl';
     // Klik toont eigenschappen altijd — bewerkbaar alleen via contextmenu "Eigenschappen"
     openPropModal({
@@ -3774,6 +3812,9 @@ function _showSubareaToast(msg){
 // Fix 305: vorm bewerken met een vaste knoppenbalk (✓ Klaar / ✕ Stop). Er is maar één
 // deelgebied tegelijk in bewerking; na Klaar of Stop verdwijnen de hoekpunt-bolletjes.
 let _editingPoly = null, _editingOrig = null;
+// Fix 322: tijdens tekenen/bewerken van een vorm staat de rest van de app uit (zie app.css .hz-shape-mode)
+function _setShapeMode(on){ document.body.classList.toggle('hz-shape-mode', !!on); }
+function _inShapeMode(){ return document.body.classList.contains('hz-shape-mode'); }
 function _cloneLatLngs(ll){ return Array.isArray(ll) ? ll.map(_cloneLatLngs) : L.latLng(ll.lat, ll.lng); }
 function _startPolyEdit(layer){
   if(!canEdit() || !layer?.pm) return;
@@ -3782,6 +3823,7 @@ function _startPolyEdit(layer){
   _editingPoly = layer;
   _editingOrig = _cloneLatLngs(layer.getLatLngs());
   layer.pm.enable();
+  _setShapeMode(true); // Fix 322
   const endOnDbl = (ev) => {
     if (!_pointInPolygonLayer(ev.latlng, layer)) return; // Fix 208: dubbelklik binnen de vorm = klaar
     if (ev.originalEvent) L.DomEvent.preventDefault(ev.originalEvent);
@@ -3792,12 +3834,13 @@ function _startPolyEdit(layer){
   _showPolyBar([
     { txt: '✓ Klaar', fn: () => _endPolyEdit(true) },
     { txt: '✕ Stop',  fn: () => _endPolyEdit(false) }
-  ], 'Versleep de bolletjes · tik daarna op ✓ Klaar');
+  ], 'Versleep de bolletjes · lang indrukken op een bolletje = weghalen · tik daarna op ✓ Klaar');
 }
 function _endPolyEdit(save){
   const layer = _editingPoly; if(!layer) return;
   _editingPoly = null;
   try { layer.pm.disable(); } catch {}
+  _setShapeMode(false); // Fix 322
   if(layer._pmEndEditHandler){ map.off('dblclick', layer._pmEndEditHandler); layer._pmEndEditHandler = null; }
   _hidePolyBar();
   if(save){ persistPolygon(layer); _logPoly(layer, 'Vorm aangepast'); }
@@ -3837,6 +3880,7 @@ function persistPolygon(layer){
 }
 // ======================= Unified contextmenu =======================
 function openUnifiedContextMenu(opts){
+  if (_inShapeMode()) return; // Fix 322
   closeContextMenu();
   const el=document.createElement('div'); el.className='ctx-menu';
   let html='';

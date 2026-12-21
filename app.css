@@ -312,3 +312,18 @@ button { margin-right: .5rem; }
 .pm-seg input:checked + span { background: #0aa879; border-color: #0aa879; color: #fff; }
 .pm-seg input:focus-visible + span { outline: 3px solid #93c5fd; outline-offset: 2px; }
 .pm-seg input:disabled + span { cursor: default; opacity: .8; }
+
+/* ===== Fix 322: tijdens tekenen of vorm bewerken staat al het andere uit ===== */
+body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middle),
+body.hz-shape-mode .leaflet-overlay-pane .leaflet-interactive,
+body.hz-shape-mode .leaflet-popup-pane,
+body.hz-shape-mode .leaflet-tooltip { pointer-events: none !important; }
+body.hz-shape-mode header button,
+body.hz-shape-mode #sidebar-collapse-btn,
+body.hz-shape-mode aside.sidebar,
+body.hz-shape-mode #sw-return-fab,
+body.hz-shape-mode .leaflet-pm-toolbar .button-container:not(.active),
+body.hz-shape-mode .leaflet-control-container .leaflet-control:not(.leaflet-pm-toolbar):not(.leaflet-control-zoom):not(.leaflet-control-attribution) {
+  pointer-events: none !important; opacity: .35; filter: grayscale(1);
+}
+body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middle) { opacity: .55; }
