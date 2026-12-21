@@ -1,4 +1,4 @@
-// changelog.js — Fix 336 — HoornaarZoeken
+// changelog.js — Fix 337 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 337', date: '2026-12-21',
+    category: 'Kaart',
+    text: 'Zenderlabels en hoornaars alleen zichtbaar tijdens de opsporing. Nieuw in het filter: Laatste opsporingsacties, met Actie vervolgen'
+  },
   {
     version: 'Fix 336', date: '2026-12-21',
     category: 'Kaart',
