@@ -1,4 +1,4 @@
-// changelog.js — Fix 332 — HoornaarZoeken
+// changelog.js — Fix 333 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 333', date: '2026-12-21',
+    category: 'Kaart',
+    text: 'Opsporing: startpot heeft een ster, lokpotten tot 500 m staan licht op de kaart en voeg je toe via ingedrukt houden'
+  },
   {
     version: 'Fix 332', date: '2026-12-21',
     category: 'Kaart',
