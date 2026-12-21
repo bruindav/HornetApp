@@ -390,7 +390,7 @@ function _zenderBadgeHtml(potId){
   const d = new Date(e.at); if (isNaN(d)) return '';
   const t = d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
   return e.state === 'terug'
-    ? `<span class="hz-zender-sit" aria-hidden="true">${IMG.hoornaar_small}</span><span class="hz-zender-badge hz-zender-terug">📡 terug ${t}</span>` // Fix 336: hoornaar zit op de pot
+    ? `<span class="hz-zender-sit" aria-hidden="true">${IMG.hoornaar_zit}</span><span class="hz-zender-badge hz-zender-terug">📡 terug ${t}</span>` // Fix 336: hoornaar zit op de pot
     : `<span class="hz-zender-badge hz-zender-weg">🛫 weg ${t}</span>`;
 }
 // Fix 336: wegvliegende hoornaar op de (nieuwste) zichtlijn van een pot waarvan de
