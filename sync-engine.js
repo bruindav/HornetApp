@@ -1,4 +1,4 @@
-// sync-engine.js — Fix 329
+// sync-engine.js — Fix 340
 // Firestore sync voor HornetApp
 // Wijziging t.o.v. Fix 12: zoneId wordt nu automatisch meegegeven
 // aan alle saveDoc-aanroepen, zodat Firestore rules canWriteZone() correct
@@ -8,7 +8,7 @@ import { app, auth } from './firebase.js';
 import {
   getFirestore,
   collection, doc,
-  setDoc, deleteDoc,
+  setDoc, deleteDoc, updateDoc, arrayUnion, increment, // Fix 340
   onSnapshot,
   query, where, limit, getDocs, addDoc, writeBatch, // Fix 310/315: reacties
   serverTimestamp
@@ -131,6 +131,11 @@ export function saveLineToCloud(data) {
   return saveDoc('lines', data.id, { ...data, zoneId: data.zoneId || _group });
 }
 export function deleteLineFromCloud(id) { return deleteDocument('lines', id); }
+// Fix 340: koninginnen in een val +1/−1 — regel aan het logboek toevoegen en teller ophogen,
+// allebei atomair (meerdere mensen tegelijk gaat goed)
+export function addValCatch(id, entry) {
+  return updateDoc(doc(db, _base, 'markers', id), { catchLog: arrayUnion(entry), koninginnen: increment(entry.delta) });
+}
 
 // ======================= Sectors =======================
 export function saveSectorToCloud(data) {

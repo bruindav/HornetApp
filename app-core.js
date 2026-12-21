@@ -1,4 +1,4 @@
-// app-core.js — Fix 338
+// app-core.js — Fix 340
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -62,7 +62,7 @@ const _NO_EDIT_MSG = '🔒 Je kunt alleen je eigen meldingen wijzigen of verwijd
 import {
   setActiveScope,
   listenToCloudChanges,
-  saveMarkerToCloud, deleteMarkerFromCloud, patchMarkerInCloud,
+  saveMarkerToCloud, deleteMarkerFromCloud, patchMarkerInCloud, addValCatch,
   saveLineToCloud, deleteLineFromCloud,
   saveSectorToCloud, deleteSectorFromCloud,
   savePolygonToCloud, deletePolygonFromCloud, patchPolygonInCloud,
@@ -594,6 +594,73 @@ function _closeActie(result){
   _setPotFocus(null); // eerst de actie verlaten, dan pas opslaan (geen melding 'afgerond' aan jezelf)
   _saveActie(a);
   if (result === 'nest') alert('Opsporing afgerond. Vergeet niet het nest te melden met "' + TYPE_LABEL.nest + '".');
+}
+
+// ======================= Fix 340: val — type met icoon, koninginnen +1/−1 =======================
+const VAL_TYPES = [['glazen pot', 'Glazen pot', '🫙'], ['ahembriox', 'Ahembriox', '🧪'], ['anders', 'Anders', '❓']];
+function _renderValtypeIcons(readOnly){
+  const box = document.getElementById('pm-valtype-icons'); const sel = document.getElementById('pm-valtype');
+  if (!box || !sel) return;
+  const draw = () => {
+    box.replaceChildren();
+    VAL_TYPES.forEach(([val, label, icon]) => {
+      const on = sel.value === val;
+      const b = document.createElement('button'); b.type = 'button'; b.disabled = !!readOnly;
+      b.style.cssText = 'flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;'
+        + (on ? 'border:2px solid #0aa879;background:#ecfdf5;color:#047857' : 'border:2px solid #e2e8f0;background:#fff;color:#334155') + (readOnly && !on ? ';opacity:.45' : '');
+      const i = document.createElement('span'); i.style.fontSize = '26px'; i.textContent = icon;
+      const t = document.createElement('span'); t.textContent = label;
+      b.append(i, t);
+      b.addEventListener('click', () => { sel.value = on ? '' : val; draw(); });
+      box.appendChild(b);
+    });
+  };
+  draw();
+}
+function _renderValCatch(marker, slot){
+  document.getElementById('pm-valcatch')?.remove();
+  const m = marker?._meta; if (!m || m.type !== 'val' || !m.id || !slot) return;
+  const box = document.createElement('section'); box.id = 'pm-valcatch'; box.className = 'pm-sec';
+  const h = document.createElement('div'); h.className = 'pm-sec-h'; h.textContent = '👑 Koninginnen gevangen';
+  const row = document.createElement('div'); row.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:18px;margin:6px 0';
+  const mk = (txt) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt;
+    b.style.cssText = 'width:64px;height:52px;border-radius:12px;border:2px solid #0aa879;background:#fff;color:#047857;font-size:20px;font-weight:800;cursor:pointer'; return b; };
+  const minus = mk('−1'), plus = mk('+1');
+  const num = document.createElement('div'); num.style.cssText = 'font-size:40px;font-weight:800;min-width:60px;text-align:center;color:#0f172a';
+  row.append(minus, num, plus);
+  const list = document.createElement('div'); list.style.cssText = 'display:flex;flex-direction:column;gap:4px;max-height:150px;overflow:auto;margin-top:4px';
+  const myName = () => (_currentDisplayName || '').slice(0, 100);
+  const draw = () => {
+    const total = Number(m.koninginnen) || 0;
+    num.textContent = String(total);
+    minus.disabled = total <= 0 || !canWrite(); plus.disabled = !canWrite();
+    minus.style.opacity = minus.disabled ? '.4' : '1';
+    list.replaceChildren();
+    const log = (Array.isArray(m.catchLog) ? m.catchLog : []).filter(e => e && (e.delta === 1 || e.delta === -1))
+      .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    if (!log.length) { const e = document.createElement('div'); e.className = 'pm-hint'; e.textContent = 'Nog geen vangsten gemeld.'; list.appendChild(e); }
+    log.forEach(e => {
+      const r = document.createElement('div'); r.style.cssText = 'font-size:12px;color:#334155;display:flex;gap:8px';
+      const d = document.createElement('span'); d.style.cssText = 'color:#64748b;min-width:118px'; d.textContent = _fmtWhen(e.at) || '';
+      const v = document.createElement('span'); v.style.cssText = 'font-weight:700;min-width:22px;color:' + (e.delta > 0 ? '#047857' : '#b91c1c'); v.textContent = e.delta > 0 ? '+1' : '−1';
+      const w = document.createElement('span'); w.textContent = String(e.by || '').slice(0, 100);
+      r.append(d, v, w); list.appendChild(r);
+    });
+  };
+  const change = async (delta) => {
+    const total = Number(m.koninginnen) || 0;
+    if (delta < 0 && total <= 0) return;
+    const entry = { at: new Date().toISOString(), by: myName(), delta };
+    const before = { koninginnen: m.koninginnen, catchLog: m.catchLog };
+    m.koninginnen = total + delta; m.catchLog = [...(Array.isArray(m.catchLog) ? m.catchLog : []), entry];
+    draw();
+    try { await addValCatch(m.id, entry); _logAction('val', { note: (delta > 0 ? '+1' : '−1') + ' koningin' }, marker); }
+    catch { Object.assign(m, before); draw(); alert('Opslaan is niet gelukt. Probeer het later opnieuw.'); }
+  };
+  plus.addEventListener('click', () => change(1)); minus.addEventListener('click', () => change(-1));
+  draw();
+  box.append(h, row, list);
+  slot.appendChild(box);
 }
 
 // Fix 274: klein invoervenster voor het nummer — voor het plaatsen van een NIEUWE
@@ -2026,6 +2093,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
     const pmKoninginnen  = document.getElementById('pm-koninginnen');
     if(pmValtype)     pmValtype.value     = init.valtype     || '';
     if(pmKoninginnen) pmKoninginnen.value = init.koninginnen != null ? init.koninginnen : '';
+    _renderValtypeIcons(readOnly); // Fix 340
   }
   // Kleur verbergen (is voor polygonen, niet iconen)
   if(pmColorRow) pmColorRow.classList.add('hidden');
@@ -2110,6 +2178,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
   }
   hintEl.textContent = (ro && !isImportMarker && canWrite()) ? '✏️ Lang indrukken op het icoon om te wijzigen' : '';
   _renderPotStatus(type === 'lokpot' && init.id ? allMarkers.find(x => x._meta?.id === init.id) : null, document.getElementById('pm-slot-status')); // Fix 318/321
+  _renderValCatch(type === 'val' && init.id ? allMarkers.find(x => x._meta?.id === init.id) : null, document.getElementById('pm-slot-status')); // Fix 340
   _renderComments(init.id && !isImportMarker ? init.id : null, document.getElementById('pm-slot-comments')); // Fix 310/321
   modalEl2.querySelector('.pm-body')?.scrollTo?.(0, 0);
   // Modal tonen
@@ -2691,7 +2760,7 @@ function applyPropsToMarker(marker, vals){
   }
   if(m.type==='val'){
     if(vals.valtype)           m.valtype=vals.valtype;         else delete m.valtype;
-    if(vals.koninginnen!=null) m.koninginnen=vals.koninginnen; else delete m.koninginnen;
+    // Fix 340: koninginnen worden alleen via het blok +1/−1 bijgewerkt (niet via het formulier)
   }
   if(m.type==='vpin'){
     if(vals.nummer!=null) m.nummer=vals.nummer; else delete m.nummer;
@@ -2912,7 +2981,7 @@ function persistMarker(marker){
     potId:m.potId||null, note:m.note||null, sender:m.sender||null,
     nesttype:m.nesttype||null,
     ruimer:m.ruimer||null, methode:m.methode||null, succes:m.succes||null,
-    valtype:m.valtype||null, koninginnen:m.koninginnen!=null?m.koninginnen:null,
+    valtype:m.valtype||null, // Fix 340: koninginnen/catchLog niet meer meesturen (eigen atomaire teller)
     photoUrl:m.photoUrl||null, photoPath:m.photoPath||null,
     nummer:m.nummer!=null?m.nummer:null, colorKey:m.colorKey||null,
     actieId:m.actieId||null // Fix 329
@@ -4871,6 +4940,7 @@ function upsertMarkerFromCloud(doc){
       nesttype: doc.nesttype||null,
       ruimer: doc.ruimer||null, methode: doc.methode||null, succes: doc.succes||null,
       valtype: doc.valtype||null, koninginnen: doc.koninginnen!=null ? doc.koninginnen : null,
+      catchLog: Array.isArray(doc.catchLog) ? doc.catchLog : [], // Fix 340
       photoUrl: doc.photoUrl||null, photoPath: doc.photoPath||null,
       nummer: doc.nummer!=null ? doc.nummer : null,
       colorKey: doc.colorKey||null,
@@ -4935,6 +5005,7 @@ function upsertMarkerFromCloud(doc){
     m._meta.succes = doc.succes||null;
     m._meta.valtype = doc.valtype||null;
     m._meta.koninginnen = doc.koninginnen!=null ? doc.koninginnen : null;
+    m._meta.catchLog = Array.isArray(doc.catchLog) ? doc.catchLog : []; // Fix 340
     m._meta.photoUrl = doc.photoUrl||null;
     m._meta.photoPath = doc.photoPath||null;
     m._meta.nummer = doc.nummer!=null ? doc.nummer : null;
@@ -6010,7 +6081,7 @@ function _swRenderDetailAantal(body) {
 }
 function _swRenderDetailValtype(body) {
   body.appendChild(_swTitle('Wat voor val heb je geplaatst?'));
-  [['glazen pot', 'Glazen pot', '🫙'], ['ahembriox', 'Ahembriox', '🧪'], ['anders', 'Anders', '❓']].forEach(([val, label, icon]) => {
+  VAL_TYPES.forEach(([val, label, icon]) => { // Fix 340: gedeelde lijst
     body.appendChild(_swBigButton(label, icon, () => { _sw.detail.valtype = val; _swGoto('note'); }));
   });
 }
