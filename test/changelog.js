@@ -15,7 +15,7 @@ const CHANGELOG = [
   {
     version: 'Fix 322', date: '2026-12-21',
     category: 'Verbetering',
-    text: 'Deelgebied tekenen: tijdens tekenen en vorm aanpassen staat de rest van de kaart uit, en een geplaatst punt haal je weg door er twee keer op te tikken'
+    text: 'Deelgebied tekenen: actiebalk bovenin (naam, kleur, coördinator, vrijwilligers, kopie, verwijderen), na het sluiten direct punten verschuiven, rest van de kaart uit tijdens tekenen, punt weghalen met 2× tikken'
   },
   {
     version: 'Fix 321', date: '2026-12-21',
