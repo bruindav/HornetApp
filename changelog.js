@@ -1,4 +1,4 @@
-// changelog.js — Fix 335 — HoornaarZoeken
+// changelog.js — Fix 336 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 336', date: '2026-12-21',
+    category: 'Kaart',
+    text: 'Opsporing: is de zenderhoornaar terug, dan zit er een hoornaar op de pot; is hij vertrokken, dan vliegt er een hoornaar langs de zichtlijn'
+  },
   {
     version: 'Fix 335', date: '2026-12-21',
     category: 'Kaart',
