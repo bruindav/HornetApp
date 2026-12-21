@@ -1,4 +1,4 @@
-// app-core.js — Fix 334
+// app-core.js — Fix 335
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -309,6 +309,7 @@ function _fmtActieTime(iso){
 function _saveActie(a){
   const doc = { id: a.id, potIds: a.potIds.slice(0, ACTIE_MAX_POTS), startedAt: a.startedAt, startedBy: a.startedBy || '', open: a.open !== false };
   ['closedAt', 'closedBy', 'result', 'nFlags', 'nPins', 'nCircles'].forEach(k => { if (a[k] !== undefined) doc[k] = a[k]; });
+  if (Array.isArray(a.zenderLog)) doc.zenderLog = a.zenderLog.slice(-200); // Fix 335
   if (_isDemoAccount()) doc.demo = true;
   saveActieToCloud(doc).catch(() => alert('Opslaan van de opsporing is mislukt. Controleer je verbinding en probeer het opnieuw.'));
 }
@@ -328,7 +329,9 @@ function _startOrJoinActie(potId){
   return a.id;
 }
 function upsertActieFromCloud(doc){
-  allActies.set(doc.id, { ...doc, potIds: Array.isArray(doc.potIds) ? doc.potIds.filter(x => typeof x === 'string') : [] });
+  allActies.set(doc.id, { ...doc, potIds: Array.isArray(doc.potIds) ? doc.potIds.filter(x => typeof x === 'string') : [],
+    zenderLog: Array.isArray(doc.zenderLog) ? doc.zenderLog : [] });
+  refreshAllMarkerIcons(); // Fix 335: zenderstatus op de lokpot voor iedereen
   if (doc.id !== _actieId) return;
   if (doc.open === false) {
     _setPotFocus(null);
@@ -366,12 +369,42 @@ function _actieSheet(title, intro){
   };
   return { ov, card, btn };
 }
+// Fix 335: gezenderde hoornaar terug op de pot / weer vertrokken — per pot, in de actie
+function _zenderButtons(){
+  return `<button data-act="zender_terug">📡 Zenderhoornaar is terug op de pot</button>`
+       + `<button data-act="zender_weg">🛫 Zenderhoornaar is vertrokken</button>`;
+}
+// laatste zendermelding voor deze pot in een lopende opsporing (of null)
+function _zenderState(potId){
+  let best = null;
+  for (const a of allActies.values()) {
+    if (a.open === false || !(a.potIds || []).includes(potId)) continue;
+    for (const e of (a.zenderLog || [])) {
+      if (e && e.potId === potId && (e.state === 'terug' || e.state === 'weg') && (!best || String(e.at) > String(best.at))) best = e;
+    }
+  }
+  return best;
+}
+function _zenderBadgeHtml(potId){
+  const e = _zenderState(potId); if (!e) return '';
+  const d = new Date(e.at); if (isNaN(d)) return '';
+  const t = d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  return e.state === 'terug'
+    ? `<span class="hz-zender-badge hz-zender-terug">📡 terug ${t}</span>`
+    : `<span class="hz-zender-badge hz-zender-weg">🛫 weg ${t}</span>`;
+}
+function _logZender(potId, state){
+  const cur = _curActie(); if (!cur || !potId) return;
+  cur.zenderLog = [...(cur.zenderLog || []), { potId, state, at: new Date().toISOString(), by: _myName() }].slice(-200);
+  _saveActie(cur); _refreshActieView();
+}
+
 // Fix 333: knoppen in het menu van een lokpot, afhankelijk van de lopende opsporing
 function _potActieButtons(pid, isFocused){
   const a = _curActie();
   if(!_potFocusId || !a) return `<button data-act="pot_focus">🎯 Opsporing starten hier</button>`;
-  if(pid === a.potIds[0]) return `<button data-act="pot_focus">🎯 Opsporing stoppen</button>`;
-  if(a.potIds.includes(pid)) return canWrite() ? `<button data-act="actie_remove">➖ Uit deze opsporing halen</button>` : '';
+  if(pid === a.potIds[0]) return (canWrite() ? _zenderButtons() : '') + `<button data-act="pot_focus">🎯 Opsporing stoppen</button>`;
+  if(a.potIds.includes(pid)) return canWrite() ? _zenderButtons() + `<button data-act="actie_remove">➖ Uit deze opsporing halen</button>` : '';
   const inOther = [...allActies.values()].some(x => x.id !== a.id && x.open !== false && (x.potIds || []).includes(pid));
   if(inOther) return `<div style="font-size:12px;color:#64748b;padding:6px 10px">Hoort bij een andere opsporing</div>`;
   return canWrite() ? `<button data-act="actie_add">➕ Toevoegen aan deze opsporing</button>` : '';
@@ -1370,12 +1403,16 @@ function getIconForMarker(meta, zoomOverride){
   const pb = _potBadge(meta); // Fix 318: 🔥 veel activiteit (laatste 3 dagen) · 👍 betrouwbare hoornaar
   // Fix 333: gouden ster op de lokpot van waaruit de opsporing loopt
   const isStart = meta?.type === 'lokpot' && !!_potFocusId && _curActie()?.potIds?.[0] === meta.potId;
-  const key = [meta?.type || 'pending', band, meta?.aantal, meta?.nummer, meta?.colorKey, meta?.demo ? 1 : 0, pb, isStart ? 'S' : ''].join('|');
+  const zb = meta?.type === 'lokpot' && meta.potId ? _zenderBadgeHtml(meta.potId) : ''; // Fix 335
+  const key = [meta?.type || 'pending', band, meta?.aantal, meta?.nummer, meta?.colorKey, meta?.demo ? 1 : 0, pb, isStart ? 'S' : '', zb].join('|');
   let ic = _iconCache.get(key);
   if (!ic) {
     ic = _buildIconForMarker(meta, zoom);
     if (pb && ic?.options?.html != null && band !== 'M' && band !== 'T') {
       ic = L.divIcon({ ...ic.options, html: ic.options.html + `<span class="hz-pot-badge" aria-hidden="true">${pb}</span>`, className: (ic.options.className || '') + ' hz-pot-has-badge' });
+    }
+    if (zb && ic?.options?.html != null && band !== 'M') {
+      ic = L.divIcon({ ...ic.options, html: ic.options.html + zb });
     }
     if (isStart && ic?.options?.html != null) {
       ic = L.divIcon({ ...ic.options, html: ic.options.html + '<span class="hz-actie-star" title="Startpot van de opsporing">⭐</span>' });
@@ -1630,6 +1667,8 @@ function openMarkerContextMenu(marker, x, y){
         openPropModal({ type: marker._meta.type, init: {...marker._meta, _latlng: marker.getLatLng()}, onSave:(vals)=>{ applyPropsToMarker(marker, vals); persistMarker(marker); }});
       } else if(act==='new_line'){
         startSightLine(marker);
+      } else if(act==='zender_terug' || act==='zender_weg'){ // Fix 335
+        _logZender(marker._meta?.potId, act==='zender_terug' ? 'terug' : 'weg');
       } else if(act==='actie_add' || act==='actie_remove'){ // Fix 333
         const cur = _curActie(); const pid = marker._meta?.potId;
         if(cur && pid){
