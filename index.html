@@ -33,7 +33,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="msapplication-TileColor" content="#0f172a" />
     <meta name="msapplication-TileImage" content="./icons/icon-144x144.png" />
-    <link rel="stylesheet" href="./app.css?v=319" />
+    <link rel="stylesheet" href="./app.css?v=321" />
     <link rel="stylesheet" href="./admin.css?v=311" />
 
     <!-- Leaflet & Geoman (volgorde is belangrijk)
@@ -253,27 +253,25 @@
 
       <!-- Properties modal -->
       <!-- Icoon eigenschappen modal -->
-      <div id="prop-modal" class="hidden" role="dialog" aria-modal="true" style="position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.4);z-index:9600">
-        <div style="background:#fff;padding:20px;border-radius:10px;min-width:300px;max-width:380px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,.25)">
-          <h3 id="pm-title" style="margin:0 0 16px;font-size:15px"></h3>
-          <!-- Adres (reverse geocode) -->
-          <div id="pm-address-row" style="font-size:12px;color:#64748b;margin-bottom:10px;min-height:16px">
-            <span id="pm-address">📍 adres ophalen…</span>
+      <!-- Fix 321: eigenschappenvenster overzichtelijker — vaste kop en knoppen, blokken, zenderactie onderaan -->
+      <div id="prop-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="pm-title">
+        <div class="pm-card">
+          <div class="pm-head">
+            <div class="pm-head-t">
+              <h3 id="pm-title"></h3>
+              <div id="pm-address-row"><span id="pm-address">📍 adres ophalen…</span></div>
+            </div>
           </div>
-          <div class="grid">
-            <label style="font-size:13px">Datum <input id="pm-date" type="date" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px"/></label>
-            <label style="font-size:13px">Door <input id="pm-by" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px"/></label>
-            <div class="only-hoornaar">
-              <label style="font-size:13px">Aantal <input id="pm-amount" type="number" min="0" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px"/></label>
-            </div>
-            <div id="pm-sender-row" style="display:none">
-              <label style="font-size:13px;display:flex;align-items:center;gap:10px;padding:6px 0">
-                Goed voor zenderactie?
-                <label style="display:flex;align-items:center;gap:4px;font-weight:normal"><input type="radio" name="pm-sender" id="pm-sender-ja" value="ja"/> Ja</label>
-                <label style="display:flex;align-items:center;gap:4px;font-weight:normal"><input type="radio" name="pm-sender" id="pm-sender-nee" value="nee" checked/> Nee</label>
-              </label>
-            </div>
-
+          <div class="pm-body grid">
+            <section class="pm-sec">
+              <div class="pm-sec-h">📋 Gegevens</div>
+              <div class="pm-two">
+                <label class="pm-lbl">Datum <input id="pm-date" type="date" class="pm-inp"/></label>
+                <label class="pm-lbl">Door <input id="pm-by" class="pm-inp" maxlength="100"/></label>
+              </div>
+              <div class="only-hoornaar">
+                <label class="pm-lbl">Aantal <input id="pm-amount" type="number" min="0" class="pm-inp"/></label>
+              </div>
             <!-- Nest gevonden: nesttype -->
             <div id="pm-nesttype-row" style="display:none;margin-top:8px">
               <label style="font-size:13px;display:block">Nesttype
@@ -322,18 +320,20 @@
               </label>
             </div>
 
-            <label id="pm-note-row" style="font-size:13px;display:block">
-              Opmerking <textarea id="pm-note" maxlength="5000" rows="3" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;resize:vertical;font-family:inherit;font-size:13px" placeholder="Bijv. hoogte nest, gedrag..."></textarea>
-            </label>
-            <div id="pm-photo-row" style="font-size:13px">
-              <div style="margin-bottom:4px">Foto <span style="font-weight:normal;color:#94a3b8;font-size:11px">(zichtbaar voor alle vrijwilligers — liever geen mensen/kentekens in beeld)</span></div>
-              <div id="pm-photo-preview" style="display:none;margin-bottom:6px">
-                <img id="pm-photo-img" style="max-width:100%;max-height:180px;border-radius:8px;border:1px solid #e2e8f0;display:block"/>
+              <label id="pm-note-row" class="pm-lbl">
+                Opmerking <textarea id="pm-note" maxlength="5000" rows="2" class="pm-inp pm-ta" placeholder="Bijv. hoogte nest, gedrag..."></textarea>
+              </label>
+              <div id="pm-photo-row">
+                <div id="pm-photo-preview" style="display:none">
+                  <img id="pm-photo-img" alt="Foto bij deze melding"/>
+                </div>
+                <div class="pm-photo-btns">
+                  <label class="pm-photo-pick">📷 Foto kiezen<input id="pm-photo-input" type="file" accept="image/*"/></label>
+                  <button id="pm-photo-remove" type="button" style="display:none">Foto verwijderen</button>
+                </div>
+                <div class="pm-hint">Iedereen in het gebied ziet de foto. Liever geen mensen of kentekens.</div>
+                <div id="pm-photo-status" class="pm-hint"></div>
               </div>
-              <input id="pm-photo-input" type="file" accept="image/*" style="font-size:12px"/>
-              <button id="pm-photo-remove" type="button" style="display:none;margin-left:6px;padding:4px 9px;border:1px solid #fca5a5;border-radius:5px;background:#fff;color:#dc2626;font-size:11px;cursor:pointer">Foto verwijderen</button>
-              <div id="pm-photo-status" style="font-size:11px;color:#94a3b8;margin-top:3px"></div>
-            </div>
             <!-- Broninfo — alleen zichtbaar bij geïmporteerde waarnemingen -->
             <div id="pm-source-block" style="display:none;margin-top:8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:7px;padding:10px;font-size:12px">
               <div style="font-weight:600;color:#475569;margin-bottom:6px">📡 Brongegevens (alleen lezen)</div>
@@ -342,10 +342,26 @@
             <label id="pm-color-row" class="hidden" style="font-size:13px;display:flex;align-items:center;gap:8px">
               Kleur gebied <input id="pm-color" type="color" style="width:48px;height:32px;border:1px solid #cbd5e1;border-radius:5px;cursor:pointer;padding:2px"/>
             </label>
-            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
-              <button id="pm-cancel" style="padding:7px 14px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer">Annuleren</button>
-              <button id="pm-save" style="padding:7px 14px;border:0;border-radius:6px;background:#0aa879;color:#fff;font-weight:600;cursor:pointer">Opslaan</button>
-            </div>
+            </section>
+
+            <!-- Fix 318/321: bij een bestaande lokpot 'Hoe gaat het bij deze pot?' (na de gegevens) -->
+            <div id="pm-slot-status"></div>
+
+            <!-- Fix 310: reacties -->
+            <div id="pm-slot-comments"></div>
+
+            <!-- Fix 321: zenderactie altijd onderaan (alleen lokpot) -->
+            <section id="pm-sender-row" class="pm-sec pm-sender" style="display:none">
+              <div class="pm-sec-h">📡 Goed voor een zenderactie?</div>
+              <div class="pm-seg" role="radiogroup" aria-label="Goed voor zenderactie">
+                <label><input type="radio" name="pm-sender" id="pm-sender-nee" value="nee" checked/><span>Nee</span></label>
+                <label><input type="radio" name="pm-sender" id="pm-sender-ja" value="ja"/><span>Ja</span></label>
+              </div>
+            </section>
+          </div>
+          <div class="pm-foot">
+            <button id="pm-cancel" type="button">Annuleren</button>
+            <button id="pm-save" type="button">Opslaan</button>
           </div>
         </div>
       </div>
@@ -376,8 +392,8 @@
     </section>
 
     <!-- App entry (auth-gated) -->
-    <script src="./changelog.js?v=320"></script>
-    <script type="module" src="./main.js?v=610r21f319"></script>
+    <script src="./changelog.js?v=321"></script>
+    <script type="module" src="./main.js?v=610r21f321"></script>
 
     <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
     <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">

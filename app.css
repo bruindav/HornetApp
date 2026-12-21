@@ -268,3 +268,47 @@ button { margin-right: .5rem; }
 #sw-help { background: #fff; border: 0; color: #0aa879; width: 40px; height: 40px; border-radius: 20px; font-size: 20px; font-weight: 800; cursor: pointer; flex: none; }
 .sw-hint { background: #0f172a; color: #fff; border-radius: 14px; padding: 14px 16px; font-size: 17px; line-height: 1.5; }
 .sw-hint button { margin-top: 10px; min-height: 40px; padding: 0 16px; border-radius: 10px; border: 0; background: #0aa879; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+
+/* ===== Fix 321: eigenschappenvenster — vaste kop/knoppen, blokken ===== */
+#prop-modal { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.45); z-index: 9600; padding: 12px; }
+#prop-modal .pm-card { background: #fff; border-radius: 16px; width: 100%; max-width: 420px; max-height: calc(100dvh - 24px); display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0,0,0,.3); overflow: hidden; }
+#prop-modal .pm-head { padding: 14px 18px 10px; border-bottom: 1px solid #e2e8f0; flex: none; }
+#prop-modal .pm-head h3 { margin: 0; font-size: 19px; color: #0f172a; }
+#prop-modal #pm-address-row { font-size: 13px; color: #64748b; margin-top: 2px; min-height: 16px; }
+#prop-modal .pm-body { padding: 12px 14px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 12px; -webkit-overflow-scrolling: touch; }
+#prop-modal .pm-foot { flex: none; display: flex; gap: 10px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid #e2e8f0; background: #fff; }
+#prop-modal .pm-foot button { flex: 1; min-height: 48px; border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer; }
+#pm-cancel { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; }
+#pm-save { border: 0; background: #0aa879; color: #fff; }
+#pm-slot-status:empty, #pm-slot-comments:empty { display: none; }
+.pm-sec { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.pm-sec-h { font-size: 14px; font-weight: 700; color: #334155; }
+.pm-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pm-lbl { font-size: 13px; color: #475569; display: flex; flex-direction: column; gap: 3px; }
+.pm-inp { width: 100%; box-sizing: border-box; min-height: 42px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; background: #fff; font-family: inherit; color: #0f172a; }
+.pm-inp:disabled { background: #f1f5f9; color: #475569; opacity: 1 !important; }
+.pm-ta { min-height: 60px; resize: vertical; }
+.pm-hint { font-size: 12px; color: #64748b; line-height: 1.35; }
+.pm-hint:empty { display: none; }
+.pm-edit-hint { text-align: center; }
+#prop-modal .pm-sec select, #prop-modal .pm-sec input[type=number], #prop-modal .pm-sec input:not([type]) { min-height: 42px; border-radius: 10px !important; font-size: 15px; box-sizing: border-box; }
+#pm-photo-row { display: flex; flex-direction: column; gap: 6px; }
+#pm-photo-img { max-width: 100%; max-height: 180px; border-radius: 10px; border: 1px solid #e2e8f0; display: block; }
+.pm-photo-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.pm-photo-pick { display: inline-flex; align-items: center; min-height: 42px; padding: 0 14px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font-size: 15px; font-weight: 600; color: #0f172a; cursor: pointer; }
+.pm-photo-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+#pm-photo-remove { min-height: 42px; padding: 0 12px; border: 1px solid #fca5a5; border-radius: 10px; background: #fff; color: #dc2626; font-size: 14px; cursor: pointer; }
+/* lokpotstatus */
+.pm-pot { background: #fff7ed; border-color: #fed7aa; }
+.pm-pot-act { min-height: 50px; border-radius: 12px; border: 2px solid #f97316; background: #fff; color: #9a3412; font-size: 16px; font-weight: 700; cursor: pointer; text-align: left; padding: 8px 12px; }
+.pm-pot-act:disabled { opacity: .6; cursor: default; }
+.pm-pot-rel { display: flex; align-items: center; gap: 10px; min-height: 50px; border-radius: 12px; border: 1px solid #cbd5e1; background: #fff; padding: 8px 12px; cursor: pointer; font-size: 15px; font-weight: 600; color: #0f172a; }
+.pm-pot-rel input { width: 24px; height: 24px; accent-color: #0aa879; flex: none; }
+/* zenderactie: twee grote keuzeknoppen */
+.pm-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pm-seg label { position: relative; }
+.pm-seg input { position: absolute; opacity: 0; inset: 0; }
+.pm-seg span { display: flex; align-items: center; justify-content: center; min-height: 46px; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; font-size: 16px; font-weight: 600; color: #334155; cursor: pointer; }
+.pm-seg input:checked + span { background: #0aa879; border-color: #0aa879; color: #fff; }
+.pm-seg input:focus-visible + span { outline: 3px solid #93c5fd; outline-offset: 2px; }
+.pm-seg input:disabled + span { cursor: default; opacity: .8; }

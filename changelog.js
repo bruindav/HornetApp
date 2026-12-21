@@ -1,4 +1,4 @@
-// changelog.js — Fix 320 — HoornaarZoeken
+// changelog.js — Fix 321 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 321', date: '2026-12-21',
+    category: 'Verbetering',
+    text: 'Venster van een melding overzichtelijker: vaste kop en knoppen, blokken (pot-status, gegevens, reacties) en zenderactie onderaan'
+  },
   {
     version: 'Fix 320', date: '2026-12-20',
     category: 'Bugfix',

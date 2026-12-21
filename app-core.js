@@ -1,4 +1,4 @@
-// app-core.js — Fix 319
+// app-core.js — Fix 321
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -1076,17 +1076,16 @@ function _fmtWhen(iso){
 function _renderPotStatus(marker, beforeEl){
   document.getElementById('pm-potstatus')?.remove();
   const m = marker?._meta; if (!m || m.type !== 'lokpot' || !m.id || !beforeEl) return;
-  const box = document.createElement('div'); box.id = 'pm-potstatus';
-  box.style.cssText = 'border-top:1px solid #e2e8f0;padding-top:10px;margin-top:6px;display:flex;flex-direction:column;gap:8px';
-  const h = document.createElement('div'); h.style.cssText = 'font-size:13px;font-weight:600;color:#334155'; h.textContent = '🍯 Hoe gaat het bij deze pot?';
-  const act = document.createElement('button'); act.type = 'button'; act.id = 'pm-pot-active';
-  act.style.cssText = 'min-height:48px;border-radius:10px;border:2px solid #f97316;background:#fff7ed;color:#9a3412;font-size:15px;font-weight:700;cursor:pointer;text-align:left;padding:8px 12px';
-  const actInfo = document.createElement('div'); actInfo.style.cssText = 'font-size:12px;color:#64748b;margin-top:-4px';
-  const rel = document.createElement('label'); rel.style.cssText = 'display:flex;align-items:center;gap:10px;min-height:48px;border-radius:10px;border:1px solid #cbd5e1;padding:8px 12px;cursor:pointer;font-size:15px;font-weight:600;color:#0f172a';
-  const relCb = document.createElement('input'); relCb.type = 'checkbox'; relCb.id = 'pm-pot-reliable'; relCb.style.cssText = 'width:22px;height:22px;accent-color:#0aa879;flex:none';
-  const relTxt = document.createElement('span'); relTxt.textContent = '★ Er komt een betrouwbare gemerkte hoornaar terug';
+  // Fix 321: als eigen blok bovenaan het venster
+  const box = document.createElement('section'); box.id = 'pm-potstatus'; box.className = 'pm-sec pm-pot';
+  const h = document.createElement('div'); h.className = 'pm-sec-h'; h.textContent = '🍯 Hoe gaat het bij deze pot?';
+  const act = document.createElement('button'); act.type = 'button'; act.id = 'pm-pot-active'; act.className = 'pm-pot-act';
+  const actInfo = document.createElement('div'); actInfo.className = 'pm-hint';
+  const rel = document.createElement('label'); rel.className = 'pm-pot-rel';
+  const relCb = document.createElement('input'); relCb.type = 'checkbox'; relCb.id = 'pm-pot-reliable';
+  const relTxt = document.createElement('span'); relTxt.textContent = '★ Betrouwbare gemerkte hoornaar komt terug';
   rel.append(relCb, relTxt);
-  const relInfo = document.createElement('div'); relInfo.style.cssText = 'font-size:12px;color:#64748b;margin-top:-4px';
+  const relInfo = document.createElement('div'); relInfo.className = 'pm-hint';
   const draw = () => {
     act.textContent = '🔥 Veel activiteit — nu melden';
     actInfo.textContent = m.activityAt ? `Laatst gemeld: ${_fmtWhen(m.activityAt)}${m.activityBy ? ' door ' + m.activityBy : ''}` : 'Nog niet gemeld.';
@@ -1107,7 +1106,7 @@ function _renderPotStatus(marker, beforeEl){
   } else { act.disabled = true; relCb.disabled = true; }
   draw();
   box.append(h, act, actInfo, rel, relInfo);
-  beforeEl.parentElement?.insertBefore(box, beforeEl);
+  beforeEl.appendChild(box); // Fix 321: beforeEl is het vak #pm-slot-status
 }
 function getIconForMarker(meta, zoomOverride){
   const zoom = zoomOverride ?? (map?.getZoom() || 14);
@@ -1463,12 +1462,11 @@ async function _renderComments(markerId, beforeEl){
   let box = document.getElementById('pm-comments');
   if(!markerId){ box?.remove(); return; }
   if(!box){
-    box = document.createElement('div'); box.id = 'pm-comments';
-    box.style.cssText = 'border-top:1px solid #e2e8f0;padding-top:10px;margin-top:6px';
+    box = document.createElement('section'); box.id = 'pm-comments'; box.className = 'pm-sec'; // Fix 321
   }
-  if(beforeEl && box.nextSibling !== beforeEl) beforeEl.parentElement?.insertBefore(box, beforeEl);
+  if(beforeEl && box.parentElement !== beforeEl) beforeEl.appendChild(box); // Fix 321: beforeEl is het vak #pm-slot-comments
   box.replaceChildren();
-  const h = document.createElement('div'); h.style.cssText = 'font-size:13px;font-weight:600;color:#334155;margin-bottom:6px'; h.textContent = '💬 Reacties';
+  const h = document.createElement('div'); h.className = 'pm-sec-h'; h.textContent = '💬 Reacties';
   const list = document.createElement('div'); list.id = 'pm-comment-list'; list.style.cssText = 'display:flex;flex-direction:column;gap:6px;max-height:160px;overflow:auto';
   const loading = document.createElement('div'); loading.style.cssText = 'font-size:12px;color:#94a3b8'; loading.textContent = 'Laden…'; list.appendChild(loading);
   box.append(h, list);
@@ -1677,6 +1675,11 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
   fields.forEach(id=>{ const el=document.getElementById(id); if(el){ el.disabled=ro; el.style.opacity=ro?'0.7':''; } });
   ['pm-sender-ja','pm-sender-nee','pm-succes-ja','pm-succes-nee'].forEach(id=>{ const el=document.getElementById(id); if(el) el.disabled=ro; });
   if (pmPhotoRemove) pmPhotoRemove.style.display = (ro || !init.photoUrl) ? 'none' : 'inline-block';
+  // Fix 321: alleen-lezen → lege velden en foto-knoppen weglaten
+  const _pick = modalEl2.querySelector('.pm-photo-pick'); if (_pick) _pick.style.display = ro ? 'none' : '';
+  modalEl2.querySelectorAll('#pm-photo-row > .pm-hint:not(#pm-photo-status)').forEach(e => { e.style.display = ro ? 'none' : ''; });
+  const _photoRow = document.getElementById('pm-photo-row'); if (_photoRow) _photoRow.style.display = (ro && !init.photoUrl) ? 'none' : '';
+  const _noteRow = document.getElementById('pm-note-row'); if (_noteRow) _noteRow.style.display = (ro && !init.note) ? 'none' : '';
   if(pmSave2) pmSave2.style.display = ro ? 'none' : '';
   if(pmCancel2) pmCancel2.textContent = ro ? 'Sluiten' : 'Annuleren';
   // Hint tonen bij read-only eigen markers (niet bij GBIF/import)
@@ -1685,12 +1688,13 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
   if (!hintEl) {
     hintEl = document.createElement('div');
     hintEl.id = 'pm-edit-hint';
-    hintEl.style.cssText = 'font-size:11px;color:#94a3b8;margin-top:8px;text-align:center';
-    pmCancel2?.parentElement?.appendChild(hintEl);
+    hintEl.className = 'pm-hint pm-edit-hint';
+    modalEl2.querySelector('.pm-body')?.appendChild(hintEl); // Fix 321
   }
   hintEl.textContent = (ro && !isImportMarker && canWrite()) ? '✏️ Lang indrukken op het icoon om te wijzigen' : '';
-  _renderPotStatus(type === 'lokpot' && init.id ? allMarkers.find(x => x._meta?.id === init.id) : null, pmCancel2?.parentElement); // Fix 318
-  _renderComments(init.id && !isImportMarker ? init.id : null, pmCancel2?.parentElement); // Fix 310
+  _renderPotStatus(type === 'lokpot' && init.id ? allMarkers.find(x => x._meta?.id === init.id) : null, document.getElementById('pm-slot-status')); // Fix 318/321
+  _renderComments(init.id && !isImportMarker ? init.id : null, document.getElementById('pm-slot-comments')); // Fix 310/321
+  modalEl2.querySelector('.pm-body')?.scrollTo?.(0, 0);
   // Modal tonen
   modalEl2.classList.remove('hidden');
   // Adres ophalen via reverse geocode
