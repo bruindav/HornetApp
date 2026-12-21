@@ -1,4 +1,4 @@
-// firestore.rules — Fix 335
+// firestore.rules — Fix 339
 // Wordt automatisch gepubliceerd naar Firebase (project hornet-mapper) zodra dit bestand
 // op main verandert: zie .github/workflows/firestore-rules.yml.
 // De geschiedenis van alle wijzigingen staat in git (git log -p firestore.rules).
@@ -109,6 +109,25 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
 
+    // Fix 339: stem 'betrouwbaar' op een zichtlijn — alleen je eigen stem (+1, −1 of 0)
+    function lineVoteOk() {
+      let before = resource.data.get('reliableVotes', {});
+      let after = request.resource.data.get('reliableVotes', {});
+      return onlyChanges(['reliableVotes']) && after is map && after.size() <= 500
+        && after.diff(before).affectedKeys().hasOnly([request.auth.uid])
+        && after[request.auth.uid] in [1, -1, 0];
+    }
+    // Fix 339: kandidaat voor zenderactie (servertijd + eigen naam) en omvang van de hoornaar
+    function lineHornetOk() {
+      let d = request.resource.data;
+      let ch = d.diff(resource.data).affectedKeys();
+      let me = get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.get('displayName', '');
+      return ch.hasOnly(['zenderKandidaat', 'kandidaatBy', 'kandidaatAt', 'hornetSize'])
+        && (!ch.hasAny(['zenderKandidaat', 'kandidaatBy', 'kandidaatAt'])
+            || (d.zenderKandidaat is bool && d.kandidaatBy == me && d.kandidaatAt == request.time))
+        && (!ch.hasAny(['hornetSize']) || d.hornetSize in ['groot', 'middel', 'klein']);
+    }
+
     // Fix 329: opsporingsactie — vaste velden, max. 10 lokpotten, korte teksten
     function actieOk() {
       let d = request.resource.data;
@@ -207,6 +226,8 @@ service cloud.firestore {
             || get(/databases/$(database)/documents/maps/$(year)/$(group)/data/markers/$(request.resource.data.potMarkerId)).data.get('hasLines', false) == true);
       allow update: if isAdmin() || noteOk() && isAccepted() && sameZone(group) && keepsCreator() && (
         isStaffIn(resource.data.get('zoneId', group)) || (isOwner() && withinWeek())
+        // Fix 339: iedereen in het gebied — stem betrouwbaar, kandidaat zenderactie, omvang
+        || lineVoteOk() || lineHornetOk()
       );
       allow delete: if isAdmin() || isMemberIn(resource.data.get('zoneId', group)) && (
         isStaffIn(resource.data.get('zoneId', group)) || (isOwner() && withinWeek())

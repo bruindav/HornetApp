@@ -1,13 +1,14 @@
 # Fix 330: Firestore-regels automatisch publiceren via de Firebase Rules API.
-# Draait alleen bij een push naar main waarin firestore.rules verandert (of handmatig via
-# Actions → "Firestore-regels publiceren" → Run workflow).
+# Draait bij een push waarin firestore.rules verandert (of handmatig via Actions →
+# "Firestore-regels publiceren" → Run workflow). Fix 339: op een fix-branch wordt alleen
+# gecontroleerd of de regels compileren; publiceren gebeurt uitsluitend vanaf main.
 # Eerst wordt gecontroleerd of de regels compileren; bij een fout wordt er niets gepubliceerd.
 # Sleutel: GitHub-secret FIREBASE_RULES_KEY (serviceaccount met alleen de rol Firebase Rules Admin).
 name: Firestore-regels publiceren
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
     paths: ['firestore.rules']
   workflow_dispatch:
 
@@ -35,6 +36,7 @@ jobs:
         env:
           RULES_KEY: ${{ secrets.FIREBASE_RULES_KEY }}
           EXPECTED_PROJECT: hornet-mapper
+          PUBLISH: ${{ github.ref == 'refs/heads/main' && 'ja' || 'nee' }}
         run: |
           python3 - <<'PY'
           import json, os, sys
@@ -67,6 +69,10 @@ jobs:
               print(f"{i.get('severity')}: regel {pos.get('line')}: {i.get('description')}")
           if any(i.get('severity') == 'ERROR' for i in issues):
               sys.exit('Fout in de regels: niets gepubliceerd.')
+
+          if os.environ.get('PUBLISH') != 'ja':
+              print('Regels compileren zonder fouten. Niet gepubliceerd (geen main).')
+              sys.exit(0)
 
           # 2. Nieuwe ruleset aanmaken
           r = s.post(f'{api}/rulesets', json={'source': src}, timeout=60)

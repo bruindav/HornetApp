@@ -1,4 +1,4 @@
-// changelog.js — Fix 338 — HoornaarZoeken
+// changelog.js — Fix 339 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 339', date: '2026-12-21',
+    category: 'Kaart',
+    text: 'Gemerkte hoornaar op de zichtlijn: stemmen op betrouwbaar (+1/−1), kandidaat voor zenderactie en omvang. De pot toont één icoontje: 📡 > 👍 > 🔥'
+  },
   {
     version: 'Fix 338', date: '2026-12-21',
     category: 'Kaart',

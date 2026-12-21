@@ -1,4 +1,4 @@
-// sync-engine.js — Fix 329
+// sync-engine.js — Fix 339
 // Firestore sync voor HornetApp
 // Wijziging t.o.v. Fix 12: zoneId wordt nu automatisch meegegeven
 // aan alle saveDoc-aanroepen, zodat Firestore rules canWriteZone() correct
@@ -131,6 +131,8 @@ export function saveLineToCloud(data) {
   return saveDoc('lines', data.id, { ...data, zoneId: data.zoneId || _group });
 }
 export function deleteLineFromCloud(id) { return deleteDocument('lines', id); }
+// Fix 339: alleen enkele velden van een zichtlijn bijwerken (stem betrouwbaar, kandidaat, omvang)
+export function patchLineInCloud(id, fields) { return saveDoc('lines', id, fields); }
 
 // ======================= Sectors =======================
 export function saveSectorToCloud(data) {
