@@ -1,4 +1,4 @@
-// app-core.js — Fix 333
+// app-core.js — Fix 334
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -4538,7 +4538,7 @@ function _computeVisiblePotIds(){
   return ids;
 }
 
-// Fix 333: lokpotten binnen 500 m van een pot in de opsporing worden licht getoond
+// Fix 333/334: lokpotten binnen 500 m van de startpot van de opsporing worden licht getoond
 const ACTIE_NEAR_M = 500;
 let _nearActieIds = new Set();
 function _computeNearActieIds(){
@@ -4546,7 +4546,8 @@ function _computeNearActieIds(){
   if(!_potFocusId) return ids;
   const inIds = _actiePotIds();
   const pots = allMarkers.filter(m => m._meta?.type==='lokpot' && m._meta.potId);
-  const centers = pots.filter(m => inIds.includes(m._meta.potId)).map(m => m.getLatLng());
+  // Fix 334: alleen gemeten vanaf de startpot (de eerste pot van de actie)
+  const centers = pots.filter(m => m._meta.potId === inIds[0]).map(m => m.getLatLng());
   pots.forEach(m => {
     if(inIds.includes(m._meta.potId)) return;
     const ll = m.getLatLng();
