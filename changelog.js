@@ -1,4 +1,4 @@
-// changelog.js — Fix 329 — HoornaarZoeken
+// changelog.js — Fix 330 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 330', date: '2026-12-21',
+    category: 'Security',
+    text: 'Beveiligingsregels worden voortaan automatisch en gecontroleerd gepubliceerd'
+  },
   {
     version: 'Fix 329', date: '2026-12-21',
     category: 'Kaart',
