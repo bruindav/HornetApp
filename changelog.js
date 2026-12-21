@@ -1,4 +1,4 @@
-// changelog.js — Fix 330 — HoornaarZoeken
+// changelog.js — Fix 331 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 331', date: '2026-12-21',
+    category: 'Filter',
+    text: 'Meldingen bleven verborgen als de app werd afgesloten of bijgewerkt terwijl de opsporingsmodus aan stond. Opgelost'
+  },
   {
     version: 'Fix 330', date: '2026-12-21',
     category: 'Security',
