@@ -1,4 +1,6 @@
-// firestore.rules — Fix 323
+// firestore.rules — Fix 329
+// Wijziging t.o.v. Fix 323:
+// - nieuw: maps/{jaar}/{gebied}/data/acties — opsporingsacties (start, potten, afronden met uitkomst)
 // Wijziging t.o.v. Fix 320:
 // - roles: nog niet goedgekeurde gebruikers lezen alleen hun eigen rol
 // - lokpotstatus: tijd moet servertijd zijn en de naam je eigen naam uit de rollenlijst
@@ -207,6 +209,25 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
 
+    // Fix 329: opsporingsactie — vaste velden, max. 10 lokpotten, korte teksten
+    function actieOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['id', 'zoneId', 'potIds', 'startedAt', 'startedBy', 'open',
+                               'closedAt', 'closedBy', 'result', 'nFlags', 'nPins', 'nCircles',
+                               'demo', 'createdBy', 'createdAt'])
+        && d.potIds is list && d.potIds.size() >= 1 && d.potIds.size() <= 10
+        && d.open is bool
+        && d.startedAt is string && d.startedAt.size() <= 40
+        && d.startedBy is string && d.startedBy.size() <= 100
+        && (!('closedAt' in d) || (d.closedAt is string && d.closedAt.size() <= 40))
+        && (!('closedBy' in d) || (d.closedBy is string && d.closedBy.size() <= 100))
+        && (!('result' in d) || d.result in ['nest', 'geen_nest', 'gestopt'])
+        && (!('nFlags' in d) || (d.nFlags is int && d.nFlags >= 0 && d.nFlags <= 10000))
+        && (!('nPins' in d) || (d.nPins is int && d.nPins >= 0 && d.nPins <= 10000))
+        && (!('nCircles' in d) || (d.nCircles is int && d.nCircles >= 0 && d.nCircles <= 10000))
+        && (!('demo' in d) || d.demo is bool);
+    }
+
     // Fix 306: gebiedsbeheerder/coördinator wijzigt een gebruiker in zijn eigen gebieden
     function staffUserEditOk(uid) {
       let me = myRole();
@@ -347,6 +368,19 @@ service cloud.firestore {
       allow update: if isAdmin() || isAccepted() && sameZone(group) && keepsCreator()
         && (samePlace() || inBounds(year, group));
       allow delete: if isAdmin() || isMemberIn(resource.data.get('zoneId', group));
+    }
+
+    // Fix 329: opsporingsacties — iedereen in het gebied start, vult aan (potten) en rondt af.
+    // Een afgeronde actie blijft bewaard voor de overzichten en kan niet meer gewijzigd worden.
+    match /maps/{year}/{group}/data/acties/{docId} {
+      allow read: if isAccepted() && canWriteZone(group);
+      allow create: if isAdmin() || isMemberIn(request.resource.data.zoneId) && createdOk() && actieOk()
+        && request.resource.data.open == true;
+      allow update: if isAdmin() || isAccepted() && sameZone(group) && keepsCreator() && actieOk()
+        && resource.data.open == true
+        && request.resource.data.startedAt == resource.data.startedAt
+        && request.resource.data.startedBy == resource.data.startedBy;
+      allow delete: if isAdmin() || isStaffIn(resource.data.get('zoneId', group));
     }
 
     match /roles/{uid} {

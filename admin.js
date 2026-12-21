@@ -1,4 +1,4 @@
-// admin.js — Fix 327
+// admin.js — Fix 329
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -1862,6 +1862,45 @@ async function _scanPotFlags() {
   finally { btn.disabled = false; }
 }
 
+// Fix 329: vlaggetjes, vrijwilliger-pins en zoekcirkels van vóór de opsporingsacties horen bij
+// geen enkele actie en zijn nergens meer zichtbaar. Deze knop ruimt ze in één keer op.
+async function _scanLooseSignals() {
+  const out = document.getElementById('sig-scan-result');
+  const btn = document.getElementById('sig-scan');
+  const say = (t) => { if (out) out.textContent = t; };
+  if (_adminRole !== 'admin') return;
+  btn.disabled = true; say('Bezig met zoeken…');
+  try {
+    const curY = new Date().getFullYear();
+    const zones = [...new Set(KNOWN_ZONES.map(_zNorm))];
+    const refs = [];
+    for (let y = 2020; y <= curY + 1; y++) for (const z of zones) {
+      try {
+        (await getDocs(collection(db, 'maps', String(y), z, 'data', 'markers'))).docs
+          .filter(d => ['vlag', 'vpin'].includes(d.data().type) && !d.data().actieId).forEach(d => refs.push(d.ref));
+        (await getDocs(collection(db, 'maps', String(y), z, 'data', 'searchcircles'))).docs
+          .filter(d => !d.data().actieId).forEach(d => refs.push(d.ref));
+      } catch {}
+    }
+    out.replaceChildren();
+    out.appendChild(document.createTextNode(refs.length
+      ? `${refs.length} vlaggetje(s), pin(s) of zoekcirkel(s) horen bij geen enkele opsporing.`
+      : '✅ Geen losse signalen gevonden.'));
+    if (!refs.length) return;
+    const go = document.createElement('button');
+    go.textContent = 'Verwijderen';
+    go.style.cssText = 'display:block;margin-top:8px;padding:6px 12px;border-radius:6px;border:0;background:#dc2626;color:#fff;font-size:12px;font-weight:600;cursor:pointer';
+    go.addEventListener('click', async () => {
+      if (!confirm(`${refs.length} losse signalen definitief verwijderen?`)) return;
+      go.disabled = true; let n = 0;
+      for (const r of refs) { try { await deleteDoc(r); n++; } catch {} }
+      say(`${n} van ${refs.length} verwijderd.`);
+    });
+    out.appendChild(go);
+  } catch { say('Controleren mislukt.'); }
+  finally { btn.disabled = false; }
+}
+
 function openOverzichtTab() {
   const body = document.getElementById('admin-body');
   if (!body) return;
@@ -1911,11 +1950,18 @@ function openOverzichtTab() {
         <div style="font-size:12px;color:#64748b;margin-bottom:8px">Oude lokpotten weten soms niet dat er zichtlijnen aan hangen. Daardoor kunnen ze nog verplaatst worden. Dit zet het goed.</div>
         <button id="pot-scan" style="padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;cursor:pointer">Controleren</button>
         <div id="pot-scan-result" style="font-size:12px;margin-top:8px;color:#334155"></div>
+      </div>
+      <div style="margin-top:10px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc">
+        <div style="font-size:13px;font-weight:600;color:#1e293b;margin-bottom:4px">🚩 Losse opsporingssignalen opruimen</div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:8px">Vlaggetjes, pins en zoekcirkels van vóór de opsporingsacties horen bij geen enkele opsporing en zijn nergens meer zichtbaar.</div>
+        <button id="sig-scan" style="padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;cursor:pointer">Controleren</button>
+        <div id="sig-scan-result" style="font-size:12px;margin-top:8px;color:#334155"></div>
       </div>` : ''}
     </div>`;
   body.querySelector('#photo-scan')?.addEventListener('click', _scanOrphanPhotos); // Fix 312
   body.querySelector('#legacy-scan')?.addEventListener('click', _scanLegacyZones); // Fix 315
   body.querySelector('#pot-scan')?.addEventListener('click', _scanPotFlags); // Fix 316
+  body.querySelector('#sig-scan')?.addEventListener('click', _scanLooseSignals); // Fix 329
   if (_beheerNieuw()) _appendAccountLinks(body); // Fix 313
 
   body.querySelectorAll('.adm-rpt-btn').forEach(btn => {
