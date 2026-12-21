@@ -327,3 +327,20 @@ body.hz-shape-mode .leaflet-control-container .leaflet-control:not(.leaflet-pm-t
   pointer-events: none !important; opacity: .35; filter: grayscale(1);
 }
 body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middle) { opacity: .55; }
+
+/* ===== Fix 322: actiebalk bovenin tijdens tekenen/bewerken deelgebied ===== */
+#hz-poly-top { position: fixed; left: 58px; right: 8px; max-width: 560px; z-index: 7900; background: #fff; border-radius: 16px; box-shadow: 0 6px 24px rgba(0,0,0,.22); padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+#hz-poly-top .hz-pt-row { display: flex; gap: 8px; align-items: center; }
+#hz-poly-top .hz-pt-name { flex: 1; min-width: 0; height: 42px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0 10px; font-size: 16px; font-family: inherit; }
+#hz-poly-top .hz-pt-col { width: 42px; height: 42px; border-radius: 21px; border: 3px solid #fff; box-shadow: 0 0 0 1px #cbd5e1; cursor: pointer; flex: none; }
+#hz-poly-top .hz-pt-dots { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#hz-poly-top .hz-pt-dots[hidden] { display: none; }
+#hz-poly-top .hz-pt-dot { width: 34px; height: 34px; border-radius: 17px; border: 2px solid #fff; box-shadow: 0 0 0 1px #cbd5e1; cursor: pointer; }
+#hz-poly-top .hz-pt-more { height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; font-size: 13px; cursor: pointer; }
+#hz-poly-top .hz-pt-acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#hz-poly-top .hz-pt-acts button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 50px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; cursor: pointer; padding: 4px 2px; }
+#hz-poly-top .hz-pt-acts span { font-size: 18px; line-height: 1; }
+#hz-poly-top .hz-pt-acts small { font-size: 11px; color: #334155; }
+#hz-poly-top .hz-pt-acts .hz-pt-del small { color: #dc2626; }
+/* Fix 322: hulpregel mag niet buiten beeld lopen op een smalle telefoon */
+.hz-poly-hint, #hz-draw-hint { white-space: normal !important; max-width: calc(100vw - 24px); box-sizing: border-box; text-align: center; }
