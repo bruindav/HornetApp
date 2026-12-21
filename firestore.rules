@@ -1,4 +1,9 @@
-// firestore.rules — Fix 320
+// firestore.rules — Fix 323
+// Wijziging t.o.v. Fix 320:
+// - roles: nog niet goedgekeurde gebruikers lezen alleen hun eigen rol
+// - lokpotstatus: tijd moet servertijd zijn en de naam je eigen naam uit de rollenlijst
+//
+// Fix 320:
 // Wijziging t.o.v. Fix 318:
 // - Oude registraties zonder veld zoneId: het gebied komt dan uit het pad (maps/<jaar>/<gebied>);
 //   zo kunnen oude lokpotten, lijnen en zoekbogen weer bijgewerkt worden. zoneId mag niet wijzigen.
@@ -187,15 +192,17 @@ service cloud.firestore {
         && request.resource.data.get('lng', null) == resource.data.get('lng', null);
     }
 
-    // Fix 318: velden voor de status van een lokpot
+    // Fix 318/323: status van een lokpot — servertijd en de eigen naam uit de rollenlijst
     function potStatusOk() {
       let d = request.resource.data;
-      return (!('activityAt' in d) || (d.activityAt is string && d.activityAt.size() <= 40))
-        && (!('activityBy' in d) || (d.activityBy is string && d.activityBy.size() <= 100))
-        && (!('reliable' in d) || d.reliable is bool)
-        && (!('reliableAt' in d) || (d.reliableAt is string && d.reliableAt.size() <= 40))
-        && (!('reliableBy' in d) || (d.reliableBy is string && d.reliableBy.size() <= 100));
+      let ch = d.diff(resource.data).affectedKeys();
+      let me = get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.get('displayName', '');
+      return (!ch.hasAny(['activityAt', 'activityBy'])
+              || (d.activityAt == request.time && d.activityBy == me))
+        && (!ch.hasAny(['reliable', 'reliableAt', 'reliableBy'])
+              || (d.reliable is bool && d.reliableAt == request.time && d.reliableBy == me));
     }
+
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
@@ -343,8 +350,8 @@ service cloud.firestore {
     }
 
     match /roles/{uid} {
-      // Iedereen die ingelogd is mag role/zones/displayName lezen (nodig voor beheerder-weergave)
-      allow read: if isSignedIn();
+      // Fix 323: alleen je eigen rol, of de hele lijst als je goedgekeurd bent
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAccepted());
       // Fix 295: alleen jezelf aanmaken, altijd als 'pending' en met vaste velden
       allow create: if isSignedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['role','emailHash','displayName','createdAt','requestedZone'])

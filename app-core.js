@@ -1,4 +1,4 @@
-// app-core.js — Fix 322
+// app-core.js — Fix 323
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -1103,8 +1103,16 @@ const DOTS = {
 const _iconCache = new Map();
 // Fix 318: status van een lokpot — veel activiteit (met datum/tijd) en betrouwbare gemerkte hoornaar
 const POT_ACTIVE_DAYS = 3;
+// Fix 323: tijd kan een ISO-tekst (oud) of een Firestore-servertijd zijn
+function _toMs(v){
+  if (!v) return NaN;
+  if (typeof v === 'string') return Date.parse(v);
+  if (typeof v.toMillis === 'function') return v.toMillis();
+  if (typeof v.seconds === 'number') return v.seconds * 1000;
+  return NaN;
+}
 function _potActiveRecent(meta){
-  const t = Date.parse(meta?.activityAt || '');
+  const t = _toMs(meta?.activityAt);
   return Number.isFinite(t) && (Date.now() - t) < POT_ACTIVE_DAYS * 86400000;
 }
 function _potBadge(meta){
@@ -1112,7 +1120,7 @@ function _potBadge(meta){
   return (_potActiveRecent(meta) ? '🔥' : '') + (meta.reliable === true ? '★' : '');
 }
 function _fmtWhen(iso){
-  const t = Date.parse(iso || ''); if (!Number.isFinite(t)) return '';
+  const t = _toMs(iso); if (!Number.isFinite(t)) return '';
   return new Date(t).toLocaleString('nl-NL', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
 }
 // Blok in het meldingsvenster van een lokpot. Iedereen in het gebied mag dit bijwerken.
@@ -1135,17 +1143,26 @@ function _renderPotStatus(marker, beforeEl){
     relCb.checked = m.reliable === true;
     relInfo.textContent = m.reliableAt ? `${m.reliable ? 'Aangezet' : 'Uitgezet'}: ${_fmtWhen(m.reliableAt)}${m.reliableBy ? ' door ' + m.reliableBy : ''}` : '';
   };
-  const save = async (fields, note) => {
+  // Fix 323: naar de cloud gaan servertijd en de eigen naam uit de rollenlijst (de regels controleren beide);
+  // lokaal tonen we meteen de tijd van het toestel tot de servertijd terugkomt.
+  const save = async (fields, cloudFields, note) => {
+    const before = {}; Object.keys(fields).forEach(k => { before[k] = m[k]; });
     Object.assign(m, fields);
     marker.setIcon(getIconForMarker(m));
     draw();
-    try { await patchMarkerInCloud(m.id, fields); _logAction('lokpot', { note }, marker); }
-    catch { alert('Opslaan mislukt.'); }
+    try { await patchMarkerInCloud(m.id, cloudFields); _logAction('lokpot', { note }, marker); }
+    catch { Object.assign(m, before); marker.setIcon(getIconForMarker(m)); draw(); alert('Opslaan is niet gelukt. Probeer het later opnieuw.'); }
   };
+  const myName = () => (_currentDisplayName || '').slice(0, 100);
   const canSet = canWrite(); // iedereen in het gebied (de regels controleren het gebied)
   if (canSet) {
-    act.addEventListener('click', () => save({ activityAt: new Date().toISOString(), activityBy: (_currentDisplayName || '').slice(0, 100) }, 'Veel activiteit bij de pot'));
-    relCb.addEventListener('change', () => save({ reliable: relCb.checked, reliableAt: new Date().toISOString(), reliableBy: (_currentDisplayName || '').slice(0, 100) }, relCb.checked ? 'Betrouwbare gemerkte hoornaar' : 'Geen betrouwbare hoornaar meer'));
+    act.addEventListener('click', () => save(
+      { activityAt: new Date().toISOString(), activityBy: myName() },
+      { activityAt: serverTimestamp(), activityBy: myName() }, 'Veel activiteit bij de pot'));
+    relCb.addEventListener('change', () => save(
+      { reliable: relCb.checked, reliableAt: new Date().toISOString(), reliableBy: myName() },
+      { reliable: relCb.checked, reliableAt: serverTimestamp(), reliableBy: myName() },
+      relCb.checked ? 'Betrouwbare gemerkte hoornaar' : 'Geen betrouwbare hoornaar meer'));
   } else { act.disabled = true; relCb.disabled = true; }
   draw();
   box.append(h, act, actInfo, rel, relInfo);
@@ -6190,6 +6207,8 @@ async function boot(){
 
 // Laad alle managers uit roles collectie en bouw zone→naam map
 async function _loadZoneManagers() {
+  // Fix 323: de rollenlijst is alleen leesbaar voor goedgekeurde gebruikers
+  if (!_currentRole || _currentRole === 'pending') return;
   try {
     const snap = await getDocs(collection(_db, 'roles'));
     snap.forEach(d => {
@@ -6473,6 +6492,7 @@ async function _initUserRole() {
     }
     // Rol en zones opslaan — zones eerst herladen zodat nieuwe zones beschikbaar zijn
     _currentRole  = data?.role || '';
+    _loadZoneManagers(); // Fix 323: pas laden als de rol bekend (en goedgekeurd) is
     _simpleModeDefault = data?.simpleMode === true; // Fix 209: door beheer ingestelde standaard (Eenvoudige modus)
     setTimeout(_syncSimpleDefaultCheckbox, 0); // Fix 309
     updateHeaderRole(_currentRole, data?.displayName || auth.currentUser?.displayName || '');

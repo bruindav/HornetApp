@@ -1,4 +1,4 @@
-// changelog.js — Fix 322 — HoornaarZoeken
+// changelog.js — Fix 323 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 323', date: '2026-12-21',
+    category: 'Security',
+    text: 'Nieuwe aanmelders zien de gebruikerslijst niet meer; bij veel activiteit en betrouwbare hoornaar slaat de app de servertijd en je eigen naam op'
+  },
   {
     version: 'Fix 322', date: '2026-12-21',
     category: 'Verbetering',
