@@ -1,4 +1,4 @@
-// admin.js — Fix 316
+// admin.js — Fix 327
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -2050,6 +2050,7 @@ function _renderCards(users) {
       : 'Tik op een persoon om rol, deelgebieden en gebied aan te passen. Zoek op e-mailadres om iemand uit een ander gebied toe te voegen.');
   });
   ib.setAttribute('aria-label', 'Uitleg'); info.appendChild(ib); wrap.appendChild(info);
+  wrap.appendChild(_inviteCard()); // Fix 327
 
   // zoeken
   const sl = _el('label', 'display:flex;align-items:center;gap:8px;border:1px solid #cbd5e1;border-radius:10px;padding:0 12px;height:44px;background:#fff');
@@ -2234,6 +2235,37 @@ async function _renderGebiedenNieuw(body) {
 }
 
 // Privacy en Account verwijderen onderaan het Overzicht (i.p.v. in de kopregel)
+// Fix 327: uitnodigen — link naar de registratiepagina. Eén plek voor het adres;
+// komt de app in de Play Store, dan kan hier de Play Store-link bij.
+function _inviteUrl() { return new URL('./#registreer', location.href.split('#')[0]).href; }
+function _inviteCard() {
+  const url = _inviteUrl();
+  const card = _el('div', 'padding:12px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;display:flex;flex-direction:column;gap:8px');
+  card.appendChild(_el('strong', 'font-size:14px;color:#065f46', '✉️ Iemand uitnodigen'));
+  card.appendChild(_el('div', 'font-size:13px;color:#065f46;line-height:1.4', 'Stuur deze link. De ontvanger opent de app, maakt een account aan en verschijnt daarna hier als aanmelding.'));
+  const inp = _el('input', 'font-size:13px;padding:8px 10px;border:1px solid #a7f3d0;border-radius:8px;background:#fff;color:#334155;min-width:0');
+  inp.readOnly = true; inp.value = url; inp.setAttribute('aria-label', 'Uitnodigingslink');
+  inp.addEventListener('focus', () => inp.select());
+  card.appendChild(inp);
+  const row = _el('div', 'display:flex;gap:8px;flex-wrap:wrap');
+  const bcss = 'height:40px;padding:0 14px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer;';
+  const msg = 'Doe mee met het opsporen van de Aziatische hoornaar! Meld je aan in de app HoornaarZoeken:';
+  if (navigator.share) {
+    row.appendChild(_btn('📤 Delen', bcss + 'border:0;background:#0aa879;color:#fff', async () => {
+      try { await navigator.share({ title: 'HoornaarZoeken', text: msg, url }); } catch {}
+    }));
+  }
+  const copyBtn = _btn('📋 Kopieer link', bcss + 'border:1px solid #0aa879;background:#fff;color:#047857', async () => {
+    let ok = false;
+    try { await navigator.clipboard.writeText(url); ok = true; } catch {}
+    if (!ok) { inp.focus(); inp.select(); try { ok = document.execCommand('copy'); } catch {} }
+    copyBtn.textContent = ok ? '✓ Gekopieerd' : 'Selecteer en kopieer de link';
+    setTimeout(() => { copyBtn.textContent = '📋 Kopieer link'; }, 2500);
+  });
+  row.appendChild(copyBtn);
+  card.appendChild(row);
+  return card;
+}
 function _appendAccountLinks(body) {
   const row = _el('div', 'margin:6px 12px 14px;border-top:1px solid #e2e8f0;padding-top:12px;display:flex;gap:16px;font-size:14px;align-items:center');
   const a = _el('a', 'color:#0aa879', 'Privacybeleid'); a.href = './privacy.html'; a.target = '_blank'; a.rel = 'noopener';

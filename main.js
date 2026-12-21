@@ -1,4 +1,4 @@
-// main.js — Fix 307
+// main.js — Fix 327
 // Auth-gated bootstrap met email/wachtwoord + Google login
 import { auth } from './firebase.js';
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -63,6 +63,11 @@ window.addEventListener('DOMContentLoaded', () => {
     document.getElementById('panel-login').classList.add('hidden');
     clearError();
   });
+  // Fix 327: uitnodigingslink (…/#registreer) opent direct het tabblad Registreren
+  if (location.hash === '#registreer') {
+    document.getElementById('tab-register')?.click();
+    history.replaceState(history.state, '', location.pathname + location.search);
+  }
 
   // Google login
   document.querySelectorAll('.btn-google').forEach(btn => {
