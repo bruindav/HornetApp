@@ -1,4 +1,4 @@
-// changelog.js — Fix 334 — HoornaarZoeken
+// changelog.js — Fix 335 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 335', date: '2026-12-21',
+    category: 'Kaart',
+    text: 'Opsporing: bij een lokpot melden dat de zenderhoornaar terug is of weer vertrokken. Iedereen ziet het label met de tijd onder de pot'
+  },
   {
     version: 'Fix 334', date: '2026-12-21',
     category: 'Kaart',
