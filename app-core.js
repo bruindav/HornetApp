@@ -1,4 +1,4 @@
-// app-core.js — Fix 323
+// app-core.js — Fix 324
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -530,7 +530,8 @@ function initMap(){
     snappable: true,
     snapDistance: 30,     // was standaard 20px — groter vangbereik, makkelijker exact aan laten sluiten
     snapSegment: true,    // snap ook naar lijnstukken van andere polygonen, niet alleen hoekpunten
-    snapMiddle: true       // snap ook naar het midden van bestaande lijnstukken
+    snapMiddle: true,      // snap ook naar het midden van bestaande lijnstukken
+    pathOptions: { weight: 2 } // Fix 324: dunnere lijn tijdens tekenen
   });
 
   // Kaartlaag-knop als custom Geoman control in de toolbar (topleft)
@@ -1051,25 +1052,29 @@ function makeDotIcon(color, letter, size){
     iconAnchor: [total / 2, total / 2]
   });
 }
+// Fix 324: speld-iconen — de punt van de speld wijst de exacte plek aan
+const PIN_COLORS = { hoornaar:'#cc2222', nest:'#334466', nest_geruimd:'#1a7a40', lokpot:'#ea7a00', val:'#8b6030', pending:'#888888' };
+function makePinIcon(innerHtml, color, size, extraHtml, kind){
+  const big = size === 'full';
+  const W = big ? 38 : 28, H = big ? 48 : 36;
+  const col = safeColor(color, '#888888');
+  const safeInner = String(innerHtml).replace(/<img /g, '<img draggable="false" data-nocontext="1" ');
+  const overlay = '<div class="hz-pin-hit" data-nocontext="1"></div>';
+  return L.divIcon({
+    className: 'custom-div-icon hz-pin ' + (big ? 'hz-pin-f' : 'hz-pin-s') + (kind ? ' hz-pin-' + kind : ''),
+    html: `<svg class="hz-pin-svg" width="${W}" height="${H}" viewBox="0 0 30 38" aria-hidden="true"><path d="M15 0C6.7 0 0 6.7 0 15c0 11 15 23 15 23s15-12 15-23C30 6.7 23.3 0 15 0Z" fill="${col}" stroke="#fff" stroke-width="1.5"/></svg><div class="hz-pin-in">${safeInner}</div>${extraHtml || ''}${overlay}`,
+    iconSize: [W, H], iconAnchor: [W / 2, H], popupAnchor: [0, -H], tooltipAnchor: [0, -H]
+  });
+}
 const ICONS = {
-  hoornaar:(a,sz='full')=>makeDivIcon(
-    sz==='full'
-      ? IMG.hoornaar_full + (a ? '<span style="font-size:10px;font-weight:900;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;line-height:1">\xD7'+a+'</span>' : '')
-      : IMG.hoornaar_small,
-    '','',sz),
-  nest:(sz='full')=>makeDivIcon(
-    sz==='full' ? IMG.nest_full          : IMG.nest_small,
-    '','',sz),
-  nest_geruimd:(sz='full')=>makeDivIcon(
-    sz==='full' ? IMG.nest_geruimd_full  : IMG.nest_geruimd_small,
-    '','',sz),
-  lokpot:(sz='full')=>makeDivIcon(
-    sz==='full' ? IMG.lokpot_full        : IMG.lokpot_small,
-    '','',sz),
-  val:(sz='full')=>makeDivIcon(
-    sz==='full' ? IMG.val_full          : IMG.val_small,
-    '','',sz),
-  pending:(sz='full')=>makeDivIcon(sz==='full'?'\u23F3':'\u23F3','','',sz),
+  hoornaar:(a,sz='full')=>makePinIcon(
+    sz==='full' ? IMG.hoornaar_full : IMG.hoornaar_small, PIN_COLORS.hoornaar, sz,
+    (a && sz==='full') ? '<span class="hz-pin-count">\xD7'+(Number(a)||0)+'</span>' : ''),
+  nest:(sz='full')=>makePinIcon(sz==='full' ? IMG.nest_full : IMG.nest_small, PIN_COLORS.nest, sz),
+  nest_geruimd:(sz='full')=>makePinIcon(sz==='full' ? IMG.nest_geruimd_full : IMG.nest_geruimd_small, PIN_COLORS.nest_geruimd, sz),
+  lokpot:(sz='full')=>makePinIcon(sz==='full' ? IMG.lokpot_full : IMG.lokpot_small, PIN_COLORS.lokpot, sz, '', 'lokpot'),
+  val:(sz='full')=>makePinIcon(sz==='full' ? IMG.val_full : IMG.val_small, PIN_COLORS.val, sz, '', 'val'),
+  pending:(sz='full')=>makePinIcon('<span class="hz-pin-emo">\u23F3</span>', PIN_COLORS.pending, sz),
   // Fix 274: genummerde vrijwilliger-pin — opstelplek voor iemand met richtpistool/Vespa
   // Finder-app. Alleen zichtbaar tijdens opsporingsmodus/potfocus, zie applyFilters().
   vpin:(nummer)=>L.divIcon({
@@ -1092,7 +1097,7 @@ const DOTS = {
   hoornaar: (sz)=>makeDotIcon('#cc2222', (sz===true||sz==='micro')?'':'W', sz==='micro'?5:sz===true?8:13),
   nest:     (sz)=>makeDotIcon('#334466', (sz===true||sz==='micro')?'':'N', sz==='micro'?5:sz===true?8:13),
   nest_geruimd:(sz)=>makeDotIcon('#1a7a40',(sz===true||sz==='micro')?'':'G', sz==='micro'?5:sz===true?8:13),
-  lokpot:   (sz)=>makeDotIcon('#e11d1d', (sz===true||sz==='micro')?'':'L', sz==='micro'?5:sz===true?8:13),
+  lokpot:   (sz)=>makeDotIcon('#ea7a00', (sz===true||sz==='micro')?'':'L', sz==='micro'?5:sz===true?8:13),
   val:      (sz)=>makeDotIcon('#8b6030', (sz===true||sz==='micro')?'':'V', sz==='micro'?5:sz===true?8:13),
   pending:  (sz)=>makeDotIcon('#888888', (sz===true||sz==='micro')?'':'?', sz==='micro'?5:sz===true?8:13),
 };
@@ -3581,7 +3586,7 @@ function refreshPolygonLabel(layer){
 function initPolygon(layer){
   layer._props = layer._props || { id: genId('poly'), label:'', color:'#0aa879' };
   const col = layer._props.color||'#0aa879';
-  layer.setStyle({ color: col, fillColor: col, fillOpacity: .2, weight: 3 });
+  layer.setStyle({ color: col, fillColor: col, fillOpacity: .2, weight: 2 }); // Fix 324: dunnere rand
   refreshPolygonLabel(layer);
   // Desktop: contextmenu / click opent menu direct
   // Mobiel: long press (600ms, <10px beweging)
@@ -4358,8 +4363,8 @@ function applyFilters(){
       if(layerEl) layerEl.style.pointerEvents = 'none';
     } else {
       layer.setStyle(outlineOnly
-        ? { opacity: 1, fillOpacity: 0, weight: 4, color: col }
-        : { opacity: 1, fillColor: col, fillOpacity: 0.2, weight: 3, color: col });
+        ? { opacity: 1, fillOpacity: 0, weight: 3, color: col }
+        : { opacity: 1, fillColor: col, fillOpacity: 0.2, weight: 2, color: col }); // Fix 324
       layer.options.interactive = true;
       const layerEl = layer.getElement?.();
       if(layerEl) layerEl.style.pointerEvents = '';

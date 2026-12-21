@@ -1,4 +1,4 @@
-// changelog.js — Fix 323 — HoornaarZoeken
+// changelog.js — Fix 324 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 324', date: '2026-12-21',
+    category: 'Kaart',
+    text: 'Meldingen als speld: de punt wijst de exacte plek aan. Lokpot is oranje, nest-icoon zonder kruis, plaatjes van lokpot en val kleiner. Randen van deelgebieden dunner'
+  },
   {
     version: 'Fix 323', date: '2026-12-21',
     category: 'Security',

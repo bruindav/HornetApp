@@ -344,3 +344,24 @@ body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middl
 #hz-poly-top .hz-pt-acts .hz-pt-del small { color: #dc2626; }
 /* Fix 322: hulpregel mag niet buiten beeld lopen op een smalle telefoon */
 .hz-poly-hint, #hz-draw-hint { white-space: normal !important; max-width: calc(100vw - 24px); box-sizing: border-box; text-align: center; }
+
+/* ===== Fix 324: speld-iconen (punt = exacte plek) ===== */
+.hz-pin .hz-pin-svg { position: absolute; left: 0; top: 0; z-index: 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
+.hz-pin .hz-pin-in { position: absolute; left: 50%; transform: translateX(-50%); border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; z-index: 1; }
+.hz-pin-f .hz-pin-in { top: 4px; width: 29px; height: 29px; }
+.hz-pin-s .hz-pin-in { top: 3px; width: 21px; height: 21px; }
+.hz-pin .hz-pin-in img { display: block; width: auto !important; }
+/* Leaflet zet max-width:none !important op kaartplaatjes, dus vaste hoogtes */
+.hz-pin-f .hz-pin-in img { height: 21px !important; }
+.hz-pin-s .hz-pin-in img { height: 14px !important; }
+.hz-pin .hz-pin-emo { font-size: 14px; line-height: 1; }
+.hz-pin-s .hz-pin-emo { font-size: 11px; }
+.hz-pin .hz-pin-hit { position: absolute; inset: 0; z-index: 2; -webkit-touch-callout: none; user-select: none; touch-action: none; }
+.hz-pin .hz-pin-count { position: absolute; top: -6px; left: -10px; font-size: 11px; font-weight: 900; color: #fff; background: #cc2222; border: 1.5px solid #fff; border-radius: 9px; padding: 1px 4px; line-height: 1.2; pointer-events: none; }
+.hz-pin.hz-pot-has-badge .hz-pot-badge { top: -8px; right: -12px; }
+/* Fix 324: lokpot en val kleiner in het rondje, zodat de vorm herkenbaar is */
+.hz-pin-f.hz-pin-lokpot .hz-pin-in img { height: 18px !important; }
+.hz-pin-s.hz-pin-lokpot .hz-pin-in img { height: 12px !important; }
+.hz-pin-f.hz-pin-val .hz-pin-in img { height: 16px !important; }
+.hz-pin-s.hz-pin-val .hz-pin-in img { height: 11px !important; }
+.hz-pin .hz-pin-in img { filter: none !important; } /* geen witte gloed in het rondje */
