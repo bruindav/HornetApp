@@ -1,4 +1,4 @@
-// changelog.js — Fix 327 — HoornaarZoeken
+// changelog.js — Fix 328 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 328', date: '2026-12-21',
+    category: 'Algemeen',
+    text: 'Overal dezelfde namen: Waarneming, Lokpot opgehangen, Val geplaatst, Nest gevonden en Nest geruimd (filter, menu, meldingen, help en rapport)'
+  },
   {
     version: 'Fix 327', date: '2026-12-21',
     category: 'Beheer',

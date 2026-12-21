@@ -1,4 +1,4 @@
-// app-core.js — Fix 324
+// app-core.js — Fix 328
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -12,7 +12,7 @@ import { auth, uploadActionPhoto, deleteActionPhoto } from './firebase.js';
 import { getFirestore, doc, getDoc, setDoc, collection, getDocs, addDoc, query, orderBy, where, limit, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { app } from './firebase.js';
 import { MAPBOX_TOKEN } from './config.js';
-import { IMG, iconHtml } from './icons.js';
+import { IMG, iconHtml, TYPE_LABEL } from './icons.js';
 import { escHtml, safeColor, safeUrl, emailHash } from './escape.js'; // Fix 295 / 311
 const _db = getFirestore(app);
 
@@ -1367,11 +1367,11 @@ function openMapContextMenu(latlng, x, y){
     return;
   }
   el.innerHTML=`<h4>Nieuw icoon</h4>
-  <button data-act="mk" data-type="hoornaar">Waarneming</button>
-  <button data-act="mk" data-type="nest">Nest gevonden</button>
-  <button data-act="mk" data-type="nest_geruimd">Nest geruimd</button>
-  <button data-act="mk" data-type="lokpot">Lokpot</button>
-  <button data-act="mk" data-type="val">Val geplaatst</button>`;
+  <button data-act="mk" data-type="hoornaar">${TYPE_LABEL.hoornaar}</button>
+  <button data-act="mk" data-type="nest">${TYPE_LABEL.nest}</button>
+  <button data-act="mk" data-type="nest_geruimd">${TYPE_LABEL.nest_geruimd}</button>
+  <button data-act="mk" data-type="lokpot">${TYPE_LABEL.lokpot}</button>
+  <button data-act="mk" data-type="val">${TYPE_LABEL.val}</button>`;
   el.addEventListener('click',ev=>{
     const b=ev.target.closest('button'); if(!b) return;
     closeContextMenu();
@@ -1597,7 +1597,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
   const pmTitle   = document.getElementById('pm-title');
   const pmColorRow= document.getElementById('pm-color-row');
   // Titel
-  const titles = { hoornaar:'Waarneming', nest:'Nest gevonden', nest_geruimd:'Nest geruimd', lokpot:'Lokpot', val:'Val geplaatst' };
+  const titles = { ...TYPE_LABEL };
   if(pmTitle) pmTitle.textContent = titles[type] || 'Icoon eigenschappen';
   // Velden vullen
   const pmNote2 = document.getElementById('pm-note');
@@ -1865,11 +1865,11 @@ function openFilterModal(){
       <div style="background:#fff;border-radius:12px;padding:20px 24px;min-width:260px;max-width:90vw;box-shadow:0 8px 32px rgba(0,0,0,.25)">
         <h3 style="margin:0 0 14px;font-size:15px;color:#0f172a">🔽 Filter</h3>
         <div style="display:flex;flex-direction:column;gap:8px;font-size:14px">
-          <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_hoornaar" checked/> ${iconHtml('hoornaar',18)} Waarneming</label>
-          <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_nest" checked/> ${iconHtml('nest',20)} Nest</label>
-          <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_nest_geruimd" checked/> ${iconHtml('nest_geruimd',16)} Nest geruimd</label>
-          <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_lokpot" checked/> ${iconHtml('lokpot',18)} Lokpot</label>
-          <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_val" checked/> ${iconHtml('val',18)} Val</label>
+          <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_hoornaar" checked/> ${iconHtml('hoornaar',18)} ${TYPE_LABEL.hoornaar}</label>
+          <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_nest" checked/> ${iconHtml('nest',20)} ${TYPE_LABEL.nest}</label>
+          <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_nest_geruimd" checked/> ${iconHtml('nest_geruimd',16)} ${TYPE_LABEL.nest_geruimd}</label>
+          <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_lokpot" checked/> ${iconHtml('lokpot',18)} ${TYPE_LABEL.lokpot}</label>
+          <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_val" checked/> ${iconHtml('val',18)} ${TYPE_LABEL.val}</label>
 
           <div style="border-top:1px solid #e2e8f0;margin-top:4px;padding-top:10px;display:flex;flex-direction:column;gap:8px">
             <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_show_lines" checked/> 🧭 Zichtlijnen tonen</label>
@@ -2019,7 +2019,7 @@ async function _persistAction(type, meta, markerId, latlng, memEntry) {
 
 function _logAction(type, meta, marker){
   if(marker && marker._areaBlocked) return; // Fix 304: niet opgeslagen (buiten gebied) → niet loggen
-  const labels = { hoornaar:'Waarneming', nest:'Nest', nest_geruimd:'Nest geruimd', lokpot:'Lokpot', val:'Val', polygon:'Deelgebied', vpin:'Vrijwilliger-pin', vlag:'Signaal-vlaggetje', searchcircle:'Zoekcirkel' };
+  const labels = { ...TYPE_LABEL, polygon:'Deelgebied', vpin:'Vrijwilliger-pin', vlag:'Signaal-vlaggetje', searchcircle:'Zoekcirkel' };
   const icons  = { hoornaar: iconHtml('hoornaar'), nest: iconHtml('nest'), nest_geruimd: iconHtml('nest_geruimd'), lokpot: iconHtml('lokpot'), val: iconHtml('val'), polygon:'⬡', vpin:'📍', vlag:'🚩', searchcircle:'⭕' };
   const label  = labels[type] || type;
   const icon   = icons[type]  || '\u{1F4CD}';
@@ -2109,7 +2109,7 @@ async function _loadActivityLog() {
     entries.sort((a,b) => (b.ts?.seconds||0) - (a.ts?.seconds||0));
 
     const icons  = { hoornaar: iconHtml('hoornaar'), nest: iconHtml('nest'), nest_geruimd: iconHtml('nest_geruimd'), lokpot: iconHtml('lokpot'), val: iconHtml('val'), polygon:'⬡', vpin:'📍', vlag:'🚩', searchcircle:'⭕' };
-    const labels = { hoornaar:'Waarneming', nest:'Nest', nest_geruimd:'Nest geruimd', lokpot:'Lokpot', val:'Val', polygon:'Deelgebied', vpin:'Vrijwilliger-pin', vlag:'Signaal-vlaggetje', searchcircle:'Zoekcirkel' };
+    const labels = { ...TYPE_LABEL, polygon:'Deelgebied', vpin:'Vrijwilliger-pin', vlag:'Signaal-vlaggetje', searchcircle:'Zoekcirkel' };
     _actionLog.length = 0;
     entries.forEach(e => {
       const ts = e.ts?.seconds ? new Date(e.ts.seconds*1000) : new Date();
@@ -2256,9 +2256,9 @@ function _renderActionLog(){
 function attachMarkerPopup(marker){
   const m=marker._meta||{};
   const cap = s => s ? s.charAt(0).toUpperCase()+s.slice(1) : '';
-  const typeLabel = m.type==='hoornaar'?(m.aantal?'Waarneming (\u00d7'+m.aantal+')':'Waarneming')
-    :m.type==='nest'?'Nest gevonden':m.type==='nest_geruimd'?'Nest geruimd'
-    :m.type==='lokpot'?'Lokpot':m.type==='val'?'Val geplaatst':'Icoon';
+  const typeLabel = m.type==='hoornaar'?(m.aantal?TYPE_LABEL.hoornaar+' (\u00d7'+m.aantal+')':TYPE_LABEL.hoornaar)
+    :m.type==='nest'?TYPE_LABEL.nest:m.type==='nest_geruimd'?TYPE_LABEL.nest_geruimd
+    :m.type==='lokpot'?TYPE_LABEL.lokpot:m.type==='val'?TYPE_LABEL.val:'Icoon';
   const row = (lbl,val) => '<div style="display:flex;gap:6px;margin-top:4px"><span style="color:#94a3b8;font-size:11px;min-width:90px;flex-shrink:0">'+lbl+'</span><span style="font-size:12px;color:#1e293b;word-break:break-word">'+val+'</span></div>';
   const rowLink = (lbl,txt,href) => '<div style="display:flex;gap:6px;margin-top:4px"><span style="color:#94a3b8;font-size:11px;min-width:90px;flex-shrink:0">'+lbl+'</span><a href="'+href+'" target="_blank" style="font-size:12px;color:#0aa879;text-decoration:none">'+txt+'</a></div>';
   let rows = '';
@@ -4013,11 +4013,11 @@ function openUnifiedContextMenu(opts){
   }
   if(canWrite()){
     html += `<h4>Nieuw icoon</h4>
-    <button data-act="mk" data-type="hoornaar">Waarneming</button>
-    <button data-act="mk" data-type="nest">Nest gevonden</button>
-    <button data-act="mk" data-type="nest_geruimd">Nest geruimd</button>
-    <button data-act="mk" data-type="lokpot">Lokpot</button>
-    <button data-act="mk" data-type="val">Val geplaatst</button>`;
+    <button data-act="mk" data-type="hoornaar">${TYPE_LABEL.hoornaar}</button>
+    <button data-act="mk" data-type="nest">${TYPE_LABEL.nest}</button>
+    <button data-act="mk" data-type="nest_geruimd">${TYPE_LABEL.nest_geruimd}</button>
+    <button data-act="mk" data-type="lokpot">${TYPE_LABEL.lokpot}</button>
+    <button data-act="mk" data-type="val">${TYPE_LABEL.val}</button>`;
   }
   if(!html) return; // niets te tonen
   el.innerHTML=html;
@@ -5037,11 +5037,11 @@ function _swEffectiveSimple() {
 }
 
 const SW_TYPES = {
-  hoornaar: { label: 'Waarneming — ik zag een hoornaar', icon: iconHtml('hoornaar', 30) },
-  lokpot:   { label: 'Lokpot geplaatst',                  icon: iconHtml('lokpot', 30) },
+  hoornaar: { label: TYPE_LABEL.hoornaar + ' — ik zag een hoornaar', icon: iconHtml('hoornaar', 30) },
+  lokpot:   { label: TYPE_LABEL.lokpot,                           icon: iconHtml('lokpot', 30) },
   gemerkt:  { label: 'Vliegrichting vastleggen',          icon: '🎯' },
-  val:      { label: 'Val geplaatst',                     icon: iconHtml('val', 30) },
-  nest:     { label: 'Nest gevonden',                     icon: iconHtml('nest', 30) },
+  val:      { label: TYPE_LABEL.val,                              icon: iconHtml('val', 30) },
+  nest:     { label: TYPE_LABEL.nest,                             icon: iconHtml('nest', 30) },
 };
 const SW_MARK_COLORS = [
   ['#ff0000', 'Rood'], ['#ffff00', 'Geel'], ['#0000ff', 'Blauw'], ['#00a651', 'Groen'],
@@ -5242,7 +5242,7 @@ function _showTour(force){
     () => { const f = document.createDocumentFragment();
       f.append(el('h2', null, 'Zo werken we'), el('p', null, 'Samen zoeken we het nest. Zo gaat dat:'));
       const st = el('div', 'hz-tour-steps');
-      [['1', 'Iemand zag een hoornaar. Die komt in de app.'], ['2', 'Jij zet een lokpot neer en houdt hem in de gaten.'], ['3', 'Je geeft een hoornaar een verfstip en kijkt waar hij heen vliegt.'], ['4', 'Zo vinden we samen het nest, en wordt het geruimd.']]
+      [['1', 'Iemand zag een hoornaar. Die komt in de app.'], ['2', 'Jij hangt een lokpot op en houdt hem in de gaten.'], ['3', 'Je geeft een hoornaar een verfstip en kijkt waar hij heen vliegt.'], ['4', 'Zo vinden we samen het nest, en wordt het geruimd.']]
         .forEach(([n, t]) => { const r = el('div', 'hz-tour-step'); r.append(el('b', null, n), el('span', null, t)); st.appendChild(r); });
       f.append(st); return f; },
     () => { const f = document.createDocumentFragment();
@@ -6305,11 +6305,11 @@ async function loadReport(days, targetId = 'report-content', excludeGbif = false
     const HDR = `<table style="width:100%;border-collapse:collapse;font-size:11px">
       <thead><tr style="border-bottom:2px solid #e2e8f0;color:#94a3b8">
         <th style="text-align:left;padding:3px 4px">Gebied / Polygoon</th>
-        <th style="text-align:center;padding:3px 4px;cursor:help" title="Waarneming — hoornaar gezien"><span style="font-size:15px">${iconHtml('hoornaar',18)}</span></th>
-        <th style="text-align:center;padding:3px 4px;cursor:help" title="Lokpot geplaatst"><span style="font-size:15px">${iconHtml('lokpot',18)}</span></th>
-        <th style="text-align:center;padding:3px 4px;cursor:help" title="Nest gevonden"><span style="font-size:15px">${iconHtml('nest',20)}</span></th>
-        <th style="text-align:center;padding:3px 4px;cursor:help" title="Nest geruimd"><span style="font-size:15px">${iconHtml('nest_geruimd',16)}</span></th>
-        <th style="text-align:center;padding:3px 4px;cursor:help" title="Val geplaatst"><span style="font-size:15px">${iconHtml('val',18)}</span></th>
+        <th style="text-align:center;padding:3px 4px;cursor:help" title="${TYPE_LABEL.hoornaar} — hoornaar gezien"><span style="font-size:15px">${iconHtml('hoornaar',18)}</span></th>
+        <th style="text-align:center;padding:3px 4px;cursor:help" title="${TYPE_LABEL.lokpot}"><span style="font-size:15px">${iconHtml('lokpot',18)}</span></th>
+        <th style="text-align:center;padding:3px 4px;cursor:help" title="${TYPE_LABEL.nest}"><span style="font-size:15px">${iconHtml('nest',20)}</span></th>
+        <th style="text-align:center;padding:3px 4px;cursor:help" title="${TYPE_LABEL.nest_geruimd}"><span style="font-size:15px">${iconHtml('nest_geruimd',16)}</span></th>
+        <th style="text-align:center;padding:3px 4px;cursor:help" title="${TYPE_LABEL.val}"><span style="font-size:15px">${iconHtml('val',18)}</span></th>
       </tr></thead><tbody>`;
 
     let totAll = emptyCount();
