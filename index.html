@@ -307,17 +307,17 @@
 
             <!-- Val geplaatst: type val + koninginnen -->
             <div id="pm-val-row" style="display:none;margin-top:8px">
-              <label style="font-size:13px;display:block;margin-bottom:6px">Type val
-                <select id="pm-valtype" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px">
+              <div style="font-size:13px;margin-bottom:6px">Type val</div>
+              <div id="pm-valtype-icons" style="display:flex;gap:8px;margin-bottom:6px"></div><!-- Fix 340: type val kiezen met icoon -->
+              <label style="display:none">Type val
+                <select id="pm-valtype">
                   <option value="">&#8212; selecteer &#8212;</option>
                   <option value="glazen pot">Glazen pot</option>
                   <option value="ahembriox">Ahembriox</option>
                   <option value="anders">Anders</option>
                 </select>
               </label>
-              <label style="font-size:13px;display:block">Koninginnen gevangen
-                <input id="pm-koninginnen" type="number" min="0" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px" placeholder="0"/>
-              </label>
+              <!-- Fix 340: koninginnen gevangen is een eigen blok (+1/−1 met logboek), zie _renderValCatch -->
             </div>
 
               <label id="pm-note-row" class="pm-lbl">
@@ -392,8 +392,8 @@
     </section>
 
     <!-- App entry (auth-gated) -->
-    <script src="./changelog.js?v=338"></script>
-    <script type="module" src="./main.js?v=610r21f338"></script>
+    <script src="./changelog.js?v=342"></script>
+    <script type="module" src="./main.js?v=610r21f342"></script>
 
     <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
     <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">
@@ -498,7 +498,7 @@
             <details class="hz-qa"><summary>De vliegrichting vastleggen</summary><div class="hz-qa-a">Tik op <strong>Iets melden</strong> → <strong>Vliegrichting vastleggen</strong>. Kies je pot, wijs de richting aan en vul de tijd in.</div></details>
             <details class="hz-qa"><summary>Meedoen aan een zenderactie</summary><div class="hz-qa-a">De coördinator laat het weten. Houd de lokpot van de actie ingedrukt en kies <strong>Opsporing starten hier</strong>. Loopt de opsporing al, dan doe je automatisch mee en zie je dezelfde vlaggetjes. Zet vlaggetjes waar je het signaal goed hoort.</div></details>
             <details class="hz-qa"><summary>Een nest melden (welk soort nest?)</summary><div class="hz-qa-a">Tik op <strong>Iets melden</strong> → <strong>Nest gevonden</strong>. In het voorjaar is het meestal embryonaal of primair, in zomer en najaar secundair. Niet zeker? Laat het leeg.</div></details>
-            <details class="hz-qa"><summary>Een val zetten</summary><div class="hz-qa-a">Tik op <strong>Iets melden</strong> → <strong>Val geplaatst</strong>.</div></details>
+            <details class="hz-qa"><summary>Een val zetten</summary><div class="hz-qa-a">Tik op <strong>Iets melden</strong> → <strong>Val geplaatst</strong>.</div></details><details class="hz-qa"><summary>Koninginnen in een val tellen</summary><div class="hz-qa-a">Tik op de val op de kaart. Bij <strong>👑 Koninginnen gevangen</strong> tik je <strong>+1</strong> voor elke koningin die je vindt; vergist? Tik <strong>−1</strong>. Elke tik komt met datum, tijd en je naam in de lijst eronder.</div></details>
             <details class="hz-qa"><summary>Een foto toevoegen</summary><div class="hz-qa-a">Bij elke melding kun je een foto maken of kiezen. Dat hoeft niet, maar het helpt wel.</div></details>
             <details class="hz-qa"><summary>Een reactie bij een melding zetten</summary><div class="hz-qa-a">Tik op de melding op de kaart. Onderaan kun je een korte reactie plaatsen (maximaal 100 tekens). Die kun je daarna niet meer veranderen.</div></details>
             <details class="hz-qa"><summary>Een melding veranderen of weghalen</summary><div class="hz-qa-a">Je eigen melding kun je tot een week later veranderen of weghalen: houd hem op de kaart ingedrukt. Een lokpot of val blijft altijd van jou.</div></details>
