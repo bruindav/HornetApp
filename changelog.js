@@ -15,7 +15,7 @@ const CHANGELOG = [
   {
     version: 'Fix 324', date: '2026-12-21',
     category: 'Kaart',
-    text: 'Meldingen als speld: de punt wijst de exacte plek aan. Lokpot is oranje. Randen van deelgebieden dunner'
+    text: 'Meldingen als speld: de punt wijst de exacte plek aan. Lokpot is oranje, nest-icoon zonder kruis, plaatjes van lokpot en val kleiner. Randen van deelgebieden dunner'
   },
   {
     version: 'Fix 323', date: '2026-12-21',
