@@ -13,6 +13,11 @@
 
 const CHANGELOG = [
   {
+    version: 'Fix 339', date: '2026-12-21',
+    category: 'Kaart',
+    text: 'Gemerkte hoornaar op de zichtlijn: stemmen op betrouwbaar (+1/−1), kandidaat voor zenderactie en omvang. De pot toont één icoontje: 📡 > 👍 > 🔥'
+  },
+  {
     version: 'Fix 348', date: '2026-12-22',
     category: 'Beheer',
     text: 'Naam wijzigen: de knop Opslaan wordt pas groen als je de naam echt hebt aangepast'

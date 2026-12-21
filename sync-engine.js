@@ -137,6 +137,9 @@ export function addValCatch(id, entry) {
   return updateDoc(doc(db, _base, 'markers', id), { catchLog: arrayUnion(entry), koninginnen: increment(entry.delta) });
 }
 
+// Fix 339: alleen enkele velden van een zichtlijn bijwerken (stem betrouwbaar, kandidaat, omvang)
+export function patchLineInCloud(id, fields) { return saveDoc('lines', id, fields); }
+
 // ======================= Sectors =======================
 export function saveSectorToCloud(data) {
   return saveDoc('sectors', data.id, { ...data, zoneId: data.zoneId || _group });
