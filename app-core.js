@@ -1,4 +1,4 @@
-// app-core.js — Fix 367
+// app-core.js — Fix 368
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -310,6 +310,7 @@ function _saveActie(a){
   const doc = { id: a.id, potIds: a.potIds.slice(0, ACTIE_MAX_POTS), startedAt: a.startedAt, startedBy: a.startedBy || '', open: a.open !== false };
   ['closedAt', 'closedBy', 'result', 'nFlags', 'nPins', 'nCircles'].forEach(k => { if (a[k] !== undefined) doc[k] = a[k]; });
   if (Array.isArray(a.zenderLog)) doc.zenderLog = a.zenderLog.slice(-200); // Fix 335
+  if (Array.isArray(a.lineIds)) doc.lineIds = a.lineIds.filter(x => typeof x === 'string').slice(0, 20); // Fix 368
   if (_isDemoAccount()) doc.demo = true;
   saveActieToCloud(doc).catch(() => alert('Opslaan van de opsporing is mislukt. Controleer je verbinding en probeer het opnieuw.'));
 }
@@ -319,10 +320,13 @@ function _openActieForPot(potId){
     .sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)))[0] || null;
 }
 // Loopt er al een opsporing waar deze pot bij hoort? Dan doe je daaraan mee; anders start een nieuwe.
+let _pendingActieLineIds = null; // Fix 368: gekozen zichtlijnen voor een nieuwe actie
 function _startOrJoinActie(potId){
   let a = _openActieForPot(potId);
   if (!a) {
     a = { id: genId('actie'), potIds: [potId], startedAt: new Date().toISOString(), startedBy: _myName(), open: true };
+    if (Array.isArray(_pendingActieLineIds)) a.lineIds = _pendingActieLineIds.slice(0, 20);
+    _pendingActieLineIds = null;
     allActies.set(a.id, a);
     if (canWrite()) _saveActie(a);
   }
@@ -330,6 +334,7 @@ function _startOrJoinActie(potId){
 }
 function upsertActieFromCloud(doc){
   allActies.set(doc.id, { ...doc, potIds: Array.isArray(doc.potIds) ? doc.potIds.filter(x => typeof x === 'string') : [],
+    lineIds: Array.isArray(doc.lineIds) ? doc.lineIds.filter(x => typeof x === 'string') : [], // Fix 368
     zenderLog: Array.isArray(doc.zenderLog) ? doc.zenderLog : [] });
   refreshAllMarkerIcons(); // Fix 335: zenderstatus op de lokpot voor iedereen
   if (doc.id !== _actieId) return;
@@ -435,7 +440,7 @@ function _logZender(potId, state){
 // Fix 333: knoppen in het menu van een lokpot, afhankelijk van de lopende opsporing
 function _potActieButtons(pid, isFocused){
   const a = _curActie();
-  if(!_potFocusId || !a) return `<button data-act="pot_focus">🎯 Opsporing starten hier</button><button data-act="pot_acties">🕓 Opsporingsacties van deze pot</button>`; // Fix 338
+  if(!_potFocusId || !a) return `<button data-act="pot_acties">🎯 Opsporing…</button>`; // Fix 368: één keuze — overzicht met 'Nieuwe opsporingsactie'
   if(pid === a.potIds[0]) return (canWrite() ? _zenderButtons() : '') + `<button data-act="pot_focus">🎯 Opsporing stoppen</button>`;
   if(a.potIds.includes(pid)) return canWrite() ? _zenderButtons() + `<button data-act="actie_remove">➖ Uit deze opsporing halen</button>` : '';
   const inOther = [...allActies.values()].some(x => x.id !== a.id && x.open !== false && (x.potIds || []).includes(pid));
@@ -518,10 +523,17 @@ function _openActieOverview(potId){
     .sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
   const open = all.filter(a => a.open !== false);
   const lastClosed = all.find(a => a.open === false);
-  const { ov, card, btn } = _actieSheet(potId ? 'Opsporingsacties van deze lokpot' : 'Opsporingsacties',
-    (potId && !all.length) ? 'Deze lokpot heeft dit jaar nog geen opsporingsacties. Start er een door de pot ingedrukt te houden en "Opsporing starten hier" te kiezen.' :
+  const { ov, card, btn } = _actieSheet(potId ? 'Opsporing — deze lokpot' : 'Opsporingsacties',
+    (potId && !all.length) ? 'Deze lokpot heeft dit jaar nog geen opsporingsacties.' :
     open.length ? 'Lopende acties staan bovenaan. Met "Actie vervolgen" doe je weer mee: je ziet dan de vlaggetjes, pins, cirkels en zenderhoornaar van die actie.'
-                : 'Er loopt nu geen opsporing. Start een nieuwe door een lokpot ingedrukt te houden en "Opsporing starten hier" te kiezen.');
+                : (potId ? 'Er loopt nu geen opsporing bij deze pot.' : 'Er loopt nu geen opsporing. Kies een lokpot › Opsporing… › Nieuwe opsporingsactie.'));
+  // Fix 368: nieuwe actie starten vanuit het overzicht (één tegelijk per pot)
+  if (potId && canWrite() && !open.length) {
+    const nb = document.createElement('button'); nb.type = 'button'; nb.textContent = '➕ Nieuwe opsporingsactie';
+    nb.style.cssText = 'width:100%;height:46px;border:0;border-radius:10px;background:#0aa879;color:#fff;font-weight:700;font-size:15px;cursor:pointer;margin-top:4px';
+    nb.addEventListener('click', () => { ov.remove(); _openNewActieModal(potId); });
+    card.appendChild(nb);
+  }
   const potExists = (pid) => allMarkers.some(m => m._meta?.type === 'lokpot' && m._meta.potId === pid);
   const cardFor = (a) => {
     const box = document.createElement('div');
@@ -536,6 +548,13 @@ function _openActieOverview(potId){
       ? 'Afgerond: ' + (ACTIE_RESULTS[a.result] || 'onbekend') + (a.closedAt ? ' (' + _fmtActieTime(a.closedAt) + ')' : '')
       : (a.id === _actieId ? 'Loopt — je doet mee' : 'Loopt nog');
     box.append(h, l2, l3);
+    // Fix 368: gekozen zichtlijnen van deze actie
+    const ls = (a.lineIds || []).map(id => allLines.find(l => l._meta?.id === id)).filter(Boolean);
+    if (ls.length) {
+      const lw = document.createElement('div'); lw.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:2px';
+      ls.forEach(l => lw.appendChild(_lineChip(l._meta)));
+      box.appendChild(lw);
+    }
     const last = (a.zenderLog || []).filter(e => e && (e.state === 'terug' || e.state === 'weg'))
       .sort((x, y) => String(y.at).localeCompare(String(x.at)))[0];
     if (last) {
@@ -568,6 +587,46 @@ function _openActieOverview(potId){
     cardFor(lastClosed);
   }
   btn('Sluiten', false, () => ov.remove());
+}
+
+// Fix 368: klein label voor een zichtlijn (kleur, naam, afstand) — alles via textContent
+function _lineChip(meta){
+  const c = document.createElement('span'); c.style.cssText = 'display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#334155;border:1px solid #e2e8f0;border-radius:12px;padding:2px 8px;background:#f8fafc';
+  const dot = document.createElement('span'); dot.style.cssText = 'width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:' + (/^#[0-9a-fA-F]{3,8}$/.test(meta?.color || '') ? meta.color : '#ffcc00');
+  const t = document.createElement('span'); t.textContent = (meta?.markName ? meta.markName + ' · ' : '') + (Number(meta?.distance) || 0) + ' m';
+  c.append(dot, t); return c;
+}
+// Fix 368: nieuwe opsporingsactie — kies de zichtlijnen (gemerkte hoornaars) waarmee je zoekt
+function _openNewActieModal(potId){
+  if (!canWrite() || !potId) return;
+  if (_openActieForPot(potId)) { _openActieOverview(potId); return; }
+  const lines = allLines.filter(l => l._meta?.potId === potId)
+    .sort((a, b) => ((b._meta?.zenderKandidaat === true) - (a._meta?.zenderKandidaat === true)) || (_lineScore(b._meta) - _lineScore(a._meta)));
+  const { ov, card, btn } = _actieSheet('Nieuwe opsporingsactie',
+    lines.length ? 'Kies de zichtlijnen (gemerkte hoornaars) waarmee je gaat zoeken. Kandidaten en betrouwbare lijnen staan bovenaan en zijn al aangevinkt.'
+                 : 'Deze pot heeft nog geen zichtlijnen. Je kunt de opsporing toch starten.');
+  const picks = new Set(lines.filter(l => l._meta?.zenderKandidaat === true || _lineScore(l._meta) > 0).map(l => l._meta.id));
+  lines.forEach(l => {
+    const m = l._meta || {};
+    const row = document.createElement('label');
+    row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:6px;border:1px solid #e2e8f0;border-radius:10px;cursor:pointer;background:#fff';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = picks.has(m.id); cb.style.cssText = 'width:22px;height:22px;accent-color:#0aa879;flex:none';
+    cb.addEventListener('change', () => { if (cb.checked) picks.add(m.id); else picks.delete(m.id); });
+    const dot = document.createElement('span'); dot.style.cssText = 'width:18px;height:18px;border-radius:50%;border:1px solid #94a3b8;flex:none;background:' + (/^#[0-9a-fA-F]{3,8}$/.test(m.color || '') ? m.color : '#ffcc00');
+    const txt = document.createElement('div'); txt.style.cssText = 'flex:1;min-width:0;display:flex;flex-direction:column';
+    const t1 = document.createElement('span'); t1.style.cssText = 'font-size:14px;font-weight:700;color:#0f172a'; t1.textContent = m.markName || 'Zonder naam';
+    const sc = _lineScore(m);
+    const t2 = document.createElement('span'); t2.style.cssText = 'font-size:12px;color:#64748b';
+    t2.textContent = (Number(m.distance) || 0) + ' m' + (sc ? ' · 👍' + sc : '') + (m.zenderKandidaat === true ? ' · 📡 kandidaat' : '') + (m.hornetSize ? ' · ' + (HORNET_SIZES[m.hornetSize] || '') : '');
+    txt.append(t1, t2); row.append(cb, dot, txt); card.appendChild(row);
+  });
+  btn('🎯 Start opsporing', true, () => {
+    ov.remove();
+    _pendingActieLineIds = [...picks];
+    _setPotFocus(potId);
+    _pendingActieLineIds = null;
+  });
+  btn('Terug', false, () => { ov.remove(); _openActieOverview(potId); });
 }
 
 function _openActieCloseModal(){
@@ -1790,7 +1849,7 @@ function _renderPotStatus(marker, beforeEl){
   if (m.potId) {
     const n = [...allActies.values()].filter(a => (a.potIds || []).includes(m.potId)).length;
     const ab = document.createElement('button'); ab.type = 'button'; ab.className = 'pm-pot-act';
-    ab.textContent = '🕓 Opsporingsacties van deze pot' + (n ? ' (' + n + ')' : '');
+    ab.textContent = '🎯 Opsporing' + (n ? ' (' + n + ')' : '') + '…'; // Fix 368
     ab.style.cssText = 'margin-top:8px;border-color:#0aa879;color:#047857';
     ab.addEventListener('click', () => { document.getElementById('pm-cancel')?.click(); _openActieOverview(m.potId); });
     box.appendChild(ab);
