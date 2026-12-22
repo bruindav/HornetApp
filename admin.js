@@ -1,4 +1,4 @@
-// admin.js — Fix 355
+// admin.js — Fix 357
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -2193,7 +2193,6 @@ function _renderCards(users) {
       line('Gebied', myZones.map(_zNorm).join(', ') || '?'));
     wrap.appendChild(card);
   }
-  wrap.appendChild(_inviteCard()); // Fix 327
 
   // zoeken
   const sl = _el('label', 'display:flex;align-items:center;gap:8px;border:1px solid #cbd5e1;border-radius:10px;padding:0 12px;height:44px;background:#fff');
@@ -2285,6 +2284,8 @@ function _renderCards(users) {
   }
   if (isCoord && unlinked.length) addSection('Nog niet gekoppeld aan een deelgebied', unlinked, '');
   if (isCoord && others.length) addSection('Ingezet in een ander deelgebied', others, '');
+  // Fix 357: uitnodigen onderaan — eerst je eigen vrijwilligers, dan kiezen uit de lijst, dan iemand nieuw uitnodigen
+  const inv = _inviteCard(); inv.style.marginTop = '6px'; wrap.appendChild(inv);
   body.replaceChildren(wrap);
   const f = document.getElementById('bn-search'); if (f && q) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
 }

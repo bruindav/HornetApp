@@ -1,4 +1,4 @@
-// changelog.js — Fix 356 — HoornaarZoeken
+// changelog.js — Fix 357 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 357', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Beheer › Gebruikers: Iemand uitnodigen staat nu onderaan, na je eigen vrijwilligers en de lijst om uit te kiezen'
+  },
   {
     version: 'Fix 356', date: '2026-12-22',
     category: 'Gebieden',
