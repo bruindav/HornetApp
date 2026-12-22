@@ -1,4 +1,4 @@
-// admin.js — Fix 348
+// admin.js — Fix 358
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -1901,6 +1901,74 @@ async function _scanLooseSignals() {
   finally { btn.disabled = false; }
 }
 
+// Fix 353: losse 'Nest geruimd'-meldingen (van vóór Fix 353) samenvoegen met het nest ernaast.
+// Het nest wordt 'nest geruimd' met de gegevens van de ruiming; de losse melding verdwijnt.
+const NEST_PAIR_M = 50;
+function _distM(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLa = (b.lat - a.lat) * r, dLo = (b.lng - a.lng) * r;
+  const x = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+async function _scanNestPairs() {
+  const out = document.getElementById('nest-scan-result');
+  const btn = document.getElementById('nest-scan');
+  if (_adminRole !== 'admin' || !out || !btn) return;
+  const say = (t) => { out.replaceChildren(document.createTextNode(t)); };
+  btn.disabled = true; say('Bezig met zoeken…');
+  try {
+    const curY = new Date().getFullYear();
+    const zones = [...new Set(KNOWN_ZONES.map(_zNorm))];
+    const pairs = [];
+    for (let y = 2020; y <= curY + 1; y++) for (const z of zones) {
+      let docs = [];
+      try { docs = (await getDocs(collection(db, 'maps', String(y), z, 'data', 'markers'))).docs; } catch { continue; }
+      const ok = (d) => Number.isFinite(d.data().lat) && Number.isFinite(d.data().lng);
+      const nests = docs.filter(d => d.data().type === 'nest' && ok(d));
+      const loose = docs.filter(d => d.data().type === 'nest_geruimd' && !d.data().ruimDate && ok(d));
+      const used = new Set();
+      for (const g of loose) {
+        let best = null, bd = Infinity;
+        for (const n of nests) { if (used.has(n.id)) continue; const dd = _distM(n.data(), g.data()); if (dd < bd) { bd = dd; best = n; } }
+        if (best && bd <= NEST_PAIR_M) { used.add(best.id); pairs.push({ y, z, nest: best, ger: g, dist: Math.round(bd) }); }
+      }
+    }
+    out.replaceChildren();
+    if (!pairs.length) { say('✅ Geen losse geruimd-meldingen naast een nest gevonden.'); return; }
+    out.appendChild(_el('div', 'margin-bottom:6px', `${pairs.length} paar gevonden (nest en losse geruimd-melding binnen ${NEST_PAIR_M} m):`));
+    const merge = async (p) => {
+      const n = p.nest.data(), g = p.ger.data();
+      const f = { type: 'nest_geruimd', ruimDate: g.date || n.date || new Date().toISOString().slice(0, 10), ruimBy: g.by || '',
+        ruimer: g.ruimer || '', methode: g.methode || '', succes: g.succes === 'nee' ? 'nee' : 'ja' };
+      if (g.note && g.note !== n.note) f.note = (n.note ? n.note + '\n' : '') + 'Ruiming: ' + g.note;
+      if (!n.photoUrl && g.photoUrl) { f.photoUrl = g.photoUrl; f.photoPath = g.photoPath || null; }
+      await setDoc(p.nest.ref, f, { merge: true });
+      await deleteDoc(p.ger.ref);
+    };
+    const list = _el('div', 'display:flex;flex-direction:column;gap:4px');
+    pairs.forEach(p => {
+      const n = p.nest.data(), g = p.ger.data();
+      const r = _el('div', 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0;border-top:1px solid #e2e8f0');
+      r.appendChild(_el('span', 'flex:1;min-width:180px', `${p.z} ${p.y} · gevonden ${n.date || '?'}${n.by ? ' (' + n.by + ')' : ''} · geruimd ${g.date || '?'} · ${p.dist} m`));
+      const b = _btn('Samenvoegen', 'padding:4px 10px;border-radius:6px;border:0;background:#1a7a40;color:#fff;font-size:12px;cursor:pointer', async () => {
+        b.disabled = true;
+        try { await merge(p); b.textContent = '✓ Samengevoegd'; p.done = true; } catch { b.disabled = false; alert('Samenvoegen mislukt.'); }
+      });
+      r.appendChild(b); list.appendChild(r);
+    });
+    out.appendChild(list);
+    const all = _btn('Alles samenvoegen', 'display:block;margin-top:8px;padding:6px 12px;border-radius:6px;border:0;background:#1a7a40;color:#fff;font-size:12px;font-weight:600;cursor:pointer', async () => {
+      const todo = pairs.filter(p => !p.done);
+      if (!confirm(`${todo.length} paar samenvoegen? De losse geruimd-meldingen worden verwijderd.`)) return;
+      all.disabled = true; let k = 0;
+      for (const p of todo) { try { await merge(p); p.done = true; k++; } catch {} }
+      say(`${k} van ${todo.length} samengevoegd.`);
+    });
+    out.appendChild(all);
+  } catch { say('Controleren mislukt.'); }
+  finally { btn.disabled = false; }
+}
+
 function openOverzichtTab() {
   const body = document.getElementById('admin-body');
   if (!body) return;
@@ -1956,12 +2024,19 @@ function openOverzichtTab() {
         <div style="font-size:12px;color:#64748b;margin-bottom:8px">Vlaggetjes, pins en zoekcirkels van vóór de opsporingsacties horen bij geen enkele opsporing en zijn nergens meer zichtbaar.</div>
         <button id="sig-scan" style="padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;cursor:pointer">Controleren</button>
         <div id="sig-scan-result" style="font-size:12px;margin-top:8px;color:#334155"></div>
+      </div>
+      <div style="margin-top:10px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc">
+        <div style="font-size:13px;font-weight:600;color:#1e293b;margin-bottom:4px">🪹 Nest en nest geruimd samenvoegen</div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:8px">Oude losse 'Nest geruimd'-meldingen naast een nest worden één melding: het nest krijgt de gegevens van de ruiming.</div>
+        <button id="nest-scan" style="padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;cursor:pointer">Controleren</button>
+        <div id="nest-scan-result" style="font-size:12px;margin-top:8px;color:#334155"></div>
       </div>` : ''}
     </div>`;
   body.querySelector('#photo-scan')?.addEventListener('click', _scanOrphanPhotos); // Fix 312
   body.querySelector('#legacy-scan')?.addEventListener('click', _scanLegacyZones); // Fix 315
   body.querySelector('#pot-scan')?.addEventListener('click', _scanPotFlags); // Fix 316
   body.querySelector('#sig-scan')?.addEventListener('click', _scanLooseSignals); // Fix 329
+  body.querySelector('#nest-scan')?.addEventListener('click', _scanNestPairs); // Fix 353
   if (_beheerNieuw()) _appendAccountLinks(body); // Fix 313
 
   body.querySelectorAll('.adm-rpt-btn').forEach(btn => {
@@ -2071,6 +2146,19 @@ function _renderCards(users) {
   const q = _bnSearch.trim().toLowerCase();
   const match = (u) => !q || (u.displayName || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q);
   pend = pend.filter(match); people = people.filter(match);
+  // Fix 352: coördinator ziet als 'Mijn vrijwilligers' alleen wie in zijn eigen deelgebied(en) zit.
+  // Wie nog in geen enkel deelgebied zit staat apart, zodat hij die kan koppelen. Vrijwilligers van
+  // een ander deelgebied zie je alleen als je op naam zoekt.
+  const inSubOf = (u, pred) => subs.some(s => pred(s) && (s.volunteerUids || []).includes(u.uid));
+  // Fix 354: daarnaast vrijwilligers van andere deelgebieden, die hij ook mag koppelen
+  let unlinked = [], others = [];
+  const ownSubs = subs.filter(s => s.coordUid === me);
+  if (isCoord) {
+    const all = people;
+    people = all.filter(u => inSubOf(u, s => s.coordUid === me) || _foundVolunteers.has(u.uid));
+    others = all.filter(u => !people.includes(u) && inSubOf(u, () => true));
+    unlinked = all.filter(u => !people.includes(u) && !inSubOf(u, () => true));
+  }
   const coords = people.filter(u => u.role === 'coordinator');
   const sortN = (a, b) => (a.displayName || '').localeCompare(b.displayName || '');
   people.sort(_byRoleThenName); pend.sort(sortN); // Fix 314: gebiedsbeheerder, coördinator, vrijwilliger
@@ -2092,11 +2180,20 @@ function _renderCards(users) {
   const info = _el('div', 'display:flex;align-items:center;gap:8px;font-size:13px;color:#475569');
   info.textContent = isAdmin ? 'Alle gebieden' : (myZones.map(_zNorm).join(', ') || 'Nog geen gebied toegewezen');
   const ib = _btn('ⓘ', 'border:1px solid #cbd5e1;background:#fff;border-radius:50%;width:26px;height:26px;font-size:13px;cursor:pointer;color:#0aa879', () => {
-    alert(isCoord ? 'Je ziet aanmeldingen en vrijwilligers in je gebied. Accepteren kan als vrijwilliger. Iemand uit het gebied halen doet de gebiedsbeheerder.\n\nDeelgebieden koppelen: tik op een vrijwilliger en tik de deelgebieden aan (alleen jouw eigen deelgebied).'
+    alert(isCoord ? 'Onder "Mijn vrijwilligers" staan de vrijwilligers die ingezet zijn voor jouw deelgebied. Daaronder staan vrijwilligers zonder deelgebied en vrijwilligers van een ander deelgebied; die mag je ook koppelen (een vrijwilliger kan in meerdere deelgebieden staan).\n\nKoppelen of ontkoppelen: tik op de knop naast de naam, of open de vrijwilliger en tik jouw deelgebied aan.\n\nAanmeldingen accepteren kan als vrijwilliger. Iemand uit het gebied halen doet de gebiedsbeheerder. Je deelgebied zelf koppelt de gebiedsbeheerder aan jou.'
       : 'Tik op een persoon om rol, deelgebieden en gebied aan te passen. Zoek op e-mailadres om iemand uit een ander gebied toe te voegen.');
   });
   ib.setAttribute('aria-label', 'Uitleg'); info.appendChild(ib); wrap.appendChild(info);
-  wrap.appendChild(_inviteCard()); // Fix 327
+  if (isCoord) { // Fix 354: wie ben ik en waarvoor
+    const meU = users.find(u => u.uid === me);
+    const card = _el('div', 'border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;font-size:13px;color:#78350f');
+    const line = (k, v) => { const r = _el('div'); r.append(_el('span', 'color:#92400e', k + ': '), _el('strong', null, v)); return r; };
+    card.append(line('🧭 Coördinator', meU?.displayName || '?'),
+      line('Deelgebied', ownSubs.length ? ownSubs.map(s => s.label).join(', ') : 'nog geen. Vraag de gebiedsbeheerder om jou aan een deelgebied te koppelen.'),
+      line('Gebied', myZones.map(_zNorm).join(', ') || '?'));
+    wrap.appendChild(_el('div', _BN.sect, 'Wie ben ik')); // Fix 358
+    wrap.appendChild(card);
+  }
 
   // zoeken
   const sl = _el('label', 'display:flex;align-items:center;gap:8px;border:1px solid #cbd5e1;border-radius:10px;padding:0 12px;height:44px;background:#fff');
@@ -2142,11 +2239,11 @@ function _renderCards(users) {
     });
   }
 
-  if (list.length || !pend.length) {
-    wrap.appendChild(_el('div', _BN.sect, `${isCoord ? 'Mijn vrijwilligers' : (_bnFilter === 'coord' ? 'Coördinatoren' : (_bnFilter === 'mgr' ? 'Gebiedsbeheerders' : (isAdmin ? 'Gebruikers' : 'Vrijwilligers en coördinatoren')))} (${list.length})`));
+  const addSection = (title, arr, emptyTxt) => {
+    wrap.appendChild(_el('div', _BN.sect, `${title} (${arr.length})`));
     const box = _el('div', 'display:flex;flex-direction:column;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;background:#fff');
-    if (!list.length) box.appendChild(_el('div', 'padding:14px;font-size:13px;color:#64748b', 'Niemand gevonden.'));
-    list.forEach(u => {
+    if (!arr.length) box.appendChild(_el('div', 'padding:14px;font-size:13px;color:#64748b', emptyTxt));
+    arr.forEach(u => {
       const open = _bnOpen === u.uid;
       const mySubs = subs.filter(s => (s.volunteerUids || []).includes(u.uid) || s.coordUid === u.uid).map(s => s.label);
       const head = _el('button', `display:flex;align-items:center;gap:10px;padding:0 12px;min-height:56px;border:0;border-bottom:1px solid #f1f5f9;background:${open ? '#f8fafc' : '#fff'};text-align:left;cursor:pointer;width:100%`);
@@ -2160,11 +2257,36 @@ function _renderCards(users) {
       t.append(_el('span', 'font-size:15px;font-weight:600;color:#0f172a', u.displayName || u.email || 'Onbekend'), sub);
       head.append(t, _el('span', 'color:#94a3b8;font-size:16px', open ? '▾' : '›'));
       head.addEventListener('click', () => { _bnOpen = open ? null : u.uid; _rerender(); });
-      box.appendChild(head);
+      // Fix 354: coördinator: direct koppelen of ontkoppelen (aan/van al zijn eigen deelgebieden)
+      if (isCoord && ownSubs.length && u.role === 'volunteer') {
+        const on = ownSubs.some(x => (x.volunteerUids || []).includes(u.uid));
+        const os = { label: ownSubs.map(x => x.label).join(', ') };
+        const rowW = _el('div', 'display:flex;align-items:center;border-bottom:1px solid #f1f5f9;background:' + (open ? '#f8fafc' : '#fff'));
+        head.style.borderBottom = '0'; head.style.flex = '1'; head.style.width = 'auto'; head.style.minWidth = '0';
+        const qb = _btn(on ? 'Ontkoppelen' : '+ Koppelen', on
+          ? 'flex:none;margin-right:10px;height:34px;padding:0 10px;border:1px solid #fecaca;border-radius:8px;background:#fff;color:#b91c1c;font-size:13px;font-weight:600;cursor:pointer'
+          : 'flex:none;margin-right:10px;height:34px;padding:0 10px;border:0;border-radius:8px;background:#0aa879;color:#fff;font-size:13px;font-weight:600;cursor:pointer', async () => {
+          if (on && !confirm(`${u.displayName || 'Deze vrijwilliger'} ontkoppelen van ${os.label}?`)) return;
+          qb.disabled = true;
+          try { for (const x of ownSubs) if (((x.volunteerUids || []).includes(u.uid)) === on) await window.__hzToggleVolunteer(x.id, u.uid, !on); }
+          catch { alert('Koppelen mislukt.'); }
+          _rerender();
+        });
+        qb.setAttribute('aria-label', (on ? 'Ontkoppelen van ' : 'Koppelen aan ') + os.label + ': ' + (u.displayName || ''));
+        rowW.append(head, qb); box.appendChild(rowW);
+      } else box.appendChild(head);
       if (open) box.appendChild(_detail(u, { isAdmin, isMgr, isCoord, myZones, subs, me }));
     });
     wrap.appendChild(box);
+  };
+  if (list.length || !pend.length || unlinked.length) {
+    const ttl = isCoord ? 'Mijn vrijwilligers' : (_bnFilter === 'coord' ? 'Coördinatoren' : (_bnFilter === 'mgr' ? 'Gebiedsbeheerders' : (isAdmin ? 'Gebruikers' : 'Vrijwilligers en coördinatoren')));
+    addSection(ttl, list, isCoord && !q ? 'Nog niemand ingezet in jouw deelgebied. Koppel hieronder een vrijwilliger.' : 'Niemand gevonden.');
   }
+  if (isCoord && unlinked.length) addSection('Nog niet gekoppeld aan een deelgebied', unlinked, '');
+  if (isCoord && others.length) addSection('Ingezet in een ander deelgebied', others, '');
+  // Fix 357: uitnodigen onderaan — eerst je eigen vrijwilligers, dan kiezen uit de lijst, dan iemand nieuw uitnodigen
+  const inv = _inviteCard(); inv.style.marginTop = '6px'; wrap.appendChild(inv);
   body.replaceChildren(wrap);
   const f = document.getElementById('bn-search'); if (f && q) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
 }

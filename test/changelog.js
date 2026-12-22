@@ -1,4 +1,4 @@
-// changelog.js — Fix 349 — HoornaarZoeken
+// changelog.js — Fix 360 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -13,9 +13,59 @@
 
 const CHANGELOG = [
   {
-    version: 'Fix 349', date: '2026-12-22',
+    version: 'Fix 360', date: '2026-12-22',
     category: 'Kaart',
     text: 'Gemerkte hoornaar op de zichtlijn: betrouwbare metingen (tijdstip + vliegtijd, per meting te laten vervallen), kandidaat voor zenderactie en omvang. De pot toont één icoontje: 📡 > 👍 > 🔥'
+  },
+  {
+    version: 'Fix 359', date: '2026-12-22',
+    category: 'Meldingen',
+    text: 'Nest geruimd: de gegevens van het gevonden nest (datum, door, nesttype) staan ingeklapt onder de ruiming en kun je openklappen. Methode van ruimen kies je met iconen, met de nieuwe optie Handmatig. Datum van ruiming is zichtbaar en aan te passen'
+  },
+  {
+    version: 'Fix 358', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Kopje Wie ben ik boven het blokje met naam, deelgebied en gebied van de coördinator'
+  },
+  {
+    version: 'Fix 357', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Beheer › Gebruikers: Iemand uitnodigen staat nu onderaan, na je eigen vrijwilligers en de lijst om uit te kiezen'
+  },
+  {
+    version: 'Fix 356', date: '2026-12-22',
+    category: 'Gebieden',
+    text: 'Deelgebied bewerken: op een groot scherm staan Klaar en Stop direct onder het blokje bovenin, en het blokje toont de gekoppelde coördinator (of Nog geen coördinator toegewezen)'
+  },
+  {
+    version: 'Fix 355', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Duidelijkere tekst voor een coördinator zonder deelgebied'
+  },
+  {
+    version: 'Fix 354', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Coördinator ziet bovenaan zijn naam, deelgebied en gebied. Hij kan vrijwilligers direct koppelen en ontkoppelen, ook vrijwilligers die al in een ander deelgebied zitten'
+  },
+  {
+    version: 'Fix 353', date: '2026-12-22',
+    category: 'Kaart',
+    text: 'Nest gevonden en Nest geruimd zijn één melding: op het nest kies je 🧹 Nest geruimd melden en het icoon wordt Nest geruimd. In de tellingen tellen geruimde nesten ook mee bij gevonden nesten. Admin kan oude losse geruimd-meldingen samenvoegen met het nest ernaast'
+  },
+  {
+    version: 'Fix 352', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Welkomstrondleiding alleen voor vrijwilligers en alleen de eerste keer (ook op een ander toestel). Coördinator ziet onder Mijn vrijwilligers alleen zijn eigen deelgebied, met vrijwilligers zonder deelgebied apart. Aan een deelgebied koppel je alleen nog de coördinator; vrijwilligers koppelt de coördinator in Beheer › Gebruikers'
+  },
+  {
+    version: 'Fix 351', date: '2026-12-22',
+    category: 'Eenvoudige modus',
+    text: 'Een nieuwe melding uit de eenvoudige modus licht 10 minuten op met een oranje ring op de kaart van de maker'
+  },
+  {
+    version: 'Fix 350', date: '2026-12-22',
+    category: 'Kaart',
+    text: 'Rechtermuisklik op een melding (o.a. op een Mac) opent niet meer na een seconde het menu Nieuw icoon'
   },
   {
     version: 'Fix 348', date: '2026-12-22',

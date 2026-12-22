@@ -378,3 +378,25 @@ body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middl
 .hz-zender-fly { width:30px; height:36px; display:flex; align-items:center; justify-content:center; pointer-events:none; filter:drop-shadow(0 2px 3px rgba(0,0,0,.45)); animation:hzFlap .5s ease-in-out infinite alternate; }
 .hz-zender-fly img { width:26px; height:31px; }
 @keyframes hzFlap { from { opacity:1; } to { opacity:.75; } }
+
+/* Fix 351: pulserende ring rond een zojuist (eenvoudige modus) aangemaakte melding */
+.hz-new-halo { pointer-events:none; }
+.hz-new-halo span { position:absolute; left:50%; top:50%; width:64px; height:64px; margin:-32px 0 0 -32px; border-radius:50%;
+  border:4px solid #ff9800; background:rgba(255,193,7,.25); box-shadow:0 0 12px rgba(255,152,0,.8); animation:hzNewPulse 1.8s ease-out infinite; }
+.hz-new-halo span + span { animation-delay:.9s; }
+@keyframes hzNewPulse { 0% { transform:scale(.35); opacity:1; } 100% { transform:scale(1.25); opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .hz-new-halo span { animation:none; transform:scale(.8); opacity:.8; } .hz-new-halo span + span { display:none; } }
+
+/* Fix 356: coördinator in het deelgebied-blokje; Klaar/Stop in het blokje op grote schermen */
+#hz-poly-top .hz-pt-coord { font-size: 13px; color: #334155; padding: 0 4px; }
+#hz-poly-top .hz-pt-coord-none { color: #b45309; }
+#hz-poly-top #hz-poly-bar.hz-in-top { position: static; transform: none; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid #e2e8f0; padding-top: 8px; }
+#hz-poly-top #hz-poly-bar.hz-in-top .hz-poly-btn { height: 40px; }
+#hz-poly-top #hz-poly-bar.hz-in-top .hz-poly-btn:first-child { background: #0aa879; }
+#hz-poly-top #hz-poly-bar.hz-in-top .hz-poly-hint { box-shadow: none; background: transparent; padding: 0; white-space: normal; text-align: left; }
+
+/* Fix 359: ingeklapte nestgegevens bij Nest geruimd */
+#prop-modal .pm-nest-details { border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; padding: 0 10px; }
+#prop-modal .pm-nest-details > summary { cursor: pointer; padding: 10px 0; font-size: 14px; font-weight: 600; color: #334155; }
+#prop-modal .pm-nest-details[open] > summary { border-bottom: 1px solid #e2e8f0; margin-bottom: 8px; }
+#prop-modal .pm-nest-details #pm-nest-slot { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; }

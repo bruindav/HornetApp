@@ -1,4 +1,4 @@
-// app-core.js — Fix 349
+// app-core.js — Fix 360
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -1203,6 +1203,11 @@ function initMap(){
   // Mobiel: long press (600ms zonder beweging) → contextmenu
   let _lpTimer = null, _lpMoved = false, _lpLatLng = null, _lpXY = null;
   map.on('mousedown touchstart', e => {
+    // Fix 350: alleen een gewone (linker)muisklik of aanraking telt als lang indrukken. Een
+    // rechtermuisklik (Mac: ctrl-klik of twee vingers) opent zelf al een menu; daarna kwam de
+    // muis-loslaten op dat menu terecht, zodat de timer bleef lopen en 'Nieuw icoon' opende.
+    const oe = e.originalEvent;
+    if (oe && oe.type === 'mousedown' && (oe.button !== 0 || oe.ctrlKey)) { clearTimeout(_lpTimer); return; }
     _lpMoved = false;
     _lpLatLng = e.latlng;
     _lpXY = { x: e.originalEvent?.touches?.[0]?.clientX ?? e.originalEvent?.clientX ?? 0,
@@ -1224,6 +1229,10 @@ function initMap(){
     }
   });
   map.on('mouseup touchend', () => { clearTimeout(_lpTimer); });
+  // Fix 350: elk ander contextmenu (bv. van een melding) of loslaten buiten de kaart stopt de timer
+  document.addEventListener('contextmenu', () => clearTimeout(_lpTimer), true);
+  document.addEventListener('mouseup', () => clearTimeout(_lpTimer), true);
+  document.addEventListener('touchend', () => clearTimeout(_lpTimer), true);
 }
 // ======================= Wake Lock (scherm niet laten vergrendelen) =======================
 // Fix 200: optionele Wake Lock zodat het scherm niet op slot gaat tijdens gebruik van de app.
@@ -1919,8 +1928,7 @@ function openMapContextMenu(latlng, x, y){
   el.innerHTML=`<h4>Nieuw icoon</h4>
   <button data-act="mk" data-type="hoornaar">${TYPE_LABEL.hoornaar}</button>
   <button data-act="mk" data-type="nest">${TYPE_LABEL.nest}</button>
-  <button data-act="mk" data-type="nest_geruimd">${TYPE_LABEL.nest_geruimd}</button>
-  <button data-act="mk" data-type="lokpot">${TYPE_LABEL.lokpot}</button>
+    <button data-act="mk" data-type="lokpot">${TYPE_LABEL.lokpot}</button>
   <button data-act="mk" data-type="val">${TYPE_LABEL.val}</button>`;
   el.addEventListener('click',ev=>{
     const b=ev.target.closest('button'); if(!b) return;
@@ -1953,6 +1961,8 @@ function openMarkerContextMenu(marker, x, y){
   ${isVpin?(_canEd?'<button data-act="renumber">🔢 Nummer wijzigen</button>':''):`<button data-act="edit">${_canEd?'✏️ Eigenschappen':'👁️ Eigenschappen bekijken'}</button>`}
   ${isLokpot && canWrite()?'<button data-act="new_line">📐 Zichtlijn toevoegen</button>':''}
   ${isLokpot ? _potActieButtons(marker._meta?.potId, isFocused) : ''}
+  ${marker._meta?.type==='nest' && _canRuimNest(marker._meta) ? '<button data-act="ruim">🧹 Nest geruimd melden</button>' : ''}
+  ${marker._meta?.type==='nest_geruimd' && isStaff() && canWrite() ? '<button data-act="unruim">↩️ Ruiming ongedaan maken</button>' : ''}
   ${_canDel?'<button data-act="delete">🗑️ Verwijderen</button>':''}
   ${canWrite() && !_canEd ? `<div style="font-size:11px;color:#64748b;padding:6px 10px;max-width:240px;line-height:1.4">${_NO_EDIT_MSG}</div>` : ''}`;
   el.addEventListener('click',ev=>{
@@ -1982,6 +1992,10 @@ function openMarkerContextMenu(marker, x, y){
       } else if(act==='edit'){
         if(!_canEd){ openPropModal({ type: marker._meta.type, init: {...marker._meta, _latlng: marker.getLatLng()}, readOnly: true, onSave: null }); return; } // Fix 300
         openPropModal({ type: marker._meta.type, init: {...marker._meta, _latlng: marker.getLatLng()}, onSave:(vals)=>{ applyPropsToMarker(marker, vals); persistMarker(marker); }});
+      } else if(act==='ruim'){ // Fix 353
+        _openRuimModal(marker);
+      } else if(act==='unruim'){ // Fix 353
+        _undoRuim(marker);
       } else if(act==='new_line'){
         startSightLine(marker);
       } else if(act==='pot_acties'){ // Fix 338
@@ -2217,8 +2231,10 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
   }
   // Nesttype — alleen bij nest
   const pmNesttypeRow = document.getElementById('pm-nesttype-row');
-  if(pmNesttypeRow) pmNesttypeRow.style.display = (type==='nest' ? 'block' : 'none');
-  if(type==='nest'){
+  const _isNestish = (type==='nest' || type==='nest_geruimd'); // Fix 359: nesttype ook zichtbaar bij geruimd (ingeklapt)
+  if(pmNesttypeRow) pmNesttypeRow.style.display = (_isNestish ? 'block' : 'none');
+  _arrangeNestDetails(type, init); // Fix 359
+  if(_isNestish){
     const pmNesttype = document.getElementById('pm-nesttype');
     if(pmNesttype) pmNesttype.value = init.nesttype || '';
     _renderIconChoice('pm-nesttype-icons', 'pm-nesttype', NEST_TYPES, readOnly); // Fix 347
@@ -2235,6 +2251,9 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
     if(pmMethode)  pmMethode.value  = init.methode || '';
     if(pmSuccesJa)  pmSuccesJa.checked  = (init.succes === 'ja');
     if(pmSuccesNee) pmSuccesNee.checked = (init.succes !== 'ja');
+    const pmRd = document.getElementById('pm-ruimdate'); // Fix 359
+    if(pmRd){ pmRd.value = init.ruimDate || ''; pmRd.max = nowISODate(); pmRd.disabled = !!readOnly; }
+    _renderIconChoice('pm-methode-icons', 'pm-methode', RUIM_METHODES, readOnly); // Fix 359
   }
   // Val-specifiek — alleen bij val
   const pmValRow = document.getElementById('pm-val-row');
@@ -2370,7 +2389,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
       const jaEl2 = document.getElementById('pm-sender-ja');
       vals.sender = (jaEl2?.checked) ? 'ja' : 'nee';
     }
-    if(type==='nest'){
+    if(type==='nest' || type==='nest_geruimd'){ // Fix 359
       const v = document.getElementById('pm-nesttype')?.value;
       if(v) vals.nesttype = v;
     }
@@ -2381,6 +2400,8 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
       if(r) vals.ruimer  = r;
       if(m) vals.methode = m;
       vals.succes = s;
+      const rd = document.getElementById('pm-ruimdate')?.value; // Fix 359
+      if(rd && /^\d{4}-\d{2}-\d{2}$/.test(rd)) vals.ruimDate = rd;
     }
     if(type==='val'){
       const vt = document.getElementById('pm-valtype')?.value;
@@ -2838,49 +2859,7 @@ function attachMarkerPopup(marker){
   const typeLabel = m.type==='hoornaar'?(m.aantal?TYPE_LABEL.hoornaar+' (\u00d7'+m.aantal+')':TYPE_LABEL.hoornaar)
     :m.type==='nest'?TYPE_LABEL.nest:m.type==='nest_geruimd'?TYPE_LABEL.nest_geruimd
     :m.type==='lokpot'?TYPE_LABEL.lokpot:m.type==='val'?TYPE_LABEL.val:'Icoon';
-  const row = (lbl,val) => '<div style="display:flex;gap:6px;margin-top:4px"><span style="color:#94a3b8;font-size:11px;min-width:90px;flex-shrink:0">'+lbl+'</span><span style="font-size:12px;color:#1e293b;word-break:break-word">'+val+'</span></div>';
-  const rowLink = (lbl,txt,href) => '<div style="display:flex;gap:6px;margin-top:4px"><span style="color:#94a3b8;font-size:11px;min-width:90px;flex-shrink:0">'+lbl+'</span><a href="'+href+'" target="_blank" style="font-size:12px;color:#0aa879;text-decoration:none">'+txt+'</a></div>';
-  let rows = '';
-  if(m.date) rows += row('Datum', m.date);
-  if(m.by)   rows += row('Door', m.by);
-  if(m.type==='hoornaar' && m.aantal) rows += row('Aantal', String(m.aantal));
-  if(m.type==='lokpot' && m.sender)   rows += row('Zender', m.sender==='ja'?'Ja':'Nee');
-  if(m.type==='lokpot' && m.activityAt) rows += row('🔥 Activiteit', escHtml(_fmtWhen(m.activityAt))); // Fix 318
-  if(m.type==='lokpot' && m.reliable)   rows += row('👍 Betrouwbaar', 'Ja');
-  if(m.type==='nest' && m.nesttype)   rows += row('Nesttype', cap(m.nesttype));
-  if(m.type==='nest_geruimd'){
-    if(m.ruimer)  rows += row('Geruimd door', m.ruimer);
-    if(m.methode) rows += row('Methode', cap(m.methode));
-    if(m.succes)  rows += row('Succesvol', m.succes==='ja'?'Ja':'Nee');
-  }
-  if(m.type==='val'){
-    if(m.valtype)           rows += row('Type val', cap(m.valtype));
-    if(m.koninginnen!=null) rows += row('Koninginnen', String(m.koninginnen));
-  }
-  if(m.note) rows += '<div style="margin-top:5px;padding-top:4px;border-top:1px solid #e2e8f0;font-size:12px;color:#374151;font-style:italic">'+m.note+'</div>';
-  if(m.photoUrl) rows += '<div style="margin-top:6px"><img src="'+m.photoUrl+'" style="max-width:100%;max-height:140px;border-radius:6px;border:1px solid #e2e8f0;display:block"/></div>';
-  let srcRows = '';
-  if(m.source==='GBIF' || m.source==='waarneming.nl'){
-    const LIFE={'ADULT':'Volwassen','JUVENILE':'Juveniel','LARVA':'Larve','PUPA':'Pop','EGG':'Ei'};
-    const SEX={'FEMALE':'Vrouwtje','MALE':'Mannetje'};
-    srcRows += '<div style="margin-top:8px;padding-top:6px;border-top:1px solid #e2e8f0">';
-    srcRows += '<div style="font-size:11px;font-weight:600;color:#64748b;margin-bottom:4px">\ud83d\udce1 Bron: '+m.source+'</div>';
-    if(m.source==='GBIF'){
-      if(m.gbifDataset)   srcRows += row('Dataset', m.gbifDataset);
-      if(m.gbifLocality)  srcRows += row('Locatie', m.gbifLocality);
-      if(m.gbifLifestage && LIFE[m.gbifLifestage]) srcRows += row('Stadium', LIFE[m.gbifLifestage]);
-      if(m.gbifSex && SEX[m.gbifSex]) srcRows += row('Geslacht', SEX[m.gbifSex]);
-      if(m.gbifBehavior)  srcRows += row('Gedrag', m.gbifBehavior);
-      if(m.gbifCoordPrec) srcRows += row('Nauwkeurigheid', '\u00b1'+m.gbifCoordPrec+'m');
-      if(m.gbifIssues)    srcRows += row('Issues', m.gbifIssues);
-      if(m.gbifUrl)       srcRows += rowLink('GBIF link', 'Bekijk op gbif.org', m.gbifUrl);
-    } else {
-      if(m.location)         srcRows += row('Locatie', m.location);
-      if(m.validationStatus) srcRows += row('Validatie', m.validationStatus);
-      if(m.permalink)        srcRows += rowLink('Link', 'waarneming.nl', m.permalink);
-    }
-    srcRows += '</div>';
-  }
+  // Fix 359: oude popup-HTML verwijderd (werd niet meer getoond); klik opent het eigenschappenvenster
   // Klik op marker opent eigenschappen in prop-modal (inclusief GBIF brondata)
   marker.unbindPopup();
   marker.unbindTooltip();
@@ -2908,10 +2887,11 @@ function applyPropsToMarker(marker, vals){
     else { delete m.photoUrl; delete m.photoPath; }
   }
   if(m.type==='hoornaar'){ if(vals.aantal!=null) m.aantal=vals.aantal; else delete m.aantal; }
-  if(m.type==='nest'){
+  if(m.type==='nest' || m.type==='nest_geruimd'){ // Fix 359
     if(vals.nesttype) m.nesttype=vals.nesttype; else delete m.nesttype;
   }
   if(m.type==='nest_geruimd'){
+    if(vals.ruimDate) m.ruimDate=vals.ruimDate; // Fix 359
     if(vals.ruimer)  m.ruimer=vals.ruimer;   else delete m.ruimer;
     if(vals.methode) m.methode=vals.methode; else delete m.methode;
     if(vals.succes)  m.succes=vals.succes;   else delete m.succes;
@@ -3139,6 +3119,7 @@ function persistMarker(marker){
     potId:m.potId||null, note:m.note||null, sender:m.sender||null,
     nesttype:m.nesttype||null,
     ruimer:m.ruimer||null, methode:m.methode||null, succes:m.succes||null,
+    ruimDate:m.ruimDate||null, // Fix 359
     valtype:m.valtype||null, // Fix 340: koninginnen/catchLog niet meer meesturen (eigen atomaire teller)
     photoUrl:m.photoUrl||null, photoPath:m.photoPath||null,
     nummer:m.nummer!=null?m.nummer:null, colorKey:m.colorKey||null,
@@ -4058,7 +4039,7 @@ function movePotLines(potId, newLatLng) {
     // Handle meeverplaatsen
     if(line._handle) line._handle.setLatLng(newEnd);
     // Tooltip positie
-    if(line._distLabel){ line._distLabel.setContent(`${dist} m`).setLatLng(constrained); }
+    if(line._distLabel){ line._distLabel.setContent(`${dist} m`).setLatLng(newEnd); } // Fix 352: was een niet-bestaande variabele
     // Sector meeverplaatsen
     if(line._sector) {
       const sm = line._sector._meta || {};
@@ -4313,57 +4294,15 @@ function _linkCoordinator(layer){
   ok.onclick = () => {
     layer._props.coordUid = sel.value || null;
     persistPolygon(layer);
+    _updatePolyTopCoord(layer); // Fix 356
     _logPoly(layer, sel.value ? `Coördinator gekoppeld: ${_coordinators[sel.value]?.name || '?'}` : 'Coördinator ontkoppeld');
     modal.remove();
   };
 }
-// Fix 306: vrijwilligers aan een deelgebied koppelen (meerdere deelgebieden per vrijwilliger mag).
-// Door gebiedsbeheerder/admin, of door de coördinator van dát deelgebied.
+// Fix 352: vrijwilligers koppel je niet meer via het deelgebied, maar in Beheer › Gebruikers.
+// Mag deze gebruiker vrijwilligers aan dit deelgebied koppelen? Gebiedsbeheerder/admin, of de coördinator van dát deelgebied.
 function _canLinkVolunteers(layer){
   return canEdit() || (_currentRole === 'coordinator' && layer?._props?.coordUid === auth.currentUser?.uid);
-}
-function _linkVolunteers(layer){
-  if(!_canLinkVolunteers(layer)) return;
-  const zone = normalizeZone(layer._props?.zoneId || $('sel-group')?.value || '');
-  const cur = new Set(layer._props?.volunteerUids || []);
-  const list = Object.entries(_volunteers).filter(([, v]) => v.zones.includes(zone))
-    .sort((a, b) => a[1].name.localeCompare(b[1].name));
-  document.getElementById('poly-vol-modal')?.remove();
-  const modal = document.createElement('div'); modal.id = 'poly-vol-modal';
-  modal.style.cssText = 'position:fixed;inset:0;z-index:9200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)';
-  const box = document.createElement('div');
-  box.style.cssText = 'background:#fff;border-radius:12px;padding:20px 24px;min-width:260px;max-width:90vw;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 8px 32px rgba(0,0,0,.25)';
-  const h = document.createElement('h3'); h.style.cssText = 'margin:0 0 6px;font-size:15px'; h.textContent = '👥 Vrijwilligers koppelen';
-  const p = document.createElement('p'); p.style.cssText = 'font-size:13px;color:#475569;margin:0 0 10px';
-  p.textContent = `Deelgebied: ${layer._props?.label || '(geen naam)'} — een vrijwilliger mag in meerdere deelgebieden staan.`;
-  const wrap = document.createElement('div'); wrap.id = 'poly-vol-list';
-  wrap.style.cssText = 'overflow:auto;border:1px solid #e2e8f0;border-radius:8px;padding:6px 10px;margin-bottom:12px;min-height:40px';
-  if(!list.length){ const e = document.createElement('div'); e.style.cssText = 'font-size:13px;color:#64748b;padding:6px 0'; e.textContent = 'Nog geen vrijwilligers in dit gebied.'; wrap.appendChild(e); }
-  list.forEach(([uid, v]) => {
-    const lab = document.createElement('label'); lab.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:14px;padding:4px 0';
-    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = uid; cb.checked = cur.has(uid);
-    const t = document.createElement('span'); t.textContent = v.name;
-    lab.append(cb, t); wrap.appendChild(lab);
-  });
-  const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px';
-  const cancel = document.createElement('button'); cancel.textContent = 'Annuleren';
-  cancel.style.cssText = 'flex:1;padding:8px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer';
-  const ok = document.createElement('button'); ok.id = 'poly-vol-ok'; ok.textContent = 'Opslaan';
-  ok.style.cssText = 'flex:2;padding:8px;border-radius:6px;border:none;background:#0aa879;color:#fff;cursor:pointer;font-weight:600';
-  row.append(cancel, ok); box.append(h, p, wrap, row); modal.appendChild(box); document.body.appendChild(modal);
-  cancel.onclick = () => modal.remove();
-  modal.addEventListener('click', ev => { if (ev.target === modal) modal.remove(); });
-  ok.onclick = async () => {
-    // vrijwilligers die we hier niet zien (bijv. elders actief) blijven gekoppeld
-    const shown = new Set(list.map(([u]) => u));
-    const keep = [...cur].filter(u => !shown.has(u));
-    const picked = [...wrap.querySelectorAll('input:checked')].map(i => i.value);
-    const uids = [...new Set([...keep, ...picked])].slice(0, 300);
-    layer._props.volunteerUids = uids;
-    modal.remove();
-    try { await patchPolygonInCloud(layer._props.id, { volunteerUids: uids }); _logPoly(layer, `Vrijwilligers gekoppeld (${uids.length})`); }
-    catch { alert('Opslaan mislukt.'); }
-  };
 }
 // Fix 306: welke deelgebieden horen bij deze gebruiker (als vrijwilliger of als coördinator)
 function _subareasOf(uid){
@@ -4480,8 +4419,10 @@ function _showPolyTop(layer, workingLayer){
     const acts = document.createElement('div'); acts.className = 'hz-pt-acts';
     const mk = (ic, txt, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; if (cls) b.className = cls;
       const i = document.createElement('span'); i.textContent = ic; const t = document.createElement('small'); t.textContent = txt; b.append(i, t); b.addEventListener('click', fn); acts.appendChild(b); };
+    // Fix 356: gekoppelde coördinator zichtbaar in het blokje
+    const ci = document.createElement('div'); ci.id = 'hz-pt-coord'; ci.className = 'hz-pt-coord';
+    bar.appendChild(ci); _updatePolyTopCoord(layer, ci);
     mk('🧭', 'Coördinator', () => _linkCoordinator(layer));
-    mk('👥', 'Vrijwilligers', () => _linkVolunteers(layer));
     mk('📋', 'Kopie jaar', () => _copyPolygonToYear(layer));
     mk('🗑️', 'Verwijderen', () => {
       const lbl = layer._props?.label ? `'${layer._props.label}'` : 'dit deelgebied';
@@ -4496,6 +4437,14 @@ function _showPolyTop(layer, workingLayer){
   document.body.appendChild(bar);
 }
 function _hidePolyTop(){ document.getElementById('hz-poly-top')?.remove(); }
+function _updatePolyTopCoord(layer, el){
+  const ci = el || document.getElementById('hz-pt-coord'); if (!ci) return;
+  const cu = layer?._props?.coordUid;
+  ci.replaceChildren();
+  if (cu) { ci.append(document.createTextNode('🧭 Coördinator: ')); const b = document.createElement('strong'); b.textContent = _coordinators[cu]?.name || 'onbekend (geen coördinator meer)'; ci.appendChild(b); }
+  else { ci.textContent = '🧭 Nog geen coördinator toegewezen'; ci.classList.add('hz-pt-coord-none'); return; }
+  ci.classList.remove('hz-pt-coord-none');
+}
 function _inShapeMode(){ return document.body.classList.contains('hz-shape-mode'); }
 function _cloneLatLngs(ll){ return Array.isArray(ll) ? ll.map(_cloneLatLngs) : L.latLng(ll.lat, ll.lng); }
 function _startPolyEdit(layer){
@@ -4543,7 +4492,10 @@ function _showPolyBar(buttons, hint){
   const row = document.createElement('div'); row.className = 'hz-poly-row';
   (buttons||[]).forEach(b => { const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'hz-poly-btn'; btn.textContent = b.txt; btn.addEventListener('click', b.fn); row.appendChild(btn); });
   bar.appendChild(row);
-  document.body.appendChild(bar);
+  // Fix 356: op een groot scherm Klaar/Stop direct onder het blokje bovenin, zodat je ze niet vergeet
+  const top = document.getElementById('hz-poly-top');
+  if (top && window.matchMedia('(min-width: 700px)').matches) { bar.classList.add('hz-in-top'); top.appendChild(bar); }
+  else document.body.appendChild(bar);
 }
 function _hidePolyBar(){ document.getElementById('hz-poly-bar')?.remove(); }
 // Fix 317: wijzigingen aan deelgebieden in het actielog (ook zichtbaar voor admin en staf)
@@ -4588,15 +4540,14 @@ function openUnifiedContextMenu(opts){
     <button data-act="poly_edit">✏️ Deelgebied bewerken</button>
     <hr/>`; // Fix 322: naam, kleur, koppelen, kopiëren en verwijderen zitten in de bewerk-balk
     } else {
-      html += `<h4>Deelgebied${_mgrTxt}</h4>${_coordTxt}${_isMyCoordPoly ? '<button data-act="poly_vols">👥 Vrijwilligers koppelen…</button>' : ''}<hr/>`;
+      html += `<h4>Deelgebied${_mgrTxt}</h4>${_coordTxt}<hr/>`; // Fix 352: vrijwilligers koppelen via Beheer › Gebruikers
     }
   }
   if(canWrite()){
     html += `<h4>Nieuw icoon</h4>
     <button data-act="mk" data-type="hoornaar">${TYPE_LABEL.hoornaar}</button>
     <button data-act="mk" data-type="nest">${TYPE_LABEL.nest}</button>
-    <button data-act="mk" data-type="nest_geruimd">${TYPE_LABEL.nest_geruimd}</button>
-    <button data-act="mk" data-type="lokpot">${TYPE_LABEL.lokpot}</button>
+        <button data-act="mk" data-type="lokpot">${TYPE_LABEL.lokpot}</button>
     <button data-act="mk" data-type="val">${TYPE_LABEL.val}</button>`;
   }
   if(!html) return; // niets te tonen
@@ -4627,7 +4578,6 @@ function openUnifiedContextMenu(opts){
       }
       else if(act==='poly_copy'){ _copyPolygonToYear(opts.polygonLayer); }
       else if(act==='poly_coord'){ _linkCoordinator(opts.polygonLayer); }
-      else if(act==='poly_vols'){ _linkVolunteers(opts.polygonLayer); }
       else if(act==='poly_delete'){ const id=opts.polygonLayer._props?.id; _logPoly(opts.polygonLayer, 'Verwijderd'); if(id){ deletePolygonFromCloud(id); } _removePolygonLayer(opts.polygonLayer); _onPolygonsChanged(); }
     },0);
   });
@@ -5097,6 +5047,7 @@ function upsertMarkerFromCloud(doc){
       note: doc.note||'', sender: doc.sender||null,
       nesttype: doc.nesttype||null,
       ruimer: doc.ruimer||null, methode: doc.methode||null, succes: doc.succes||null,
+      ruimDate: doc.ruimDate||null, ruimBy: doc.ruimBy||null, // Fix 353
       valtype: doc.valtype||null, koninginnen: doc.koninginnen!=null ? doc.koninginnen : null,
       catchLog: Array.isArray(doc.catchLog) ? doc.catchLog : [], // Fix 340
       photoUrl: doc.photoUrl||null, photoPath: doc.photoPath||null,
@@ -5161,6 +5112,7 @@ function upsertMarkerFromCloud(doc){
     m._meta.ruimer = doc.ruimer||null;
     m._meta.methode = doc.methode||null;
     m._meta.succes = doc.succes||null;
+    m._meta.ruimDate = doc.ruimDate||null; m._meta.ruimBy = doc.ruimBy||null; // Fix 353
     m._meta.valtype = doc.valtype||null;
     m._meta.koninginnen = doc.koninginnen!=null ? doc.koninginnen : null;
     m._meta.catchLog = Array.isArray(doc.catchLog) ? doc.catchLog : []; // Fix 340
@@ -5861,11 +5813,20 @@ function _fillHelpPersonal(){
     const at = document.getElementById('help-tab-admin'); if (at) at.style.display = isStaff() ? '' : 'none';
   } catch {}
 }
+// Fix 352: rondleiding één keer per gebruiker (vlag in het eigen rol-document)
+let _tourSeen = false;
+async function _markTourSeen(){
+  if (_tourSeen) return; _tourSeen = true;
+  const uid = auth.currentUser?.uid; if (!uid) return;
+  try { await setDoc(doc(_db, 'roles', uid), { tourSeen: true }, { merge: true }); } catch {}
+}
 // Eenmalige rondleiding (per gebruiker, per toestel) na acceptatie; opnieuw via de help
 function _showTour(force){
   const uid = auth.currentUser?.uid; if (!uid) return;
   const key = 'hz_tour_' + uid;
-  try { if (!force && localStorage.getItem(key)) return; } catch {}
+  // Fix 352: alleen de eerste keer — ook op een ander toestel of in de geïnstalleerde app (tourSeen in de rol)
+  if (!force && _tourSeen) return;
+  try { if (!force && localStorage.getItem(key)) { _markTourSeen(); return; } } catch {}
   document.getElementById('hz-tour')?.remove();
   const name = (_currentDisplayName || '').split(' ')[0];
   const { zone, sub } = _myPlaceText();
@@ -5890,7 +5851,7 @@ function _showTour(force){
   let i = 0;
   const ov = el('div'); ov.id = 'hz-tour'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Rondleiding');
   const card = el('div', 'hz-tour-card'); ov.appendChild(card);
-  const done = () => { try { localStorage.setItem(key, '1'); } catch {} ov.remove(); };
+  const done = () => { try { localStorage.setItem(key, '1'); } catch {} _markTourSeen(); ov.remove(); };
   const draw = () => {
     card.replaceChildren(screens[i]());
     const dots = el('div', 'hz-dots'); screens.forEach((_, k) => dots.appendChild(el('i', k === i ? 'on' : '')));
@@ -6749,6 +6710,7 @@ async function _swSave() {
   if (_sw.type === 'nest' && _sw.detail.nesttype)   vals.nesttype  = _sw.detail.nesttype;
   const m = createMarkerWithPropsAt(_sw.latlng, _sw.type, vals);
   persistMarker(m);
+  _markNew(m._meta.id); // Fix 351
   _logAction(_sw.type, vals, m);
 }
 
@@ -6784,6 +6746,64 @@ function _swSaveGemerkt(photo) {
   attachSightLineInteractivity(line);
   _markPotHasLines(potMarker, true); // Fix 301: eerst de vlag op de lokpot
   persistLine(line); persistSector(sector);
+  _markNew(id); // Fix 351
+}
+
+// ======================= Fix 351: nieuwe melding 10 min oplichten =======================
+// Alleen op het toestel van de maker (localStorage), niets in de cloud. Een pulserende ring
+// rond de pin (of het eindpunt van een zichtlijn) zodat je je melding snel terugvindt.
+const NEW_HL_KEY = 'hornetapp_new_highlight', NEW_HL_MS = 10 * 60 * 1000;
+const newHlGroup = L.layerGroup();
+const _newHalos = new Map();
+function _newHlLoad() {
+  try { const o = JSON.parse(localStorage.getItem(NEW_HL_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; }
+  catch { return {}; }
+}
+function _newHlStore(o) { try { localStorage.setItem(NEW_HL_KEY, JSON.stringify(o)); } catch {} }
+function _markNew(id) {
+  if (!id) return;
+  const o = _newHlLoad(); o[String(id)] = Date.now() + NEW_HL_MS; _newHlStore(o);
+  _refreshNewHalos();
+}
+function _newHlTarget(id) {
+  const m = allMarkers.find(x => x._meta?.id === id);
+  if (m) {
+    if (!(markersGroup.hasLayer(m) && map.hasLayer(markersGroup))) return null;
+    // ring om het midden van het icoon (een speld staat boven zijn punt)
+    const o = m.options.icon?.options || {}, sz = o.iconSize, an = o.iconAnchor;
+    const dy = (Array.isArray(sz) && Array.isArray(an)) ? Math.round(sz[1] / 2 - an[1]) : 0;
+    return { ll: m.getLatLng(), dy };
+  }
+  const l = allLines.find(x => x._meta?.id === id);
+  if (l) { const ll = l.getLatLngs(); return (linesGroup.hasLayer(l) && map.hasLayer(linesGroup) && ll.length) ? { ll: ll[ll.length - 1], dy: 0 } : null; }
+  return null;
+}
+function _refreshNewHalos() {
+  const o = _newHlLoad(), now = Date.now(); let changed = false;
+  for (const [id, until] of Object.entries(o)) {
+    if (typeof until !== 'number' || until <= now) { delete o[id]; changed = true; }
+  }
+  if (changed) _newHlStore(o);
+  for (const [id, halo] of _newHalos) {
+    if (!(id in o)) { newHlGroup.removeLayer(halo); _newHalos.delete(id); }
+  }
+  for (const id of Object.keys(o)) {
+    const t = _newHlTarget(id);
+    let halo = _newHalos.get(id);
+    if (halo && t && halo._hzDy !== t.dy) { newHlGroup.removeLayer(halo); _newHalos.delete(id); halo = null; }
+    if (!t) { if (halo) { newHlGroup.removeLayer(halo); _newHalos.delete(id); } continue; }
+    if (!halo) {
+      halo = L.marker(t.ll, { interactive: false, keyboard: false, zIndexOffset: -500,
+        icon: L.divIcon({ className: 'hz-new-halo', html: '<span></span><span></span>', iconSize: [64, 64], iconAnchor: [32, 32 - t.dy] }) });
+      halo._hzDy = t.dy;
+      newHlGroup.addLayer(halo); _newHalos.set(id, halo);
+    } else if (!halo.getLatLng().equals(t.ll)) halo.setLatLng(t.ll);
+  }
+}
+function _startNewHighlights() {
+  if (!map.hasLayer(newHlGroup)) newHlGroup.addTo(map);
+  _refreshNewHalos();
+  setInterval(_refreshNewHalos, 3000);
 }
 
 function _swRenderSuccess(body) {
@@ -6843,6 +6863,7 @@ async function boot(){
   if (applyBtn) applyBtn.style.display = 'none';
   activateScope(saved.year, saved.group, /*reload=*/true);
   applyFilters();
+  _startNewHighlights(); // Fix 351
   // Roles doc controleren: aanmaken als pending bij eerste login, daarna displayName + zones laden
   _initUserRole();
   _loadZoneManagers();
@@ -6873,7 +6894,7 @@ async function _loadZoneManagers() {
     });
     console.log('[app] zone managers geladen:', Object.keys(_zoneManagers).length, 'zones');
     // Fix 319: rondleiding de eerste keer (vrijwilliger en coördinator)
-    setTimeout(() => { if (['volunteer', 'coordinator'].includes(_currentRole)) _showTour(false); }, 3000);
+    setTimeout(() => { if (_currentRole === 'volunteer') _showTour(false); }, 3000); // Fix 352: alleen vrijwilligers
     // Fix 313 (testversie): rood tellertje op ⚙️ bij nieuwe aanmeldingen voor jouw gebied
     setTimeout(() => { // Fix 314: altijd (was testversie)
       if (!isStaff()) return;
@@ -6903,15 +6924,103 @@ function pointInPolygon(lat, lng, latlngs) {
   return inside;
 }
 
+// ======================= Fix 353: nest gevonden → nest geruimd (één icoon) =======================
+// Een nest wordt niet meer als losse melding geruimd: hetzelfde nest gaat over naar 'nest_geruimd'.
+// Mag: coördinator en hoger, en wie het nest meldde (zonder termijn).
+function _canRuimNest(meta){
+  if (!canWrite() || meta?.type !== 'nest') return false;
+  return isStaff() || (!!meta.createdBy && meta.createdBy === auth.currentUser?.uid);
+}
+// Fix 359: methodes met icoon (vaste app-tekst); handmatig = bij embryonale of kleine primaire nesten
+const RUIM_METHODES = [['wegzuigen', 'Wegzuigen', '🌪️'], ['inspuiten', 'Inspuiten', '💉'], ['handmatig', 'Handmatig', '🧤'], ['anders', 'Anders', '❓']];
+// Fix 359: bij Nest geruimd staan datum/door van het gevonden nest en het nesttype in een inklapbaar blok
+let _nestDetailHome = null;
+function _arrangeNestDetails(type, init){
+  const det = document.getElementById('pm-nest-details'), slot = document.getElementById('pm-nest-slot');
+  const two = document.getElementById('pm-date')?.closest('.pm-two'), nt = document.getElementById('pm-nesttype-row');
+  if (!det || !slot || !two || !nt) return;
+  if (!_nestDetailHome) { // eenmalig: plekjes onthouden om terug te zetten
+    const a = document.createComment('pm-two'), b = document.createComment('pm-nesttype');
+    two.before(a); nt.before(b); _nestDetailHome = { a, b };
+  }
+  const geruimd = type === 'nest_geruimd';
+  const dl = document.getElementById('pm-date-lbl'), bl = document.getElementById('pm-by-lbl');
+  if (dl) dl.textContent = geruimd ? 'Gevonden op' : 'Datum';
+  if (bl) bl.textContent = geruimd ? 'Gevonden door' : 'Door';
+  if (geruimd) {
+    slot.append(two, nt); det.style.display = ''; det.open = false;
+    const sum = document.getElementById('pm-nest-sum');
+    if (sum) sum.textContent = '🪹 Nest gevonden' + (init.date ? ' op ' + init.date : '') + (init.by ? ' door ' + init.by : '');
+  } else {
+    _nestDetailHome.a.after(two); _nestDetailHome.b.after(nt); det.style.display = 'none';
+  }
+}
+function _openRuimModal(marker){
+  const meta = marker._meta || {};
+  if (!_canRuimNest(meta)) return;
+  document.getElementById('hz-ruim-modal')?.remove();
+  const el = (t, css, txt) => { const e = document.createElement(t); if (css) e.style.cssText = css; if (txt != null) e.textContent = txt; return e; };
+  const ov = el('div', 'position:fixed;inset:0;z-index:9300;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:16px');
+  ov.id = 'hz-ruim-modal'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Nest geruimd melden');
+  const box = el('div', 'background:#fff;border-radius:14px;padding:18px 20px;width:340px;max-width:100%;display:flex;flex-direction:column;gap:12px;box-shadow:0 12px 40px rgba(0,0,0,.3)');
+  const h = el('h3', 'margin:0;font-size:16px;display:flex;align-items:center;gap:8px'); h.innerHTML = iconHtml('nest_geruimd', 16); h.appendChild(document.createTextNode(' Nest geruimd melden'));
+  box.append(h, el('div', 'font-size:12px;color:#64748b', `Nest gevonden op ${meta.date || '?'}${meta.by ? ' door ' + meta.by : ''}. Het icoon wordt daarna '${TYPE_LABEL.nest_geruimd}'.`));
+  const lab = (t, inp) => { const l = el('label', 'display:flex;flex-direction:column;gap:4px;font-size:13px;color:#334155', t); l.appendChild(inp); return l; };
+  const fld = 'height:38px;border:1px solid #cbd5e1;border-radius:8px;padding:0 10px;font-size:14px;background:#fff';
+  const dt = el('input', fld); dt.type = 'date'; dt.value = nowISODate(); dt.max = nowISODate();
+  const wie = el('input', fld); wie.type = 'text'; wie.maxLength = 100; wie.value = _currentDisplayName || '';
+  const met = el('select', 'display:none'); met.id = 'hz-ruim-met'; met.appendChild(new Option('— kies —', ''));
+  RUIM_METHODES.forEach(([v, t]) => met.appendChild(new Option(t, v)));
+  const metIcons = el('div', 'display:flex;gap:6px'); metIcons.id = 'hz-ruim-met-icons'; // Fix 359
+  const suc = el('div', 'display:flex;gap:16px;font-size:14px');
+  const mkR = (v, t, on) => { const l = el('label', 'display:flex;align-items:center;gap:6px'); const r = el('input'); r.type = 'radio'; r.name = 'hz-ruim-succes'; r.value = v; r.checked = on; l.append(r, document.createTextNode(t)); return l; };
+  suc.append(mkR('ja', 'Ja', true), mkR('nee', 'Nee', false));
+  const sucWrap = el('div', 'display:flex;flex-direction:column;gap:4px;font-size:13px;color:#334155', 'Succesvol geruimd'); sucWrap.appendChild(suc);
+  const metWrap = el('div', 'display:flex;flex-direction:column;gap:4px;font-size:13px;color:#334155', 'Methode'); metWrap.append(metIcons, met);
+  box.append(lab('Datum ruiming', dt), lab('Geruimd door', wie), metWrap, sucWrap);
+  const row = el('div', 'display:flex;gap:8px;margin-top:4px');
+  const cancel = el('button', 'flex:1;height:42px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:14px;cursor:pointer', 'Annuleren'); cancel.type = 'button';
+  const ok = el('button', 'flex:2;height:42px;border:0;border-radius:10px;background:#1a7a40;color:#fff;font-size:14px;font-weight:600;cursor:pointer', 'Opslaan'); ok.type = 'button'; ok.id = 'hz-ruim-ok';
+  row.append(cancel, ok); box.appendChild(row); ov.appendChild(box); document.body.appendChild(ov);
+  _renderIconChoice('hz-ruim-met-icons', 'hz-ruim-met', RUIM_METHODES, false); // Fix 359
+  const close = () => ov.remove();
+  cancel.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); });
+  ov.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  dt.focus();
+  ok.onclick = async () => {
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(dt.value) ? dt.value : nowISODate();
+    if (meta.date && d < meta.date) { alert('De datum van de ruiming ligt vóór de datum waarop het nest gevonden is.'); return; }
+    const fields = { type: 'nest_geruimd', ruimDate: d, ruimBy: (_currentDisplayName || '').slice(0, 100),
+      ruimer: wie.value.replace(/\s+/g, ' ').trim().slice(0, 100), methode: met.value || '',
+      succes: box.querySelector('input[name="hz-ruim-succes"]:checked')?.value === 'nee' ? 'nee' : 'ja' };
+    ok.disabled = true;
+    const before = { ...meta };
+    Object.assign(meta, fields); marker.setIcon(getIconForMarker(meta));
+    try { await patchMarkerInCloud(meta.id, fields); close(); try { attachMarkerPopup(marker); } catch {} applyFilters(); }
+    catch { Object.keys(meta).forEach(k => delete meta[k]); Object.assign(meta, before); marker.setIcon(getIconForMarker(meta)); ok.disabled = false; alert('Opslaan is niet gelukt. Probeer het later opnieuw.'); }
+  };
+}
+async function _undoRuim(marker){
+  const meta = marker._meta || {};
+  if (!isStaff() || meta.type !== 'nest_geruimd') return;
+  if (!confirm('Ruiming ongedaan maken? Het icoon wordt weer "' + TYPE_LABEL.nest + '".')) return;
+  const fields = { type: 'nest', ruimDate: null, ruimBy: null, ruimer: null, methode: null, succes: null };
+  const before = { ...meta };
+  meta.type = 'nest'; ['ruimDate', 'ruimBy', 'ruimer', 'methode', 'succes'].forEach(k => delete meta[k]);
+  marker.setIcon(getIconForMarker(meta));
+  try { await patchMarkerInCloud(meta.id, fields); try { attachMarkerPopup(marker); } catch {} applyFilters(); }
+  catch { Object.assign(meta, before); marker.setIcon(getIconForMarker(meta)); alert('Opslaan is niet gelukt.'); }
+}
+
 function emptyCount() { return { waarnemingen:0, lokpotten:0, nesten:0, geruimd:0, vallen:0 }; }
 function addCount(c, type) {
   if (type==='hoornaar') c.waarnemingen++;
   else if (type==='lokpot') c.lokpotten++;
   else if (type==='nest') c.nesten++;
-  else if (type==='nest_geruimd') c.geruimd++;
+  else if (type==='nest_geruimd') { c.nesten++; c.geruimd++; } // Fix 353: een geruimd nest is ook een gevonden nest
   else if (type==='val') c.vallen++;
 }
-function rowTotal(c) { return c.waarnemingen+c.lokpotten+c.nesten+c.geruimd+c.vallen; }
+function rowTotal(c) { return c.waarnemingen+c.lokpotten+c.nesten+c.vallen; } // Fix 353: geruimd zit al in nesten
 
 // Fix 329: opsporingsacties in het overzicht (aantal, uitkomst, gemiddelde duur)
 function _emptyActieStats() { return { n:0, nest:0, geen_nest:0, gestopt:0, open:0, mins:0, nDur:0 }; }
@@ -7173,6 +7282,7 @@ async function _initUserRole() {
     // Rol en zones opslaan — zones eerst herladen zodat nieuwe zones beschikbaar zijn
     _currentRole  = data?.role || '';
     _loadZoneManagers(); // Fix 323: pas laden als de rol bekend (en goedgekeurd) is
+    _tourSeen = data?.tourSeen === true; // Fix 352
     _simpleModeDefault = data?.simpleMode === true; // Fix 209: door beheer ingestelde standaard (Eenvoudige modus)
     setTimeout(_syncSimpleDefaultCheckbox, 0); // Fix 309
     updateHeaderRole(_currentRole, data?.displayName || auth.currentUser?.displayName || '');
