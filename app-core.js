@@ -1,4 +1,4 @@
-// app-core.js — Fix 344
+// app-core.js — Fix 345
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -1357,12 +1357,13 @@ async function searchPlaceNL(){
 const PERIOD_STEPS = [
   { label: 'Alles',         days: null    },
   { label: 'Vandaag',       days: 'today' },
-  { label: 'Deze week',     days: 7       },
-  { label: '2 weken',       days: 14      },
-  { label: '3 weken',       days: 21      },
-  { label: 'Maand',         days: 30      },
-  { label: 'Half jaar',     days: 183     },
-  { label: 'Jaar',          days: 365     },
+  // Fix 345: duidelijkere namen ('laatste …')
+  { label: 'Laatste week',     days: 7       },
+  { label: 'Laatste 2 weken',  days: 14      },
+  { label: 'Laatste 3 weken',  days: 21      },
+  { label: 'Laatste maand',    days: 30      },
+  { label: 'Laatste half jaar',days: 183     },
+  { label: 'Laatste jaar',     days: 365     },
 ];
 function getDateFrom(days){
   if(!days) return null;
@@ -2304,6 +2305,7 @@ function openFilterModal(){
           <div style="border-top:1px solid #e2e8f0;margin-top:4px;padding-top:10px;display:flex;flex-direction:column;gap:8px">
             <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_show_lines" checked/> 🧭 Zichtlijnen tonen</label>
             <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_show_polygons" checked/> ▭ Polygonen tonen</label>
+            <label id="fm_poly_outline_row" style="display:flex;align-items:center;gap:8px;margin-left:28px;font-size:13px;color:#475569"><input type="checkbox" id="fm_poly_outline"/> Alleen de omtrek (geen vulkleur)</label>
           </div>
 
           <button id="fm_tracking_mode_btn" type="button" style="margin-top:6px;width:100%;padding:9px 12px;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px">
@@ -2316,16 +2318,16 @@ function openFilterModal(){
 
           <div style="border-top:1px solid #e2e8f0;margin-top:4px;padding-top:12px">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-              <span style="font-size:13px;color:#475569">Periode</span>
+              <span style="font-size:13px;color:#475569">📅 Periode van de meldingen</span>
               <span id="fm_period_label" style="font-size:13px;font-weight:600;color:#0aa879">Alles</span>
             </div>
             <input type="range" id="fm_period_slider" min="0" max="7" value="0" style="width:100%;accent-color:#0aa879;cursor:pointer"/>
             <div style="display:flex;justify-content:space-between;margin-top:2px">
               <span style="font-size:10px;color:#94a3b8">Alles</span>
-              <span style="font-size:10px;color:#94a3b8">1 jaar</span>
+              <span style="font-size:10px;color:#94a3b8">Laatste jaar</span>
             </div>
+            <div style="font-size:10px;color:#94a3b8;margin-top:4px">Toont alleen meldingen (iconen) met een datum in deze periode. Geldt niet voor de opsporingsacties.</div>
           </div>
-          <label style="display:flex;align-items:center;gap:8px;border-top:1px solid #e2e8f0;padding-top:10px"><input type="checkbox" id="fm_poly_outline"/> Polygonen alleen omtrek</label>
         </div>
         <div style="display:flex;gap:8px;margin-top:16px">
           <button id="fm_reset" style="flex:1;padding:8px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;font-size:13px">Reset</button>
@@ -2343,6 +2345,7 @@ function openFilterModal(){
       ['fm_hoornaar','fm_nest','fm_nest_geruimd','fm_lokpot','fm_val','fm_show_lines','fm_show_polygons'].forEach(id=>{ const el=modal.querySelector('#'+id); if(el) el.checked=true; });
       sl.value='0'; lb.textContent='Alles';
       modal.querySelector('#fm_poly_outline').checked = false;
+      modal.querySelector('#fm_show_polygons')?.dispatchEvent(new Event('change')); // Fix 345
       // Fix 309: GBIF is geen filter meer voor de gebruiker (instelling per gebied)
     });
     // Apply
@@ -2375,6 +2378,11 @@ function openFilterModal(){
   });
   const sl=$('f_period_slider'); const fmSl=modal.querySelector('#fm_period_slider');
   if(sl && fmSl){ fmSl.value=sl.value; modal.querySelector('#fm_period_label').textContent=(PERIOD_STEPS[+sl.value]||PERIOD_STEPS[0]).label; }
+  // Fix 345: 'alleen omtrek' hoort bij 'polygonen tonen' en is alleen zichtbaar als die aan staat
+  const _syncOutlineRow = () => { const r = modal.querySelector('#fm_poly_outline_row'); if(r) r.style.display = modal.querySelector('#fm_show_polygons')?.checked ? 'flex' : 'none'; };
+  const _pc = modal.querySelector('#fm_show_polygons');
+  if(_pc && !_pc.dataset.outlineSync){ _pc.addEventListener('change', _syncOutlineRow); _pc.dataset.outlineSync = '1'; }
+  _syncOutlineRow();
   const fo=$('f_poly_outline'); const fmFo=modal.querySelector('#fm_poly_outline');
   if(fo && fmFo) fmFo.checked=fo.checked;
   _updateTrackingModeButton(); // knop-uiterlijk in het (net gemaakte of hergebruikte) modal bijwerken

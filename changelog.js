@@ -1,4 +1,4 @@
-// changelog.js — Fix 344 — HoornaarZoeken
+// changelog.js — Fix 345 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 345', date: '2026-12-22',
+    category: 'Filter',
+    text: 'Filter duidelijker: "alleen de omtrek" staat onder Polygonen tonen (alleen als die aan staat), en de periode heet nu Periode van de meldingen'
+  },
   {
     version: 'Fix 344', date: '2026-12-21',
     category: 'Meldingen',
