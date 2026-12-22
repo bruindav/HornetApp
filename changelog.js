@@ -1,4 +1,4 @@
-// changelog.js — Fix 365 — HoornaarZoeken
+// changelog.js — Fix 366 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -13,6 +13,11 @@
 
 const CHANGELOG = [
   {
+    version: 'Fix 366', date: '2026-12-22',
+    category: 'Kaart',
+    text: 'Zichtlijn: tik op de lijn of op de gekleurde boog en het kaartje met alles opent direct (metingen, kandidaat zenderactie, omvang, kleur, opmerking, verbergen, boog herstellen, verwijderen). Een melding op de boog gaat voor; lang indrukken op de boog blijft een nieuwe melding. Zenderactie staat niet meer bij de lokpot'
+  },
+  {
     version: 'Fix 365', date: '2026-12-22',
     category: 'Kaart',
     text: 'Menu bij een melding heet nu Kies een actie, met het soort melding erbij (bijv. Kies een actie · Lokpot opgehangen)'
@@ -26,6 +31,11 @@ const CHANGELOG = [
     version: 'Fix 361', date: '2026-12-22',
     category: 'Eenvoudige modus',
     text: 'Alleen je laatste melding uit de eenvoudige modus licht op (max 10 minuten), met het label Jouw nieuwe melding — nu ook op de kaart van de eenvoudige modus, die dan op je melding opent'
+  },
+  {
+    version: 'Fix 360', date: '2026-12-22',
+    category: 'Kaart',
+    text: 'Gemerkte hoornaar op de zichtlijn: betrouwbare metingen (tijdstip + vliegtijd, per meting te laten vervallen), kandidaat voor zenderactie en omvang. De pot toont één icoontje: 📡 > 👍 > 🔥'
   },
   {
     version: 'Fix 359', date: '2026-12-22',

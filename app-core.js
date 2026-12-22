@@ -1,4 +1,4 @@
-// app-core.js — Fix 365
+// app-core.js — Fix 366
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -62,7 +62,7 @@ const _NO_EDIT_MSG = '🔒 Je kunt alleen je eigen meldingen wijzigen of verwijd
 import {
   setActiveScope,
   listenToCloudChanges,
-  saveMarkerToCloud, deleteMarkerFromCloud, patchMarkerInCloud, addValCatch,
+  saveMarkerToCloud, deleteMarkerFromCloud, patchMarkerInCloud, patchLineInCloud, addValCatch, addLineMeting,
   saveLineToCloud, deleteLineFromCloud,
   saveSectorToCloud, deleteSectorFromCloud,
   savePolygonToCloud, deletePolygonFromCloud, patchPolygonInCloud,
@@ -680,6 +680,170 @@ function _renderValCatch(marker, slot){
   draw();
   box.append(h, row, list, hint);
   slot.appendChild(box);
+}
+
+// ======================= Fix 339: gemerkte hoornaar op de zichtlijn =======================
+// Iedereen in het gebied kan per zichtlijn stemmen of de gemerkte hoornaar betrouwbaar is
+// (+1 / −1, één stem per persoon), de lijn kandidaat maken voor een zenderactie en de
+// omvang van de hoornaar aangeven. De lokpot toont daarvan één icoontje.
+const HORNET_SIZES = { groot: 'Groot', middel: 'Middel', klein: 'Klein' };
+// Fix 341: 'betrouwbaar' = aantal betrouwbare metingen (met tijdstip en vliegtijd) op de lijn.
+// Logboek met regels {id, at, by, sec, dist} (meting) en {id, at, by, del: <meting-id>} (vervallen).
+function _lineMetingen(meta){
+  const log = Array.isArray(meta?.metingLog) ? meta.metingLog : [];
+  const gone = new Set(log.filter(e => e && typeof e.del === 'string').map(e => e.del));
+  const all = log.filter(e => e && typeof e.id === 'string' && typeof e.del !== 'string' && Number.isFinite(e.sec));
+  return { actief: all.filter(e => !gone.has(e.id)), vervallen: all.filter(e => gone.has(e.id)) };
+}
+function _lineScore(meta){ return _lineMetingen(meta).actief.length; }
+function _lineReliable(meta){ return _lineScore(meta) >= 1; }
+function _lineLabelText(meta){
+  const sc = _lineScore(meta);
+  return `${Number(meta?.distance) || 0} m` + (sc > 0 ? ` · 👍${sc}` : '') + (meta?.zenderKandidaat === true ? ' · 📡' : '');
+}
+function _refreshLineLabel(l){ if (l?._distLabel) l._distLabel.setContent(_lineLabelText(l._meta)); }
+let _potIconTimer = null;
+function _schedulePotIconRefresh(){ clearTimeout(_potIconTimer); _potIconTimer = setTimeout(() => { try { refreshAllMarkerIcons(); } catch {} }, 250); }
+function _openLineHornetSheet(line){
+  const m = line._meta || {}; if (!m.id) return;
+  const uid = auth.currentUser?.uid;
+  const myName = () => (_currentDisplayName || '').slice(0, 100);
+  const { ov, card, btn } = _actieSheet('Zichtlijn', // Fix 363: één kaartje met alles
+    'Metingen, kandidaat en omvang gaan over de gemerkte hoornaar van deze kleur; iedereen in het gebied kan dat bijwerken.');
+  const body = document.createElement('div'); card.appendChild(body);
+  const save = async (local, cloud) => {
+    const before = {}; Object.keys(local).forEach(k => { before[k] = m[k]; });
+    Object.assign(m, local); _refreshLineLabel(line); _schedulePotIconRefresh(); draw();
+    try { await patchLineInCloud(m.id, cloud); }
+    catch { Object.assign(m, before); _refreshLineLabel(line); _schedulePotIconRefresh(); draw(); alert('Opslaan is niet gelukt. Probeer het later opnieuw.'); }
+  };
+  const addMeting = async (entry) => { // Fix 341
+    const before = m.metingLog;
+    m.metingLog = [...(Array.isArray(m.metingLog) ? m.metingLog : []), entry];
+    _refreshLineLabel(line); _schedulePotIconRefresh(); draw();
+    try { await addLineMeting(m.id, entry); }
+    catch { m.metingLog = before; _refreshLineLabel(line); _schedulePotIconRefresh(); draw(); alert('Opslaan is niet gelukt. Probeer het later opnieuw.'); }
+  };
+  const bstyle = (on, col) => 'flex:1;min-height:44px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;'
+    + (on ? `border:2px solid ${col};background:${col};color:#fff` : `border:2px solid ${col};background:#fff;color:${col}`);
+  const sec = (title) => { const t = document.createElement('div'); t.style.cssText = 'font-size:13px;font-weight:700;color:#334155;margin:12px 0 6px'; t.textContent = title; body.appendChild(t); };
+  const info = () => { const d = document.createElement('div'); d.style.cssText = 'font-size:12px;color:#64748b;margin-top:4px'; body.appendChild(d); return d; };
+  function draw(){
+    body.replaceChildren();
+    const head = document.createElement('div'); head.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:14px;color:#0f172a';
+    const sw = document.createElement('span'); sw.style.cssText = 'width:16px;height:16px;border-radius:50%;border:1px solid #94a3b8;flex:none;background:' + (/^#[0-9a-fA-F]{3,8}$/.test(m.color || '') ? m.color : '#ffcc00');
+    const ht = document.createElement('span'); ht.textContent = 'Zichtlijn · ' + (Number(m.distance) || 0) + ' m';
+    head.append(sw, ht); body.appendChild(head);
+    // Fix 341: betrouwbare metingen
+    const { actief, vervallen } = _lineMetingen(m);
+    sec('👍 Betrouwbare metingen: ' + actief.length);
+    const fmtSec = (x) => Math.floor(x / 60) + ':' + String(Math.round(x % 60)).padStart(2, '0') + ' min';
+    const lst = document.createElement('div'); lst.style.cssText = 'display:flex;flex-direction:column;gap:4px;max-height:140px;overflow:auto';
+    const rowOf = (e, isGone) => {
+      const r = document.createElement('div'); r.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:12px;color:' + (isGone ? '#94a3b8' : '#334155') + (isGone ? ';text-decoration:line-through' : '');
+      const t = document.createElement('span'); t.style.flex = '1';
+      t.textContent = _fmtWhen(e.at) + ' · ' + fmtSec(e.sec) + ' · ≈ ' + (Number(e.dist) || 0) + ' m · ' + String(e.by || '').slice(0, 100);
+      r.appendChild(t);
+      if (!isGone && canWrite()) {
+        const x = document.createElement('button'); x.type = 'button'; x.textContent = '−1'; x.title = 'Deze meting laten vervallen';
+        x.style.cssText = 'border:1px solid #fecaca;background:#fff;color:#b91c1c;border-radius:8px;padding:3px 8px;font-weight:700;cursor:pointer';
+        x.addEventListener('click', () => { if (confirm('Deze meting laten vervallen?')) addMeting({ id: genId('mt'), at: new Date().toISOString(), by: myName(), del: e.id }); });
+        r.appendChild(x);
+      }
+      return r;
+    };
+    actief.slice().sort((p, q) => String(q.at).localeCompare(String(p.at))).forEach(e => lst.appendChild(rowOf(e, false)));
+    vervallen.forEach(e => lst.appendChild(rowOf(e, true)));
+    if (!actief.length && !vervallen.length) { const e = document.createElement('div'); e.className = 'pm-hint'; e.textContent = 'Nog geen metingen.'; lst.appendChild(e); }
+    body.appendChild(lst);
+    if (canWrite()) {
+      const f = document.createElement('div'); f.style.cssText = 'display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-top:8px;padding:8px;border:1px solid #e2e8f0;border-radius:10px';
+      const lab = (txt, el) => { const l = document.createElement('label'); l.style.cssText = 'display:flex;flex-direction:column;font-size:11px;color:#64748b;gap:2px'; l.append(document.createTextNode(txt), el); return l; };
+      const tIn = document.createElement('input'); tIn.type = 'time'; tIn.value = new Date().toTimeString().slice(0, 5); tIn.style.cssText = 'padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px';
+      const mIn = document.createElement('input'); mIn.type = 'number'; mIn.min = '0'; mIn.max = '59'; mIn.inputMode = 'numeric'; mIn.placeholder = 'min'; mIn.style.cssText = 'width:58px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px';
+      const sIn = document.createElement('input'); sIn.type = 'number'; sIn.min = '0'; sIn.max = '59'; sIn.inputMode = 'numeric'; sIn.placeholder = 'sec'; sIn.style.cssText = mIn.style.cssText;
+      const calc = document.createElement('div'); calc.style.cssText = 'font-size:12px;color:#047857;font-weight:600;min-width:70px';
+      const secs = () => (Math.max(0, parseInt(mIn.value, 10) || 0) * 60) + Math.max(0, Math.min(59, parseInt(sIn.value, 10) || 0));
+      const upd = () => { const x = secs(); calc.textContent = x ? '≈ ' + Math.round(x / _flightSecondsPerMeter) + ' m' : ''; };
+      mIn.addEventListener('input', upd); sIn.addEventListener('input', upd);
+      const add = document.createElement('button'); add.type = 'button'; add.textContent = '👍 +1 meting';
+      add.style.cssText = 'height:40px;padding:0 12px;border:0;border-radius:8px;background:#0aa879;color:#fff;font-weight:700;cursor:pointer';
+      add.addEventListener('click', () => {
+        const x = secs(); if (!x) { alert('Vul de vliegtijd in (minuten en/of seconden).'); return; }
+        const d = new Date(); const [hh, mm] = (tIn.value || '').split(':').map(n => parseInt(n, 10));
+        if (Number.isFinite(hh) && Number.isFinite(mm)) d.setHours(hh, mm, 0, 0);
+        addMeting({ id: genId('mt'), at: d.toISOString(), by: myName(), sec: x, dist: Math.round(x / _flightSecondsPerMeter) });
+      });
+      f.append(lab('Tijdstip', tIn), lab('Vliegtijd min', mIn), lab('sec', sIn), calc, add);
+      body.appendChild(f);
+    }
+    // kandidaat
+    // Fix 362: één vinkje 'Kandidaat zenderactie' (rustiger dan Ja/Nee)
+    const r2 = document.createElement('label'); r2.style.cssText = 'display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;font-size:15px;font-weight:600;color:#1e293b;cursor:pointer';
+    const kc = document.createElement('input'); kc.type = 'checkbox'; kc.checked = m.zenderKandidaat === true; kc.disabled = !canWrite();
+    kc.style.cssText = 'width:22px;height:22px;accent-color:#0aa879;cursor:pointer';
+    r2.append(kc, document.createTextNode('📡 Kandidaat zenderactie'));
+    kc.addEventListener('change', () => { const on = kc.checked;
+      save({ zenderKandidaat: on, kandidaatBy: myName(), kandidaatAt: new Date().toISOString() }, { zenderKandidaat: on, kandidaatBy: myName(), kandidaatAt: serverTimestamp() }); });
+    body.appendChild(r2);
+    if (m.kandidaatAt) info().textContent = (m.zenderKandidaat ? 'Aangezet' : 'Uitgezet') + ': ' + _fmtWhen(m.kandidaatAt) + (m.kandidaatBy ? ' door ' + m.kandidaatBy : '');
+    // omvang
+    sec('⚖️ Omvang hoornaar (kan hij een zender dragen?)');
+    const r3 = document.createElement('div'); r3.style.cssText = 'display:flex;gap:8px';
+    Object.entries(HORNET_SIZES).forEach(([k, lbl]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = lbl; b.style.cssText = bstyle(m.hornetSize === k, '#7c3aed');
+      b.disabled = !canWrite();
+      b.addEventListener('click', () => { if (m.hornetSize !== k) save({ hornetSize: k }, { hornetSize: k }); });
+      r3.appendChild(b);
+    });
+    body.appendChild(r3);
+    _drawLineActions();
+  }
+  // Fix 363: kleur, opmerking, verbergen, boog herstellen en verwijderen in hetzelfde kaartje
+  function _drawLineActions(){
+    const lEd = canModify(m, 'edit'), lDel = canModify(m, 'delete');
+    if (lEd) {
+      sec('🎨 Kleur');
+      const cr = document.createElement('div'); cr.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center';
+      const cur = String(m.color || '').toLowerCase();
+      SW_MARK_COLORS.forEach(([hex, lbl]) => {
+        const d = document.createElement('button'); d.type = 'button'; d.title = lbl; d.setAttribute('aria-label', 'Kleur ' + lbl);
+        const on = cur === hex.toLowerCase();
+        d.style.cssText = `width:34px;height:34px;border-radius:50%;cursor:pointer;background:${hex};border:${on ? '3px solid #0f172a' : '2px solid #cbd5e1'};box-shadow:${on ? '0 0 0 2px #fff inset' : 'none'}`;
+        d.addEventListener('click', () => { if (!on) { setSightLineColor(line, hex, true); _refreshLineLabel(line); draw(); } });
+        cr.appendChild(d);
+      });
+      const more = document.createElement('button'); more.type = 'button'; more.textContent = 'Andere…';
+      more.style.cssText = 'height:34px;padding:0 10px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;font-size:13px;cursor:pointer';
+      more.addEventListener('click', () => openColorModal(m.color || '#ffcc00', (col) => { setSightLineColor(line, col, true); _refreshLineLabel(line); draw(); }));
+      cr.appendChild(more); body.appendChild(cr);
+      sec('📝 Opmerking');
+      const ta = document.createElement('textarea'); ta.maxLength = 500; ta.rows = 2; ta.value = m.note || '';
+      ta.style.cssText = 'width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:10px;padding:8px;font:inherit;font-size:14px';
+      const sv = document.createElement('button'); sv.type = 'button'; sv.textContent = 'Opmerking opslaan'; sv.disabled = true;
+      sv.style.cssText = 'margin-top:6px;height:36px;padding:0 12px;border-radius:10px;border:0;background:#0aa879;color:#fff;font-weight:600;cursor:pointer';
+      ta.addEventListener('input', () => { sv.disabled = ta.value.trim() === (m.note || ''); sv.style.opacity = sv.disabled ? '.5' : '1'; });
+      sv.style.opacity = '.5';
+      sv.addEventListener('click', () => { m.note = ta.value.trim(); persistLine(line); sv.disabled = true; sv.style.opacity = '.5'; sv.textContent = '✓ Opgeslagen'; });
+      body.append(ta, sv);
+    } else if (canWrite()) {
+      const d = document.createElement('div'); d.className = 'pm-hint'; d.style.marginTop = '10px';
+      d.textContent = 'Kleur, opmerking en verwijderen kan alleen degene die de zichtlijn maakte (binnen een week) of de staf.';
+      body.appendChild(d);
+    }
+    sec('⚙️ Overig');
+    const ar = document.createElement('div'); ar.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px';
+    const ab = (txt, fn, danger) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt;
+      b.style.cssText = 'flex:1;min-width:120px;min-height:40px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;background:#fff;'
+        + (danger ? 'border:1px solid #fecaca;color:#b91c1c' : 'border:1px solid #cbd5e1;color:#334155');
+      b.addEventListener('click', fn); ar.appendChild(b); };
+    ab(_hiddenLineIds.has(m.id) ? '👁️ Weer tonen' : '🙈 Verbergen (alleen bij mij)', () => { ov.remove(); _toggleLineVisibility(line); });
+    if (lEd) ab('🔧 Boog herstellen', () => { _fixLineSector(line); ov.remove(); });
+    if (lDel) ab('🗑️ Verwijderen', () => { if (confirm('Deze zichtlijn verwijderen?')) { ov.remove(); deleteSightLine(line, true); } }, true);
+    body.appendChild(ar);
+  }
+  draw();
+  btn('Klaar', true, () => ov.remove());
 }
 
 // Fix 274: klein invoervenster voor het nummer — voor het plaatsen van een NIEUWE
@@ -1534,7 +1698,11 @@ function _potActiveRecent(meta){
 }
 function _potBadge(meta){
   if (meta?.type !== 'lokpot') return '';
-  return (_potActiveRecent(meta) ? '🔥' : '') + (meta.reliable === true ? '👍' : '');
+  // Fix 339: altijd één icoontje — 📡 kandidaat zenderactie > 👍 betrouwbare zichtlijn > 🔥 veel vliegers
+  const ls = meta.potId ? allLines.filter(l => l._meta?.potId === meta.potId) : [];
+  if (ls.some(l => l._meta?.zenderKandidaat === true)) return '📡';
+  if (ls.some(l => _lineReliable(l._meta))) return '👍';
+  return _potActiveRecent(meta) ? '🔥' : '';
 }
 function _fmtWhen(iso){
   const t = _toMs(iso); if (!Number.isFinite(t)) return '';
@@ -1582,7 +1750,10 @@ function _renderPotStatus(marker, beforeEl){
       relCb.checked ? 'Betrouwbare gemerkte hoornaar' : 'Geen betrouwbare hoornaar meer'));
   } else { act.disabled = true; relCb.disabled = true; }
   draw();
-  box.append(h, act, actInfo, rel, relInfo);
+  // Fix 339: 'betrouwbaar' zit nu op de zichtlijn (gemerkte hoornaar), niet meer op de pot
+  const lineHint = document.createElement('div'); lineHint.className = 'pm-hint';
+  lineHint.textContent = '👍 Betrouwbaar en 📡 kandidaat voor zenderactie stel je in bij de zichtlijn: houd de lijn ingedrukt › Gemerkte hoornaar.';
+  box.append(h, act, actInfo, lineHint);
   // Fix 338: opsporingsacties van deze pot opvragen (en eventueel vervolgen)
   if (m.potId) {
     const n = [...allActies.values()].filter(a => (a.potIds || []).includes(m.potId)).length;
@@ -1911,44 +2082,18 @@ function openMarkerContextMenu(marker, x, y){
   document.body.appendChild(el); contextMenuEl=el; positionMenu(el,x,y);
   document.addEventListener('keydown',escClose); document.addEventListener('click',closeContextMenuOnce,true);
 }
-function openLineContextMenu(line, x, y){
-  if (_inShapeMode()) return; // Fix 322
-  closeContextMenu();
-  const note = line._meta?.note || '';
-  const isHidden = _hiddenLineIds.has(line._meta?.id);
-  const el=document.createElement('div'); el.className='ctx-menu';
-  // Fix 300: wijzigen/verwijderen volgens de rechten (eigen zichtlijnen, 1 week)
-  const _lEd  = canModify(line._meta, 'edit');
-  const _lDel = canModify(line._meta, 'delete');
-  el.innerHTML=`<h4>Zichtlijn</h4>
-  ${_lEd?'<button data-act="color">🎨 Kleur</button>':''}
-  ${_lEd?'<button data-act="note">📝 Opmerking</button>':''}
-  <button data-act="toggle_visibility">${isHidden ? '👁️ Weer tonen' : '🙈 Verbergen (alleen bij mij)'}</button>
-  ${_lEd?'<button data-act="fix_sector">🔧 Sector herstellen</button>':''}
-  ${_lDel?'<button data-act="delete">🗑️ Verwijderen</button>':''}
-  ${canWrite() && !_lEd ? `<div style="font-size:11px;color:#64748b;padding:6px 10px;max-width:240px;line-height:1.4">${_NO_EDIT_MSG.replace('meldingen','zichtlijnen').replace(' (vallen en lokpotten mag je blijven bijwerken)','')}</div>` : ''}`;
-  el.addEventListener('click',ev=>{
-    const b=ev.target.closest('button'); if(!b) return; const act=b.dataset.act;
-    closeContextMenu();
-    if(act==='delete'){ deleteSightLine(line,true); }
-    else if(act==='color'){ openColorModal(line._meta?.color||'#ffcc00', col=>{ setSightLineColor(line,col,true); }); }
-    else if(act==='note'){ openLineNoteModal(line); }
-    else if(act==='toggle_visibility'){ _toggleLineVisibility(line); }
-    else if(act==='fix_sector'){
-      // Verwijder en hermaak de sector voor deze lijn
-      if(line._sector){ const sid=line._sector._meta?.id; if(sid) deleteSectorFromCloud(sid); circlesGroup.removeLayer(line._sector); line._sector=null; }
-      const m=line._meta||{}; const ll=line.getLatLngs();
-      if(ll.length>=2 && m.pot){
-        const dist=Math.max(1,m.distance||50); const brg=((m.bearing||0)+360)%360;
-        const rInner=Math.max(1,dist-25), rOuter=dist+25;
-        const sector=createSectorLayer({id:genId('sect'),pot:m.pot,distance:dist,color:m.color||'#ffcc00',bearing:brg,rInner,rOuter,angleLeft:30,angleRight:30,steps:36,flightId:m.id}).addTo(circlesGroup);
-        registerSector(sector); line._sector=sector; sector._line=line;
-        persistSector(sector);
-      }
-    }
-  });
-  document.body.appendChild(el); contextMenuEl=el; positionMenu(el,x,y);
-  document.addEventListener('keydown',escClose); document.addEventListener('click',closeContextMenuOnce,true);
+// Fix 363: geen apart menu meer voor zichtlijnen — alles staat in het kaartje
+function openLineContextMenu(line){ _openLineHornetSheet(line); }
+function _fixLineSector(line){
+  if(line._sector){ const sid=line._sector._meta?.id; if(sid) deleteSectorFromCloud(sid); circlesGroup.removeLayer(line._sector); line._sector=null; }
+  const m=line._meta||{}; const ll=line.getLatLngs();
+  if(ll.length>=2 && m.pot){
+    const dist=Math.max(1,m.distance||50); const brg=((m.bearing||0)+360)%360;
+    const rInner=Math.max(1,dist-25), rOuter=dist+25;
+    const sector=createSectorLayer({id:genId('sect'),pot:m.pot,distance:dist,color:m.color||'#ffcc00',bearing:brg,rInner,rOuter,angleLeft:30,angleRight:30,steps:36,flightId:m.id}).addTo(circlesGroup);
+    registerSector(sector); line._sector=sector; sector._line=line;
+    persistSector(sector);
+  }
 }
 function openLineNoteModal(line){
   const modal = document.getElementById('line-note-modal');
@@ -2093,7 +2238,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
   if(type==='hoornaar' && pmAmount2) pmAmount2.value = (init.aantal!=null ? init.aantal : '');
   // Zenderactie — alleen bij lokpot
   const pmSenderRow = document.getElementById('pm-sender-row');
-  if(pmSenderRow) pmSenderRow.style.display = (type==='lokpot' ? 'block' : 'none');
+  if(pmSenderRow) pmSenderRow.style.display = 'none'; // Fix 362: zenderactie hoort bij de zichtlijn (gemerkte hoornaar), niet bij de pot
   if(type==='lokpot'){
     const senderVal = init.sender || 'nee';
     const jaEl = document.getElementById('pm-sender-ja');
@@ -2258,8 +2403,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
     const vals={ date: pmDate2?.value || nowISODate(), by: pmBy2?.value || '', note: pmNote3?.value?.trim()||'' };
     if(type==='hoornaar' && pmAmount2){ const a=parseInt(pmAmount2.value,10); if(!isNaN(a)) vals.aantal=a; }
     if(type==='lokpot'){
-      const jaEl2 = document.getElementById('pm-sender-ja');
-      vals.sender = (jaEl2?.checked) ? 'ja' : 'nee';
+      // Fix 362: 'sender' wordt niet meer via de pot gezet (bestaande waarde blijft staan)
     }
     if(type==='nest' || type==='nest_geruimd'){ // Fix 359
       const v = document.getElementById('pm-nesttype')?.value;
@@ -3040,7 +3184,21 @@ function _syncStartBall(line){
 function _removeStartBall(line){
   if(line._startBall){ linesGroup.removeLayer(line._startBall); line._startBall=null; }
 }
-function registerSector(sector){ if(!allSectors.includes(sector)) allSectors.push(sector); }
+function registerSector(sector){
+  if(!allSectors.includes(sector)) allSectors.push(sector);
+  // Fix 363: tik op de gekleurde boog opent het kaartje van de zichtlijn. Een melding die
+  // op de boog ligt gaat voor (die ligt in een hogere laag). Rechtsklik / lang indrukken op
+  // de boog blijft het gewone menu voor een nieuwe melding.
+  if (!sector._hzClick) {
+    sector._hzClick = true;
+    sector.on('click', (e) => {
+      if (!sector._line || _inShapeMode() || _sightDrawActive) return;
+      L.DomEvent.stopPropagation(e);
+      if (shouldDebounce()) return;
+      _openLineHornetSheet(sector._line);
+    });
+  }
+}
 // Fix 239: handle-balletje schaalt mee met het zoomniveau (was altijd vast 12px)
 function makeHandleIcon(zoom){
   const z = zoom ?? (map?.getZoom() || 14);
@@ -3192,17 +3350,18 @@ function attachSightLineInteractivity(line){
   const meta=line._meta||{}; if(meta.type!=='flight') return;
   const pot=L.latLng(meta.pot.lat,meta.pot.lng);
   const end=line.getLatLngs()[1];
-  line.on('contextmenu',e=>{
-    e.originalEvent?.preventDefault(); e.originalEvent?.stopPropagation();
-    if(shouldDebounce()) return; openLineContextMenu(line, e.originalEvent?.clientX||0, e.originalEvent?.clientY||0);
-  });
+  // Fix 363: klik (of rechtsklik / lang indrukken) op de lijn opent direct het kaartje met alles
+  const openCard = (e) => {
+    if (e?.originalEvent) { e.originalEvent.preventDefault?.(); e.originalEvent.stopPropagation?.(); }
+    if (e) L.DomEvent.stopPropagation(e);
+    if (_inShapeMode() || _sightDrawActive || shouldDebounce()) return;
+    _openLineHornetSheet(line);
+  };
+  line.on('click contextmenu', openCard);
   if(line._handle){ handlesGroup.removeLayer(line._handle); line._handle=null; }
   const handle=L.marker(end,{icon:makeHandleIcon(),draggable:true,zIndexOffset:1500}).addTo(handlesGroup);
   line._handle=handle;
-  handle.on('contextmenu',e=>{
-    e.originalEvent?.preventDefault(); e.originalEvent?.stopPropagation();
-    if(shouldDebounce()) return; openLineContextMenu(line, e.originalEvent?.clientX||0, e.originalEvent?.clientY||0);
-  });
+  handle.on('click contextmenu', openCard); // Fix 363
   handle.on('drag',()=>{
     // Fix 300: geen recht om deze zichtlijn te wijzigen → handvat terug naar het lijneinde
     if(!canModify(line._meta, 'edit')){ handle.setLatLng(line.getLatLngs()[1]); return; }
@@ -3223,6 +3382,7 @@ function attachSightLineInteractivity(line){
     persistLine(line); persistSector(sector);
   });
 }
+let _sightDrawActive = false; // Fix 363: tijdens het tekenen van een zichtlijn opent de boog geen kaartje
 function startSightLine(lokpotMarker){
   const potLatLng = lokpotMarker.getLatLng();
   _openSightLineModal(potLatLng, (dist, note, color, compassBearing, photo) => {
@@ -3262,6 +3422,7 @@ function startSightLine(lokpotMarker){
     const onMove = (e) => { tempGuide.setLatLngs([potLatLng,e.latlng]); };
     const onClick = (e) => {
       map.off('mousemove', onMove); map.off('click', onClick); tempGuide.remove();
+      setTimeout(() => { _sightDrawActive = false; }, 0); // Fix 363
       const clicked = e.latlng; const brg = bearingBetween(potLatLng, clicked);
       const endLatLng = destinationPoint(potLatLng, dist, brg);
       const id = genId('flight');
@@ -3287,6 +3448,7 @@ function startSightLine(lokpotMarker){
       _markPotHasLines(lokpotMarker, true); // Fix 301: eerst de vlag op de lokpot
       persistLine(line); persistSector(sector);
     };
+    _sightDrawActive = true; // Fix 363
     map.on('mousemove', onMove); map.on('click', onClick);
   });
 }
@@ -5041,7 +5203,7 @@ function upsertLineFromCloud(doc){
     _syncStartBall(l);
     const _ll = l.getLatLngs(); const _endPt = _ll[_ll.length-1];
     l._distLabel = L.tooltip({permanent:true,direction:'right',offset:[8,0],className:'line-label'})
-      .setContent(`${doc.distance||0} m`)
+      .setContent(_lineLabelText(l._meta)) // Fix 339
       .setLatLng(_endPt)
       .addTo(map);
     attachSightLineInteractivity(l);
@@ -5051,10 +5213,11 @@ function upsertLineFromCloud(doc){
     // Fix 296: kleurwijziging (van dit of een ander toestel) ook op de lijn zelf toepassen —
     // voorheen veranderden alleen balletje en boog mee en bleef de lijn de oude kleur houden.
     if(doc.color && l.options.color !== doc.color) l.setStyle({ color: doc.color });
-    if(l._distLabel){ const _ull=l.getLatLngs(); l._distLabel.setContent(`${doc.distance||0} m`).setLatLng(_ull[_ull.length-1]); }
+    if(l._distLabel){ const _ull=l.getLatLngs(); l._distLabel.setContent(_lineLabelText(l._meta)).setLatLng(_ull[_ull.length-1]); } // Fix 339
     _syncLineStartBall(l);
   }
   applyFilters();
+  _schedulePotIconRefresh(); // Fix 339: icoontje van de pot hangt af van zijn zichtlijnen
 }
 function deleteLineFromCloudLocal(id){
   const l = allLines.find(x=>x._meta?.id===id);
