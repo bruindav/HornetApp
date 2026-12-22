@@ -1,4 +1,4 @@
-// changelog.js — Fix 352 — HoornaarZoeken
+// changelog.js — Fix 354 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,16 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 354', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Coördinator ziet bovenaan zijn naam, deelgebied en gebied. Hij kan vrijwilligers direct koppelen en ontkoppelen, ook vrijwilligers die al in een ander deelgebied zitten'
+  },
+  {
+    version: 'Fix 353', date: '2026-12-22',
+    category: 'Kaart',
+    text: 'Nest gevonden en Nest geruimd zijn één melding: op het nest kies je 🧹 Nest geruimd melden en het icoon wordt Nest geruimd. In de tellingen tellen geruimde nesten ook mee bij gevonden nesten. Admin kan oude losse geruimd-meldingen samenvoegen met het nest ernaast'
+  },
   {
     version: 'Fix 352', date: '2026-12-22',
     category: 'Beheer',

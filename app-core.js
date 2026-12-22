@@ -1,4 +1,4 @@
-// app-core.js — Fix 352
+// app-core.js — Fix 354
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -1800,8 +1800,7 @@ function openMapContextMenu(latlng, x, y){
   el.innerHTML=`<h4>Nieuw icoon</h4>
   <button data-act="mk" data-type="hoornaar">${TYPE_LABEL.hoornaar}</button>
   <button data-act="mk" data-type="nest">${TYPE_LABEL.nest}</button>
-  <button data-act="mk" data-type="nest_geruimd">${TYPE_LABEL.nest_geruimd}</button>
-  <button data-act="mk" data-type="lokpot">${TYPE_LABEL.lokpot}</button>
+    <button data-act="mk" data-type="lokpot">${TYPE_LABEL.lokpot}</button>
   <button data-act="mk" data-type="val">${TYPE_LABEL.val}</button>`;
   el.addEventListener('click',ev=>{
     const b=ev.target.closest('button'); if(!b) return;
@@ -1834,6 +1833,8 @@ function openMarkerContextMenu(marker, x, y){
   ${isVpin?(_canEd?'<button data-act="renumber">🔢 Nummer wijzigen</button>':''):`<button data-act="edit">${_canEd?'✏️ Eigenschappen':'👁️ Eigenschappen bekijken'}</button>`}
   ${isLokpot && canWrite()?'<button data-act="new_line">📐 Zichtlijn toevoegen</button>':''}
   ${isLokpot ? _potActieButtons(marker._meta?.potId, isFocused) : ''}
+  ${marker._meta?.type==='nest' && _canRuimNest(marker._meta) ? '<button data-act="ruim">🧹 Nest geruimd melden</button>' : ''}
+  ${marker._meta?.type==='nest_geruimd' && isStaff() && canWrite() ? '<button data-act="unruim">↩️ Ruiming ongedaan maken</button>' : ''}
   ${_canDel?'<button data-act="delete">🗑️ Verwijderen</button>':''}
   ${canWrite() && !_canEd ? `<div style="font-size:11px;color:#64748b;padding:6px 10px;max-width:240px;line-height:1.4">${_NO_EDIT_MSG}</div>` : ''}`;
   el.addEventListener('click',ev=>{
@@ -1863,6 +1864,10 @@ function openMarkerContextMenu(marker, x, y){
       } else if(act==='edit'){
         if(!_canEd){ openPropModal({ type: marker._meta.type, init: {...marker._meta, _latlng: marker.getLatLng()}, readOnly: true, onSave: null }); return; } // Fix 300
         openPropModal({ type: marker._meta.type, init: {...marker._meta, _latlng: marker.getLatLng()}, onSave:(vals)=>{ applyPropsToMarker(marker, vals); persistMarker(marker); }});
+      } else if(act==='ruim'){ // Fix 353
+        _openRuimModal(marker);
+      } else if(act==='unruim'){ // Fix 353
+        _undoRuim(marker);
       } else if(act==='new_line'){
         startSightLine(marker);
       } else if(act==='pot_acties'){ // Fix 338
@@ -2728,7 +2733,8 @@ function attachMarkerPopup(marker){
   if(m.type==='lokpot' && m.reliable)   rows += row('👍 Betrouwbaar', 'Ja');
   if(m.type==='nest' && m.nesttype)   rows += row('Nesttype', cap(m.nesttype));
   if(m.type==='nest_geruimd'){
-    if(m.ruimer)  rows += row('Geruimd door', m.ruimer);
+    if(m.ruimDate) rows += row('Geruimd op', escHtml(m.ruimDate)); // Fix 353
+    if(m.ruimer)  rows += row('Geruimd door', escHtml(m.ruimer));
     if(m.methode) rows += row('Methode', cap(m.methode));
     if(m.succes)  rows += row('Succesvol', m.succes==='ja'?'Ja':'Nee');
   }
@@ -3237,7 +3243,7 @@ function attachSightLineInteractivity(line){
     const constrained=destinationPoint(pot,dist,brg);
     handle.setLatLng(constrained); line.setLatLngs([pot,constrained]);
     line._meta.bearing=brg; line._meta.distance=dist;
-    if(line._distLabel){ line._distLabel.setContent(`${dist} m`).setLatLng(newEnd); } // Fix 352: was een niet-bestaande variabele
+    if(line._distLabel){ line._distLabel.setContent(`${dist} m`).setLatLng(constrained); }
     if(line._sector){ circlesGroup.removeLayer(line._sector); line._sector=null; }
     const rInner=Math.max(1,dist-25), rOuter=dist+25;
     const sector=createSectorLayer({
@@ -4430,8 +4436,7 @@ function openUnifiedContextMenu(opts){
     html += `<h4>Nieuw icoon</h4>
     <button data-act="mk" data-type="hoornaar">${TYPE_LABEL.hoornaar}</button>
     <button data-act="mk" data-type="nest">${TYPE_LABEL.nest}</button>
-    <button data-act="mk" data-type="nest_geruimd">${TYPE_LABEL.nest_geruimd}</button>
-    <button data-act="mk" data-type="lokpot">${TYPE_LABEL.lokpot}</button>
+        <button data-act="mk" data-type="lokpot">${TYPE_LABEL.lokpot}</button>
     <button data-act="mk" data-type="val">${TYPE_LABEL.val}</button>`;
   }
   if(!html) return; // niets te tonen
@@ -4931,6 +4936,7 @@ function upsertMarkerFromCloud(doc){
       note: doc.note||'', sender: doc.sender||null,
       nesttype: doc.nesttype||null,
       ruimer: doc.ruimer||null, methode: doc.methode||null, succes: doc.succes||null,
+      ruimDate: doc.ruimDate||null, ruimBy: doc.ruimBy||null, // Fix 353
       valtype: doc.valtype||null, koninginnen: doc.koninginnen!=null ? doc.koninginnen : null,
       catchLog: Array.isArray(doc.catchLog) ? doc.catchLog : [], // Fix 340
       photoUrl: doc.photoUrl||null, photoPath: doc.photoPath||null,
@@ -4995,6 +5001,7 @@ function upsertMarkerFromCloud(doc){
     m._meta.ruimer = doc.ruimer||null;
     m._meta.methode = doc.methode||null;
     m._meta.succes = doc.succes||null;
+    m._meta.ruimDate = doc.ruimDate||null; m._meta.ruimBy = doc.ruimBy||null; // Fix 353
     m._meta.valtype = doc.valtype||null;
     m._meta.koninginnen = doc.koninginnen!=null ? doc.koninginnen : null;
     m._meta.catchLog = Array.isArray(doc.catchLog) ? doc.catchLog : []; // Fix 340
@@ -6805,15 +6812,77 @@ function pointInPolygon(lat, lng, latlngs) {
   return inside;
 }
 
+// ======================= Fix 353: nest gevonden → nest geruimd (één icoon) =======================
+// Een nest wordt niet meer als losse melding geruimd: hetzelfde nest gaat over naar 'nest_geruimd'.
+// Mag: coördinator en hoger, en wie het nest meldde (zonder termijn).
+function _canRuimNest(meta){
+  if (!canWrite() || meta?.type !== 'nest') return false;
+  return isStaff() || (!!meta.createdBy && meta.createdBy === auth.currentUser?.uid);
+}
+const RUIM_METHODES = [['wegzuigen', 'Wegzuigen'], ['inspuiten', 'Inspuiten'], ['anders', 'Anders']];
+function _openRuimModal(marker){
+  const meta = marker._meta || {};
+  if (!_canRuimNest(meta)) return;
+  document.getElementById('hz-ruim-modal')?.remove();
+  const el = (t, css, txt) => { const e = document.createElement(t); if (css) e.style.cssText = css; if (txt != null) e.textContent = txt; return e; };
+  const ov = el('div', 'position:fixed;inset:0;z-index:9300;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:16px');
+  ov.id = 'hz-ruim-modal'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Nest geruimd melden');
+  const box = el('div', 'background:#fff;border-radius:14px;padding:18px 20px;width:340px;max-width:100%;display:flex;flex-direction:column;gap:12px;box-shadow:0 12px 40px rgba(0,0,0,.3)');
+  const h = el('h3', 'margin:0;font-size:16px;display:flex;align-items:center;gap:8px'); h.innerHTML = iconHtml('nest_geruimd', 16); h.appendChild(document.createTextNode(' Nest geruimd melden'));
+  box.append(h, el('div', 'font-size:12px;color:#64748b', `Nest gevonden op ${meta.date || '?'}${meta.by ? ' door ' + meta.by : ''}. Het icoon wordt daarna '${TYPE_LABEL.nest_geruimd}'.`));
+  const lab = (t, inp) => { const l = el('label', 'display:flex;flex-direction:column;gap:4px;font-size:13px;color:#334155', t); l.appendChild(inp); return l; };
+  const fld = 'height:38px;border:1px solid #cbd5e1;border-radius:8px;padding:0 10px;font-size:14px;background:#fff';
+  const dt = el('input', fld); dt.type = 'date'; dt.value = nowISODate(); dt.max = nowISODate();
+  const wie = el('input', fld); wie.type = 'text'; wie.maxLength = 100; wie.value = _currentDisplayName || '';
+  const met = el('select', fld); met.appendChild(new Option('— kies —', ''));
+  RUIM_METHODES.forEach(([v, t]) => met.appendChild(new Option(t, v)));
+  const suc = el('div', 'display:flex;gap:16px;font-size:14px');
+  const mkR = (v, t, on) => { const l = el('label', 'display:flex;align-items:center;gap:6px'); const r = el('input'); r.type = 'radio'; r.name = 'hz-ruim-succes'; r.value = v; r.checked = on; l.append(r, document.createTextNode(t)); return l; };
+  suc.append(mkR('ja', 'Ja', true), mkR('nee', 'Nee', false));
+  const sucWrap = el('div', 'display:flex;flex-direction:column;gap:4px;font-size:13px;color:#334155', 'Succesvol geruimd'); sucWrap.appendChild(suc);
+  box.append(lab('Datum ruiming', dt), lab('Geruimd door', wie), lab('Methode', met), sucWrap);
+  const row = el('div', 'display:flex;gap:8px;margin-top:4px');
+  const cancel = el('button', 'flex:1;height:42px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:14px;cursor:pointer', 'Annuleren'); cancel.type = 'button';
+  const ok = el('button', 'flex:2;height:42px;border:0;border-radius:10px;background:#1a7a40;color:#fff;font-size:14px;font-weight:600;cursor:pointer', 'Opslaan'); ok.type = 'button'; ok.id = 'hz-ruim-ok';
+  row.append(cancel, ok); box.appendChild(row); ov.appendChild(box); document.body.appendChild(ov);
+  const close = () => ov.remove();
+  cancel.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); });
+  ov.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  dt.focus();
+  ok.onclick = async () => {
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(dt.value) ? dt.value : nowISODate();
+    if (meta.date && d < meta.date) { alert('De datum van de ruiming ligt vóór de datum waarop het nest gevonden is.'); return; }
+    const fields = { type: 'nest_geruimd', ruimDate: d, ruimBy: (_currentDisplayName || '').slice(0, 100),
+      ruimer: wie.value.replace(/\s+/g, ' ').trim().slice(0, 100), methode: met.value || '',
+      succes: box.querySelector('input[name="hz-ruim-succes"]:checked')?.value === 'nee' ? 'nee' : 'ja' };
+    ok.disabled = true;
+    const before = { ...meta };
+    Object.assign(meta, fields); marker.setIcon(getIconForMarker(meta));
+    try { await patchMarkerInCloud(meta.id, fields); close(); try { attachMarkerPopup(marker); } catch {} applyFilters(); }
+    catch { Object.keys(meta).forEach(k => delete meta[k]); Object.assign(meta, before); marker.setIcon(getIconForMarker(meta)); ok.disabled = false; alert('Opslaan is niet gelukt. Probeer het later opnieuw.'); }
+  };
+}
+async function _undoRuim(marker){
+  const meta = marker._meta || {};
+  if (!isStaff() || meta.type !== 'nest_geruimd') return;
+  if (!confirm('Ruiming ongedaan maken? Het icoon wordt weer "' + TYPE_LABEL.nest + '".')) return;
+  const fields = { type: 'nest', ruimDate: null, ruimBy: null, ruimer: null, methode: null, succes: null };
+  const before = { ...meta };
+  meta.type = 'nest'; ['ruimDate', 'ruimBy', 'ruimer', 'methode', 'succes'].forEach(k => delete meta[k]);
+  marker.setIcon(getIconForMarker(meta));
+  try { await patchMarkerInCloud(meta.id, fields); try { attachMarkerPopup(marker); } catch {} applyFilters(); }
+  catch { Object.assign(meta, before); marker.setIcon(getIconForMarker(meta)); alert('Opslaan is niet gelukt.'); }
+}
+
 function emptyCount() { return { waarnemingen:0, lokpotten:0, nesten:0, geruimd:0, vallen:0 }; }
 function addCount(c, type) {
   if (type==='hoornaar') c.waarnemingen++;
   else if (type==='lokpot') c.lokpotten++;
   else if (type==='nest') c.nesten++;
-  else if (type==='nest_geruimd') c.geruimd++;
+  else if (type==='nest_geruimd') { c.nesten++; c.geruimd++; } // Fix 353: een geruimd nest is ook een gevonden nest
   else if (type==='val') c.vallen++;
 }
-function rowTotal(c) { return c.waarnemingen+c.lokpotten+c.nesten+c.geruimd+c.vallen; }
+function rowTotal(c) { return c.waarnemingen+c.lokpotten+c.nesten+c.vallen; } // Fix 353: geruimd zit al in nesten
 
 // Fix 329: opsporingsacties in het overzicht (aantal, uitkomst, gemiddelde duur)
 function _emptyActieStats() { return { n:0, nest:0, geen_nest:0, gestopt:0, open:0, mins:0, nDur:0 }; }
