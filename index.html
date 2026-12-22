@@ -407,8 +407,8 @@
     </section>
 
     <!-- App entry (auth-gated) -->
-    <script src="./changelog.js?v=369"></script>
-    <script type="module" src="./main.js?v=610r21f369"></script>
+    <script src="./changelog.js?v=370"></script>
+    <script type="module" src="./main.js?v=610r21f370"></script>
 
     <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
     <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">
@@ -429,8 +429,9 @@
         <!-- Tabs -->
         <div style="display:flex;border-bottom:2px solid #e2e8f0;flex-shrink:0">
           <!-- Fix 319: help volgt het proces -->
-          <button class="help-tab active" data-tab="start" style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">🚀 Aan de slag</button>
-          <button class="help-tab" data-tab="proces" style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">🧭 Zo werkt het</button>
+          <button class="help-tab active" data-tab="scherm" style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">🗺️ Dit scherm</button>
+          <button class="help-tab" data-tab="start" hidden style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">🚀 Aan de slag</button>
+          <button class="help-tab" data-tab="proces" hidden style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">🧭 Zo werkt het</button>
           <button class="help-tab" data-tab="howto" style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">❓ Hoe doe ik…</button>
           <button class="help-tab" data-tab="admin" id="help-tab-admin" style="flex:1;padding:12px 4px;border:0;background:none;cursor:pointer;font-size:14px;font-weight:600;color:#64748b;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap">⚙️ Beheer</button>
         </div>
@@ -438,8 +439,52 @@
         <!-- Content -->
         <div id="help-body" style="overflow-y:auto;flex:1;padding:0">
 
+          <!-- ── DIT SCHERM (Fix 370): knoppen en iconen van de kaart in expert-modus ── -->
+          <div id="help-scherm" class="help-page">
+            <div class="help-section">
+              <div class="help-section-title">⬆️ Bovenbalk</div>
+              <div class="help-row"><div class="help-icon">☰</div><div><strong>Menu</strong> — filters per soort melding, periode, scherm actief houden, verborgen zichtlijnen, eenvoudige modus en verbeteringen aan de app.</div></div>
+              <div class="help-row"><div class="help-icon">⚙️</div><div><strong>Beheer</strong> (alleen staf) — gebruikers, uitnodigen en het overzicht met aantallen.</div></div>
+              <div class="help-row"><div class="help-icon">❓</div><div><strong>Help</strong> — deze uitleg.</div></div>
+              <div class="help-row"><div class="help-icon">⇥</div><div><strong>Uitloggen</strong>.</div></div>
+              <div class="help-row"><div class="help-icon">👤</div><div><strong>Statusregel</strong> — je rol en het gebied en jaar dat je bekijkt.</div></div>
+            </div>
+            <div class="help-section">
+              <div class="help-section-title">🧭 Knoppen op de kaart</div>
+              <div class="help-row"><div class="help-icon">±</div><div><strong>+ / −</strong> — in- en uitzoomen.</div></div>
+              <div class="help-row"><div class="help-icon">📍</div><div><strong>Mijn locatie</strong> — zoomt naar waar je nu bent.</div></div>
+              <div class="help-row"><div class="help-icon">🧭</div><div><strong>Kompas</strong> — sleep om de kaart te draaien, tik om het noorden weer boven te zetten.</div></div>
+              <div class="help-row"><div class="help-icon">⬠</div><div><strong>Deelgebied tekenen</strong> (alleen gebiedsbeheerder) — tik de hoekpunten en sluit op het eerste punt.</div></div>
+              <div class="help-row"><div class="help-icon">🛰️</div><div><strong>Kaartlaag</strong> — wissel tussen de gewone kaart (OpenStreetMap), satelliet en Mapbox.</div></div>
+              <div class="help-row"><div class="help-icon">🔽</div><div><strong>Filter</strong> — welke soorten, zichtlijnen en deelgebieden je ziet, en de opsporingsmodus.</div></div>
+              <div class="help-row"><div class="help-icon">N</div><div><strong>N / Z</strong> rechtsboven — boven is noord.</div></div>
+            </div>
+            <div class="help-section">
+              <div class="help-section-title">👆 Tikken en lang indrukken</div>
+              <div class="help-row"><div class="help-icon">👆</div><div><strong>Tik op een melding</strong> — de gegevens, foto en reacties.</div></div>
+              <div class="help-row"><div class="help-icon">✋</div><div><strong>Lang indrukken of rechtsklik op een melding</strong> — <em>Kies een actie</em>: eigenschappen, verplaatsen, zichtlijn toevoegen, 🎯 Opsporing…, verwijderen.</div></div>
+              <div class="help-row"><div class="help-icon">➕</div><div><strong>Lang indrukken of rechtsklik op een lege plek</strong> — een nieuwe melding op die plek.</div></div>
+              <div class="help-row"><div class="help-icon">🐝</div><div><strong>Tik op een zichtlijn of de gekleurde boog</strong> — het kaartje van de zichtlijn: metingen, kandidaat zenderactie, omvang, naam en kleur. Ligt er een melding op de boog, dan gaat die voor.</div></div>
+            </div>
+            <div class="help-section">
+              <div class="help-section-title">🗺️ Iconen</div>
+              <div class="help-row"><div class="help-icon"><span data-icon="hoornaar" data-size="20"></span></div><div><strong>Waarneming</strong> — een Aziatische hoornaar gezien.</div></div>
+              <div class="help-row"><div class="help-icon"><span data-icon="lokpot" data-size="20"></span></div><div><strong>Lokpot opgehangen</strong> — pot met lokstof.</div></div>
+              <div class="help-row"><div class="help-icon"><span data-icon="val" data-size="20"></span></div><div><strong>Val geplaatst</strong> — met de teller van gevangen koninginnen.</div></div>
+              <div class="help-row"><div class="help-icon"><span data-icon="nest" data-size="20"></span></div><div><strong>Nest gevonden</strong> — wordt <em>Nest geruimd</em> zodra het geruimd is.</div></div>
+              <div class="help-row"><div class="help-icon"><span data-icon="nest_geruimd" data-size="20"></span></div><div><strong>Nest geruimd</strong> — de gegevens van het gevonden nest staan ingeklapt in het venster.</div></div>
+              <div class="help-row"><div class="help-icon">🔥</div><div><strong>Op een lokpot</strong>: 🔥 veel vliegers · 👍 een betrouwbare meting op een zichtlijn · 📡 kandidaat voor een zenderactie. Er staat er altijd één: 📡 gaat voor 👍, 👍 gaat voor 🔥.</div></div>
+              <div class="help-row"><div class="help-icon">⭐</div><div><strong>Tijdens een opsporing</strong>: ⭐ startpot · 📡 zenderhoornaar terug op de pot · 🛫 vertrokken · vlaggetjes, genummerde pins en zoekcirkels van die opsporing.</div></div>
+              <div class="help-row"><div class="help-icon">➖</div><div><strong>Zichtlijn met boog</strong> — vliegrichting van een gemerkte hoornaar; de boog is het zoekgebied. Het label toont naam · afstand · 👍 aantal metingen · 📡.</div></div>
+              <div class="help-row"><div class="help-icon">⬛</div><div><strong>Gekleurde vlakken</strong> — deelgebieden, met de naam van het deelgebied.</div></div>
+            </div>
+            <div class="hz-help-foot" style="padding:12px 20px">
+              <button type="button" id="help-tour-again2" class="hz-btn-ghost">▶ Rondleiding opnieuw bekijken</button>
+            </div>
+          </div>
+
           <!-- ── AAN DE SLAG (Fix 319) ── -->
-          <div id="help-start" class="help-page hz-help">
+          <div id="help-start" class="help-page hz-help" style="display:none">
             <p class="hz-lead">Welkom! Hier lees je stap voor stap hoe je meehelpt. Tik op een stap om hem open te klappen.</p>
             <div class="hz-me" id="help-me">Je helpt in <strong id="help-zone">jouw gebied</strong>.<span id="help-coord-line"> Je coördinator is <strong id="help-coord">—</strong>.</span></div>
             <details class="hz-step">

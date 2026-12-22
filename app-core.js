@@ -1,4 +1,4 @@
-// app-core.js — Fix 369
+// app-core.js — Fix 370
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -1541,7 +1541,8 @@ function initUIBindings(){
   }
   // ── Help overlay ─────────────────────────────────────────────────────────
   const helpOverlay = document.getElementById('help-overlay');
-  const helpOpen = () => { if(helpOverlay) helpOverlay.classList.add('open'); };
+  // Fix 370: help in expert-modus opent altijd op 'Dit scherm' (knoppen en iconen)
+  const helpOpen = () => { if(helpOverlay) { helpOverlay.classList.add('open'); try { _helpTab('scherm'); } catch {} } };
   const helpClose = () => { if(helpOverlay) helpOverlay.classList.remove('open'); };
   document.getElementById('btn-help')?.addEventListener('click', helpOpen);
   document.getElementById('help-close')?.addEventListener('click', helpClose);
@@ -1560,7 +1561,7 @@ function initUIBindings(){
   // Fix 319: vier tabbladen (Aan de slag, Zo werkt het, Hoe doe ik…, Beheer)
   const _helpTab = (tab) => {
     helpOverlay?.querySelectorAll('.help-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    ['start', 'proces', 'howto', 'admin'].forEach(t => { const pg = document.getElementById('help-' + t); if (pg) pg.style.display = t === tab ? '' : 'none'; });
+    ['scherm', 'start', 'proces', 'howto', 'admin'].forEach(t => { const pg = document.getElementById('help-' + t); if (pg) pg.style.display = t === tab ? '' : 'none'; });
     const hb = document.getElementById('help-body'); if (hb) hb.scrollTop = 0;
   };
   helpOverlay?.querySelectorAll('.help-tab').forEach(btn => btn.addEventListener('click', () => _helpTab(btn.dataset.tab)));
@@ -1576,6 +1577,7 @@ function initUIBindings(){
     const none = document.getElementById('help-qa-none'); if (none) none.style.display = n ? 'none' : '';
   });
   document.getElementById('help-tour-again')?.addEventListener('click', () => { helpClose(); _showTour(true); });
+  document.getElementById('help-tour-again2')?.addEventListener('click', () => { helpClose(); _showTour(true); }); // Fix 370
   // bij openen: eigen gebied en coördinator invullen; Beheer-tab alleen voor staf
   helpOverlay && document.getElementById('btn-help')?.addEventListener('click', _fillHelpPersonal);
   updateSWStatus();

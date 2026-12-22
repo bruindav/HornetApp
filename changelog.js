@@ -1,4 +1,4 @@
-// changelog.js — Fix 369 — HoornaarZoeken
+// changelog.js — Fix 370 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 370', date: '2026-12-22',
+    category: 'Help',
+    text: 'Help in expert-modus opent direct op Dit scherm: uitleg van de knoppen, tikken en lang indrukken, en de iconen op de kaart. De uitleg van het proces staat er niet meer'
+  },
   {
     version: 'Fix 369', date: '2026-12-22',
     category: 'Opsporing',
