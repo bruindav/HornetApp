@@ -274,8 +274,10 @@
               </div>
             <!-- Nest gevonden: nesttype -->
             <div id="pm-nesttype-row" style="display:none;margin-top:8px">
-              <label style="font-size:13px;display:block">Nesttype
-                <select id="pm-nesttype" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px">
+              <div style="font-size:13px;margin-bottom:6px">Nesttype</div>
+              <div id="pm-nesttype-icons" style="display:flex;gap:6px"></div><!-- Fix 347: nesttype kiezen met icoon -->
+              <label style="display:none">Nesttype
+                <select id="pm-nesttype">
                   <option value="">&#8212; selecteer &#8212;</option>
                   <option value="embryonaal">Embryonaal</option>
                   <option value="primair">Primair</option>
@@ -392,8 +394,8 @@
     </section>
 
     <!-- App entry (auth-gated) -->
-    <script src="./changelog.js?v=346"></script>
-    <script type="module" src="./main.js?v=610r21f346"></script>
+    <script src="./changelog.js?v=347"></script>
+    <script type="module" src="./main.js?v=610r21f347"></script>
 
     <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
     <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">
