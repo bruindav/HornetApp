@@ -1,4 +1,4 @@
-// changelog.js — Fix 355 — HoornaarZoeken
+// changelog.js — Fix 356 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 356', date: '2026-12-22',
+    category: 'Gebieden',
+    text: 'Deelgebied bewerken: op een groot scherm staan Klaar en Stop direct onder het blokje bovenin, en het blokje toont de gekoppelde coördinator (of Nog geen coördinator toegewezen)'
+  },
   {
     version: 'Fix 355', date: '2026-12-22',
     category: 'Beheer',
