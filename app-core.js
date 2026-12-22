@@ -1,4 +1,4 @@
-// app-core.js — Fix 345
+// app-core.js — Fix 347
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -12,7 +12,7 @@ import { auth, uploadActionPhoto, deleteActionPhoto } from './firebase.js';
 import { getFirestore, doc, getDoc, setDoc, collection, getDocs, addDoc, query, orderBy, where, limit, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { app } from './firebase.js';
 import { MAPBOX_TOKEN } from './config.js';
-import { IMG, iconHtml, TYPE_LABEL } from './icons.js';
+import { IMG, iconHtml, TYPE_LABEL, NEST_TYPE_IMG } from './icons.js';
 import { escHtml, safeColor, safeUrl, emailHash } from './escape.js'; // Fix 295 / 311
 const _db = getFirestore(app);
 
@@ -600,9 +600,15 @@ function _closeActie(result){
 // Fix 342: glazen pot = hetzelfde icoon als in de pin van een val (pot op zijn kant, rode deksel).
 // De iconen zijn vaste HTML uit de app zelf (geen gebruikersinvoer).
 const VAL_TYPES = [['glazen pot', 'Glazen pot', iconHtml('val', 30)], ['ahembriox', 'Ahembriox', '🧪'], ['anders', 'Anders', '❓']];
-function _renderValtypeIcons(readOnly){
-  const box = document.getElementById('pm-valtype-icons'); const sel = document.getElementById('pm-valtype');
+// Fix 347: nesttype met iconen (embryonaal, primair, secundair, verlaten)
+const NEST_TYPES = [['embryonaal', 'Embryonaal', NEST_TYPE_IMG.embryonaal], ['primair', 'Primair', NEST_TYPE_IMG.primair],
+                    ['secundair', 'Secundair', NEST_TYPE_IMG.secundair], ['verlaten', 'Verlaten', NEST_TYPE_IMG.verlaten]];
+function _renderValtypeIcons(readOnly){ _renderIconChoice('pm-valtype-icons', 'pm-valtype', VAL_TYPES, readOnly); }
+// Algemene keuze met iconen; zet de waarde in het (verborgen) select. Iconen zijn vaste app-HTML.
+function _renderIconChoice(boxId, selId, options, readOnly){
+  const box = document.getElementById(boxId); const sel = document.getElementById(selId);
   if (!box || !sel) return;
+  const VAL_TYPES = options;
   const draw = () => {
     box.replaceChildren();
     VAL_TYPES.forEach(([val, label, icon]) => {
@@ -610,7 +616,7 @@ function _renderValtypeIcons(readOnly){
       const b = document.createElement('button'); b.type = 'button'; b.disabled = !!readOnly;
       b.style.cssText = 'flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;'
         + (on ? 'border:2px solid #0aa879;background:#ecfdf5;color:#047857' : 'border:2px solid #e2e8f0;background:#fff;color:#334155') + (readOnly && !on ? ';opacity:.45' : '');
-      const i = document.createElement('span'); i.style.cssText = 'font-size:26px;height:32px;display:flex;align-items:center'; i.innerHTML = icon; // vaste app-HTML (Fix 342)
+      const i = document.createElement('span'); i.style.cssText = 'font-size:26px;height:38px;display:flex;align-items:center'; i.innerHTML = icon; // vaste app-HTML (Fix 342)
       const t = document.createElement('span'); t.textContent = label;
       b.append(i, t);
       b.addEventListener('click', () => { sel.value = on ? '' : val; draw(); });
@@ -2085,6 +2091,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
   if(type==='nest'){
     const pmNesttype = document.getElementById('pm-nesttype');
     if(pmNesttype) pmNesttype.value = init.nesttype || '';
+    _renderIconChoice('pm-nesttype-icons', 'pm-nesttype', NEST_TYPES, readOnly); // Fix 347
   }
   // Ruiming — alleen bij nest_geruimd
   const pmRuimingRow = document.getElementById('pm-ruiming-row');

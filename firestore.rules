@@ -1,4 +1,4 @@
-// firestore.rules — Fix 344
+// firestore.rules — Fix 346
 // Wordt automatisch gepubliceerd naar Firebase (project hornet-mapper) zodra dit bestand
 // op main verandert: zie .github/workflows/firestore-rules.yml.
 // De geschiedenis van alle wijzigingen staat in git (git log -p firestore.rules).
@@ -184,6 +184,16 @@ service cloud.firestore {
         );
     }
 
+    // Fix 346: gebiedsbeheerder corrigeert de naam van een vrijwilliger of coördinator in zijn gebied
+    function staffNameEditOk(uid) {
+      let n = request.resource.data.get('displayName', '');
+      return myRole() == 'manager' && request.auth.uid != uid
+        && resource.data.get('role', '') in ['volunteer', 'coordinator']
+        && resource.data.get('zones', []).hasAny(userZones())
+        && onlyChanges(['displayName'])
+        && n is string && n.size() >= 1 && n.size() <= 100;
+    }
+
     function userZones() {
       return get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.zones;
     }
@@ -326,7 +336,8 @@ service cloud.firestore {
             && onlyChanges(['deletionRequested','deletionRequestedAt']))
         || (isAccepted() && request.auth.uid == uid
             && onlyChanges(['simpleMode']) && request.resource.data.simpleMode is bool)
-        || (isAccepted() && staffUserEditOk(uid)); // Fix 306
+        || (isAccepted() && staffUserEditOk(uid)) // Fix 306
+        || (isAccepted() && staffNameEditOk(uid)); // Fix 346
       allow delete: if isAdmin();
     }
 
