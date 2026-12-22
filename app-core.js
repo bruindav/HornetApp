@@ -1,4 +1,4 @@
-// app-core.js — Fix 364
+// app-core.js — Fix 365
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -1828,7 +1828,9 @@ function openMarkerContextMenu(marker, x, y){
   // Fix 300: wijzigen/verwijderen volgens de rechten (eigen meldingen, 1 week)
   const _canEd  = canModify(marker._meta, 'edit');
   const _canDel = canModify(marker._meta, 'delete');
-  el.innerHTML=`<h4>Icoon</h4>
+  // Fix 365: kop 'Kies een actie' met het soort melding (vaste app-tekst)
+  const _ctxType = TYPE_LABEL[marker._meta?.type] || (isVpin ? 'Vrijwilliger' : '');
+  el.innerHTML=`<h4>Kies een actie${_ctxType ? ' · ' + _ctxType : ''}</h4>
   ${_canEd && !isVpin && !(isLokpot && (_potHasLinesLocal(marker._meta?.potId) || marker._meta?.hasLines))?'<button data-act="move">✋ Verplaatsen</button>':''}
   ${isVpin?(_canEd?'<button data-act="renumber">🔢 Nummer wijzigen</button>':''):`<button data-act="edit">${_canEd?'✏️ Eigenschappen':'👁️ Eigenschappen bekijken'}</button>`}
   ${isLokpot && canWrite()?'<button data-act="new_line">📐 Zichtlijn toevoegen</button>':''}
