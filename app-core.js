@@ -1,4 +1,4 @@
-// app-core.js — Fix 361
+// app-core.js — Fix 364
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -6654,7 +6654,7 @@ function _markNew(id) {
   if (!id) return;
   // Fix 361: alleen je laatste melding licht op (max 10 min); een nieuwe vervangt de vorige
   _newHlStore({ [String(id)]: Date.now() + NEW_HL_MS });
-  _refreshNewHalos();
+  // Fix 364: de ring staat alleen op de kaart van de eenvoudige modus, niet in expert-modus
 }
 function _newHlTarget(id) {
   const m = allMarkers.find(x => x._meta?.id === id);
@@ -6706,9 +6706,10 @@ function _refreshNewHalos() {
   }
 }
 function _startNewHighlights() {
-  if (!map.hasLayer(newHlGroup)) newHlGroup.addTo(map);
-  _refreshNewHalos();
-  setInterval(_refreshNewHalos, 3000);
+  // Fix 364: geen ring op de expert-kaart; alleen verlopen regels opruimen
+  const o = _newHlLoad(), now = Date.now(); let ch = false;
+  for (const [id, u] of Object.entries(o)) if (typeof u !== 'number' || u <= now) { delete o[id]; ch = true; }
+  if (ch) _newHlStore(o);
 }
 
 function _swRenderSuccess(body) {
