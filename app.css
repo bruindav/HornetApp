@@ -394,3 +394,9 @@ body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middl
 #hz-poly-top #hz-poly-bar.hz-in-top .hz-poly-btn { height: 40px; }
 #hz-poly-top #hz-poly-bar.hz-in-top .hz-poly-btn:first-child { background: #0aa879; }
 #hz-poly-top #hz-poly-bar.hz-in-top .hz-poly-hint { box-shadow: none; background: transparent; padding: 0; white-space: normal; text-align: left; }
+
+/* Fix 359: ingeklapte nestgegevens bij Nest geruimd */
+#prop-modal .pm-nest-details { border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; padding: 0 10px; }
+#prop-modal .pm-nest-details > summary { cursor: pointer; padding: 10px 0; font-size: 14px; font-weight: 600; color: #334155; }
+#prop-modal .pm-nest-details[open] > summary { border-bottom: 1px solid #e2e8f0; margin-bottom: 8px; }
+#prop-modal .pm-nest-details #pm-nest-slot { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; }

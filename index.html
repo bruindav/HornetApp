@@ -33,7 +33,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="msapplication-TileColor" content="#0f172a" />
     <meta name="msapplication-TileImage" content="./icons/icon-144x144.png?v=326" />
-    <link rel="stylesheet" href="./app.css?v=356" />
+    <link rel="stylesheet" href="./app.css?v=359" />
     <link rel="stylesheet" href="./admin.css?v=311" />
 
     <!-- Leaflet & Geoman (volgorde is belangrijk)
@@ -266,8 +266,8 @@
             <section class="pm-sec">
               <div class="pm-sec-h">📋 Gegevens</div>
               <div class="pm-two">
-                <label class="pm-lbl">Datum <input id="pm-date" type="date" class="pm-inp"/></label>
-                <label class="pm-lbl">Door <input id="pm-by" class="pm-inp" maxlength="100"/></label>
+                <label class="pm-lbl"><span id="pm-date-lbl">Datum</span> <input id="pm-date" type="date" class="pm-inp"/></label>
+                <label class="pm-lbl"><span id="pm-by-lbl">Door</span> <input id="pm-by" class="pm-inp" maxlength="100"/></label>
               </div>
               <div class="only-hoornaar">
                 <label class="pm-lbl">Aantal <input id="pm-amount" type="number" min="0" class="pm-inp"/></label>
@@ -289,14 +289,21 @@
 
             <!-- Nest geruimd: ruimer, methode, succes -->
             <div id="pm-ruiming-row" style="display:none;margin-top:8px">
+              <div class="pm-sec-h" style="margin-bottom:6px">🧹 Ruiming</div>
+              <label style="font-size:13px;display:block;margin-bottom:6px">Geruimd op
+                <input id="pm-ruimdate" type="date" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px"/>
+              </label>
               <label style="font-size:13px;display:block;margin-bottom:6px">Geruimd door
                 <input id="pm-ruimer" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px" placeholder="Naam ruimer"/>
               </label>
-              <label style="font-size:13px;display:block;margin-bottom:6px">Methode
-                <select id="pm-methode" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:5px;margin-top:3px">
+              <div style="font-size:13px;margin-bottom:6px">Methode</div>
+              <div id="pm-methode-icons" style="display:flex;gap:6px;margin-bottom:8px"></div><!-- Fix 359: methode kiezen met icoon -->
+              <label style="display:none">Methode
+                <select id="pm-methode">
                   <option value="">&#8212; selecteer &#8212;</option>
                   <option value="wegzuigen">Wegzuigen</option>
                   <option value="inspuiten">Inspuiten</option>
+                  <option value="handmatig">Handmatig</option>
                   <option value="anders">Anders</option>
                 </select>
               </label>
@@ -321,6 +328,12 @@
               </label>
               <!-- Fix 340: koninginnen gevangen is een eigen blok (+1/−1 met logboek), zie _renderValCatch -->
             </div>
+
+            <!-- Fix 359: bij Nest geruimd de gegevens van het gevonden nest, ingeklapt -->
+            <details id="pm-nest-details" class="pm-nest-details" style="display:none">
+              <summary id="pm-nest-sum">🪹 Nest gevonden</summary>
+              <div id="pm-nest-slot"></div>
+            </details>
 
               <label id="pm-note-row" class="pm-lbl">
                 Opmerking <textarea id="pm-note" maxlength="5000" rows="2" class="pm-inp pm-ta" placeholder="Bijv. hoogte nest, gedrag..."></textarea>
@@ -394,8 +407,8 @@
     </section>
 
     <!-- App entry (auth-gated) -->
-    <script src="./changelog.js?v=358"></script>
-    <script type="module" src="./main.js?v=610r21f358"></script>
+    <script src="./changelog.js?v=359"></script>
+    <script type="module" src="./main.js?v=610r21f359"></script>
 
     <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
     <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">
