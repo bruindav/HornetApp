@@ -1,4 +1,4 @@
-// app-core.js — Fix 360
+// app-core.js — Fix 362
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -778,15 +778,14 @@ function _openLineHornetSheet(line){
       body.appendChild(f);
     }
     // kandidaat
-    sec('📡 Kandidaat voor zenderactie');
-    const r2 = document.createElement('div'); r2.style.cssText = 'display:flex;gap:8px';
-    const kj = document.createElement('button'); kj.type = 'button'; kj.textContent = 'Ja'; kj.style.cssText = bstyle(m.zenderKandidaat === true, '#0aa879');
-    const kn = document.createElement('button'); kn.type = 'button'; kn.textContent = 'Nee'; kn.style.cssText = bstyle(m.zenderKandidaat !== true, '#64748b');
-    const setK = (on) => { if ((m.zenderKandidaat === true) === on) return;
-      save({ zenderKandidaat: on, kandidaatBy: myName(), kandidaatAt: new Date().toISOString() }, { zenderKandidaat: on, kandidaatBy: myName(), kandidaatAt: serverTimestamp() }); };
-    kj.addEventListener('click', () => setK(true)); kn.addEventListener('click', () => setK(false));
-    kj.disabled = kn.disabled = !canWrite();
-    r2.append(kj, kn); body.appendChild(r2);
+    // Fix 362: één vinkje 'Kandidaat zenderactie' (rustiger dan Ja/Nee)
+    const r2 = document.createElement('label'); r2.style.cssText = 'display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;font-size:15px;font-weight:600;color:#1e293b;cursor:pointer';
+    const kc = document.createElement('input'); kc.type = 'checkbox'; kc.checked = m.zenderKandidaat === true; kc.disabled = !canWrite();
+    kc.style.cssText = 'width:22px;height:22px;accent-color:#0aa879;cursor:pointer';
+    r2.append(kc, document.createTextNode('📡 Kandidaat zenderactie'));
+    kc.addEventListener('change', () => { const on = kc.checked;
+      save({ zenderKandidaat: on, kandidaatBy: myName(), kandidaatAt: new Date().toISOString() }, { zenderKandidaat: on, kandidaatBy: myName(), kandidaatAt: serverTimestamp() }); });
+    body.appendChild(r2);
     if (m.kandidaatAt) info().textContent = (m.zenderKandidaat ? 'Aangezet' : 'Uitgezet') + ': ' + _fmtWhen(m.kandidaatAt) + (m.kandidaatBy ? ' door ' + m.kandidaatBy : '');
     // omvang
     sec('⚖️ Omvang hoornaar (kan hij een zender dragen?)');
@@ -2221,7 +2220,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
   if(type==='hoornaar' && pmAmount2) pmAmount2.value = (init.aantal!=null ? init.aantal : '');
   // Zenderactie — alleen bij lokpot
   const pmSenderRow = document.getElementById('pm-sender-row');
-  if(pmSenderRow) pmSenderRow.style.display = (type==='lokpot' ? 'block' : 'none');
+  if(pmSenderRow) pmSenderRow.style.display = 'none'; // Fix 362: zenderactie hoort bij de zichtlijn (gemerkte hoornaar), niet bij de pot
   if(type==='lokpot'){
     const senderVal = init.sender || 'nee';
     const jaEl = document.getElementById('pm-sender-ja');
@@ -2386,8 +2385,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
     const vals={ date: pmDate2?.value || nowISODate(), by: pmBy2?.value || '', note: pmNote3?.value?.trim()||'' };
     if(type==='hoornaar' && pmAmount2){ const a=parseInt(pmAmount2.value,10); if(!isNaN(a)) vals.aantal=a; }
     if(type==='lokpot'){
-      const jaEl2 = document.getElementById('pm-sender-ja');
-      vals.sender = (jaEl2?.checked) ? 'ja' : 'nee';
+      // Fix 362: 'sender' wordt niet meer via de pot gezet (bestaande waarde blijft staan)
     }
     if(type==='nest' || type==='nest_geruimd'){ // Fix 359
       const v = document.getElementById('pm-nesttype')?.value;
@@ -3309,6 +3307,7 @@ function deleteSightLine(line, fromMenu=false, remote=false){
   if(line._distLabel){ try{ map.removeLayer(line._distLabel); }catch{} line._distLabel=null; }
   if(line._startBall){ linesGroup.removeLayer(line._startBall); line._startBall=null; }
   if(line.getTooltip()) line.unbindTooltip();
+  if(line._hit){ try{ map.removeLayer(line._hit); }catch{} line._hit=null; } // Fix 362
   linesGroup.removeLayer(line); allLines = allLines.filter(l=>l!==line);
   if(fromMenu && id){
     _warnIfNotMySubarea(line.getLatLngs?.()[0]); // Fix 303
@@ -3316,10 +3315,31 @@ function deleteSightLine(line, fromMenu=false, remote=false){
     _syncPotHasLines(line._meta?.potId); // Fix 301: laatste zichtlijn weg → lokpot weer verplaatsbaar
   }
 }
+// Fix 362: onzichtbare, bredere 'raakstrook' over de zichtlijn, zodat je hem makkelijk
+// aantikt (rechtermuisklik / lang indrukken). Alleen de lijn zelf — onder de boog blijft
+// je gewoon nieuwe meldingen maken.
+const LINE_HIT_PX = 22;
+function _attachLineHit(line){
+  if (line._hit) return;
+  if (!map.getPane('hzLineHit')) { const pn = map.createPane('hzLineHit'); pn.style.zIndex = 450; } // boven vlakken en bogen, onder de spelden
+  const hit = L.polyline(line.getLatLngs(), { pane: 'hzLineHit', weight: LINE_HIT_PX, opacity: 0, color: '#000', interactive: true, className: 'hz-line-hit' });
+  line._hit = hit;
+  const openMenu = (e) => {
+    e.originalEvent?.preventDefault(); e.originalEvent?.stopPropagation();
+    if (shouldDebounce()) return; openLineContextMenu(line, e.originalEvent?.clientX || 0, e.originalEvent?.clientY || 0);
+  };
+  hit.on('contextmenu', openMenu);
+  const origSet = line.setLatLngs.bind(line);
+  line.setLatLngs = (ll) => { const r = origSet(ll); hit.setLatLngs(line.getLatLngs()); return r; };
+  line.on('add', () => { if (!map.hasLayer(hit)) hit.addTo(map); });
+  line.on('remove', () => { if (map.hasLayer(hit)) map.removeLayer(hit); });
+  if (map.hasLayer(line)) hit.addTo(map);
+}
 function attachSightLineInteractivity(line){
   const meta=line._meta||{}; if(meta.type!=='flight') return;
   const pot=L.latLng(meta.pot.lat,meta.pot.lng);
   const end=line.getLatLngs()[1];
+  _attachLineHit(line); // Fix 362
   line.on('contextmenu',e=>{
     e.originalEvent?.preventDefault(); e.originalEvent?.stopPropagation();
     if(shouldDebounce()) return; openLineContextMenu(line, e.originalEvent?.clientX||0, e.originalEvent?.clientY||0);
