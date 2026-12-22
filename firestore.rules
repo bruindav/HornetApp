@@ -162,10 +162,13 @@ service cloud.firestore {
       let d = request.resource.data;
       let ch = d.diff(resource.data).affectedKeys();
       let me = get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.get('displayName', '');
-      return ch.hasOnly(['zenderKandidaat', 'kandidaatBy', 'kandidaatAt', 'hornetSize'])
+      return ch.hasOnly(['zenderKandidaat', 'kandidaatBy', 'kandidaatAt', 'hornetSize', 'color', 'markName'])
         && (!ch.hasAny(['zenderKandidaat', 'kandidaatBy', 'kandidaatAt'])
             || (d.zenderKandidaat is bool && d.kandidaatBy == me && d.kandidaatAt == request.time))
-        && (!ch.hasAny(['hornetSize']) || d.hornetSize in ['groot', 'middel', 'klein']);
+        && (!ch.hasAny(['hornetSize']) || d.hornetSize in ['groot', 'middel', 'klein'])
+        // Fix 367: kleur en naam van de gemerkte hoornaar
+        && (!ch.hasAny(['color']) || (d.color is string && d.color.matches('^#[0-9a-fA-F]{6}$')))
+        && (!ch.hasAny(['markName']) || (d.markName is string && d.markName.size() <= 40 && !d.markName.matches('.*[<>].*')));
     }
 
     // Fix 329: opsporingsactie — vaste velden, max. 10 lokpotten, korte teksten
@@ -297,6 +300,8 @@ service cloud.firestore {
       allow create: if isAdmin() || isMemberIn(request.resource.data.zoneId) && createdOk();
       allow update: if isAdmin() || isAccepted() && sameZone(group) && keepsCreator() && (
         isStaffIn(resource.data.get('zoneId', group)) || (isOwner() && withinWeek())
+        // Fix 367: iedereen in het gebied mag de kleur meewijzigen met de zichtlijn
+        || (onlyChanges(['color']) && request.resource.data.color is string && request.resource.data.color.matches('^#[0-9a-fA-F]{6}$'))
       );
       allow delete: if isAdmin() || isMemberIn(resource.data.get('zoneId', group)) && (
         isStaffIn(resource.data.get('zoneId', group)) || (isOwner() && withinWeek())

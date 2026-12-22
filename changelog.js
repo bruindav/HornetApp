@@ -1,4 +1,4 @@
-// changelog.js — Fix 366 — HoornaarZoeken
+// changelog.js — Fix 367 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 367', date: '2026-12-22',
+    category: 'Kaart',
+    text: 'Zichtlijn-kaartje: iedereen in het gebied kan de gemerkte hoornaar een naam geven (bijv. Groen 2 stippen) en de kleur wijzigen; de naam staat ook bij de lijn. Vliegtijd min en sec staan naast elkaar. Extra kleuren lichtgroen, lichtblauw en zwart'
+  },
   {
     version: 'Fix 366', date: '2026-12-22',
     category: 'Kaart',
