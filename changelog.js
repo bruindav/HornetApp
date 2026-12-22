@@ -1,4 +1,4 @@
-// changelog.js — Fix 347 — HoornaarZoeken
+// changelog.js — Fix 348 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 348', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Naam wijzigen: de knop Opslaan wordt pas groen als je de naam echt hebt aangepast'
+  },
   {
     version: 'Fix 347', date: '2026-12-22',
     category: 'Meldingen',

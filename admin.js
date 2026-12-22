@@ -1,4 +1,4 @@
-// admin.js — Fix 346
+// admin.js — Fix 348
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -2189,8 +2189,15 @@ function _detail(u, o) {
         u.displayName = nm;
         const lu = (_lastUsers || []).find(x => x.uid === u.uid); if (lu) lu.displayName = nm;
         _rerender();
-      } catch { sv.disabled = false; alert('Naam opslaan is niet gelukt.'); }
+      } catch { syncBtn(); alert('Naam opslaan is niet gelukt.'); }
     });
+    // Fix 348: Opslaan alleen actief als de naam echt gewijzigd is
+    const clean = () => inp.value.replace(/\s+/g, ' ').trim();
+    const syncBtn = () => { const ch = !!clean() && clean() !== (u.displayName || '');
+      sv.disabled = !ch; sv.style.background = ch ? '#0aa879' : '#cbd5e1'; sv.style.cursor = ch ? 'pointer' : 'default'; };
+    inp.addEventListener('input', syncBtn);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !sv.disabled) sv.click(); });
+    syncBtn();
     nr.append(inp, sv); nw.appendChild(nr); d.appendChild(nw);
   }
   // rol
