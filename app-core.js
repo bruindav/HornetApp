@@ -1,4 +1,4 @@
-// app-core.js — Fix 350
+// app-core.js — Fix 351
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -6627,6 +6627,7 @@ async function _swSave() {
   if (_sw.type === 'nest' && _sw.detail.nesttype)   vals.nesttype  = _sw.detail.nesttype;
   const m = createMarkerWithPropsAt(_sw.latlng, _sw.type, vals);
   persistMarker(m);
+  _markNew(m._meta.id); // Fix 351
   _logAction(_sw.type, vals, m);
 }
 
@@ -6662,6 +6663,64 @@ function _swSaveGemerkt(photo) {
   attachSightLineInteractivity(line);
   _markPotHasLines(potMarker, true); // Fix 301: eerst de vlag op de lokpot
   persistLine(line); persistSector(sector);
+  _markNew(id); // Fix 351
+}
+
+// ======================= Fix 351: nieuwe melding 10 min oplichten =======================
+// Alleen op het toestel van de maker (localStorage), niets in de cloud. Een pulserende ring
+// rond de pin (of het eindpunt van een zichtlijn) zodat je je melding snel terugvindt.
+const NEW_HL_KEY = 'hornetapp_new_highlight', NEW_HL_MS = 10 * 60 * 1000;
+const newHlGroup = L.layerGroup();
+const _newHalos = new Map();
+function _newHlLoad() {
+  try { const o = JSON.parse(localStorage.getItem(NEW_HL_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; }
+  catch { return {}; }
+}
+function _newHlStore(o) { try { localStorage.setItem(NEW_HL_KEY, JSON.stringify(o)); } catch {} }
+function _markNew(id) {
+  if (!id) return;
+  const o = _newHlLoad(); o[String(id)] = Date.now() + NEW_HL_MS; _newHlStore(o);
+  _refreshNewHalos();
+}
+function _newHlTarget(id) {
+  const m = allMarkers.find(x => x._meta?.id === id);
+  if (m) {
+    if (!(markersGroup.hasLayer(m) && map.hasLayer(markersGroup))) return null;
+    // ring om het midden van het icoon (een speld staat boven zijn punt)
+    const o = m.options.icon?.options || {}, sz = o.iconSize, an = o.iconAnchor;
+    const dy = (Array.isArray(sz) && Array.isArray(an)) ? Math.round(sz[1] / 2 - an[1]) : 0;
+    return { ll: m.getLatLng(), dy };
+  }
+  const l = allLines.find(x => x._meta?.id === id);
+  if (l) { const ll = l.getLatLngs(); return (linesGroup.hasLayer(l) && map.hasLayer(linesGroup) && ll.length) ? { ll: ll[ll.length - 1], dy: 0 } : null; }
+  return null;
+}
+function _refreshNewHalos() {
+  const o = _newHlLoad(), now = Date.now(); let changed = false;
+  for (const [id, until] of Object.entries(o)) {
+    if (typeof until !== 'number' || until <= now) { delete o[id]; changed = true; }
+  }
+  if (changed) _newHlStore(o);
+  for (const [id, halo] of _newHalos) {
+    if (!(id in o)) { newHlGroup.removeLayer(halo); _newHalos.delete(id); }
+  }
+  for (const id of Object.keys(o)) {
+    const t = _newHlTarget(id);
+    let halo = _newHalos.get(id);
+    if (halo && t && halo._hzDy !== t.dy) { newHlGroup.removeLayer(halo); _newHalos.delete(id); halo = null; }
+    if (!t) { if (halo) { newHlGroup.removeLayer(halo); _newHalos.delete(id); } continue; }
+    if (!halo) {
+      halo = L.marker(t.ll, { interactive: false, keyboard: false, zIndexOffset: -500,
+        icon: L.divIcon({ className: 'hz-new-halo', html: '<span></span><span></span>', iconSize: [64, 64], iconAnchor: [32, 32 - t.dy] }) });
+      halo._hzDy = t.dy;
+      newHlGroup.addLayer(halo); _newHalos.set(id, halo);
+    } else if (!halo.getLatLng().equals(t.ll)) halo.setLatLng(t.ll);
+  }
+}
+function _startNewHighlights() {
+  if (!map.hasLayer(newHlGroup)) newHlGroup.addTo(map);
+  _refreshNewHalos();
+  setInterval(_refreshNewHalos, 3000);
 }
 
 function _swRenderSuccess(body) {
@@ -6721,6 +6780,7 @@ async function boot(){
   if (applyBtn) applyBtn.style.display = 'none';
   activateScope(saved.year, saved.group, /*reload=*/true);
   applyFilters();
+  _startNewHighlights(); // Fix 351
   // Roles doc controleren: aanmaken als pending bij eerste login, daarna displayName + zones laden
   _initUserRole();
   _loadZoneManagers();
