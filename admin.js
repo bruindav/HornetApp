@@ -1,4 +1,4 @@
-// admin.js — Fix 329
+// admin.js — Fix 346
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -2173,6 +2173,26 @@ function _rerender() { _renderCards((_lastUsers || []).map(u => ({ ...u, request
 function _detail(u, o) {
   const d = _el('div', 'background:#f8fafc;border-bottom:1px solid #e2e8f0;padding:12px;display:flex;flex-direction:column;gap:12px');
   if (u.email) d.appendChild(_el('div', 'font-size:12px;color:#64748b;word-break:break-all', u.email));
+  // Fix 346: naam corrigeren (admin: iedereen; gebiedsbeheerder: vrijwilligers en coördinatoren in zijn gebied)
+  if (o.isAdmin || (o.isMgr && ['volunteer', 'coordinator'].includes(u.role) && u.uid !== o.me)) {
+    const nw = _el('div'); nw.appendChild(_el('div', 'font-size:12px;font-weight:600;color:#475569;margin-bottom:6px', 'Naam'));
+    const nr = _el('div', 'display:flex;gap:8px');
+    const inp = _el('input', 'flex:1;min-width:0;height:40px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;padding:0 10px;background:#fff');
+    inp.type = 'text'; inp.maxLength = 100; inp.value = u.displayName || ''; inp.setAttribute('aria-label', 'Naam');
+    const sv = _btn('Opslaan', 'height:40px;padding:0 14px;border:0;border-radius:10px;background:#0aa879;color:#fff;font-weight:600;font-size:14px;cursor:pointer', async () => {
+      const nm = inp.value.replace(/\s+/g, ' ').trim().slice(0, 100);
+      if (!nm) { alert('Vul een naam in.'); return; }
+      if (nm === (u.displayName || '')) return;
+      sv.disabled = true;
+      try {
+        await setDoc(doc(db, 'roles', u.uid), { displayName: nm }, { merge: true });
+        u.displayName = nm;
+        const lu = (_lastUsers || []).find(x => x.uid === u.uid); if (lu) lu.displayName = nm;
+        _rerender();
+      } catch { sv.disabled = false; alert('Naam opslaan is niet gelukt.'); }
+    });
+    nr.append(inp, sv); nw.appendChild(nr); d.appendChild(nw);
+  }
   // rol
   const rl = _el('div'); rl.appendChild(_el('div', 'font-size:12px;font-weight:600;color:#475569;margin-bottom:6px', 'Rol'));
   if (o.isAdmin) {

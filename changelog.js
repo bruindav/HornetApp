@@ -1,4 +1,4 @@
-// changelog.js — Fix 345 — HoornaarZoeken
+// changelog.js — Fix 346 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 346', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Beheer › Gebruikers: de naam van een vrijwilliger, coördinator of beheerder kun je nu corrigeren'
+  },
   {
     version: 'Fix 345', date: '2026-12-22',
     category: 'Filter',
