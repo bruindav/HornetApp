@@ -1,4 +1,4 @@
-// changelog.js — Fix 359 — HoornaarZoeken
+// changelog.js — Fix 360 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 360', date: '2026-12-22',
+    category: 'Kaart',
+    text: 'Gemerkte hoornaar op de zichtlijn: betrouwbare metingen (tijdstip + vliegtijd, per meting te laten vervallen), kandidaat voor zenderactie en omvang. De pot toont één icoontje: 📡 > 👍 > 🔥'
+  },
   {
     version: 'Fix 359', date: '2026-12-22',
     category: 'Meldingen',
