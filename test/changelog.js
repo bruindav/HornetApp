@@ -1,4 +1,4 @@
-// changelog.js — Fix 360 — HoornaarZoeken
+// changelog.js — Fix 362 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 362', date: '2026-12-22',
+    category: 'Kaart',
+    text: 'Zenderactie staat niet meer bij de lokpot (hoort bij de zichtlijn). Op de zichtlijn één vinkje Kandidaat zenderactie. Een zichtlijn is makkelijker aan te tikken; onder de boog maak je nog steeds nieuwe meldingen'
+  },
   {
     version: 'Fix 360', date: '2026-12-22',
     category: 'Kaart',
