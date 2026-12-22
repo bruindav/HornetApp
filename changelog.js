@@ -1,4 +1,4 @@
-// changelog.js — Fix 367 — HoornaarZoeken
+// changelog.js — Fix 368 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 368', date: '2026-12-22',
+    category: 'Opsporing',
+    text: 'Eén keuze 🎯 Opsporing… bij een lokpot: eerst het overzicht met Actie vervolgen of Nieuwe opsporingsactie. Bij een nieuwe actie kies je de zichtlijnen (naam, kleur, afstand); kandidaten en betrouwbare lijnen staan bovenaan en zijn al aangevinkt'
+  },
   {
     version: 'Fix 367', date: '2026-12-22',
     category: 'Kaart',
