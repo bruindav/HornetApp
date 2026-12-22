@@ -33,7 +33,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="msapplication-TileColor" content="#0f172a" />
     <meta name="msapplication-TileImage" content="./icons/icon-144x144.png?v=326" />
-    <link rel="stylesheet" href="./app.css?v=361" />
+    <link rel="stylesheet" href="./app.css?v=371" />
     <link rel="stylesheet" href="./admin.css?v=311" />
 
     <!-- Leaflet & Geoman (volgorde is belangrijk)
@@ -228,6 +228,7 @@
           </div>
 
           <div style="margin-top:16px;padding-top:12px;border-top:1px solid #e2e8f0">
+            <button id="btn-menu-help" type="button" style="width:100%;margin-bottom:6px;padding:8px 12px;border-radius:7px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:13px;cursor:pointer;text-align:left">❓ Uitleg bij dit menu</button><!-- Fix 371 -->
             <button id="btn-changelog" style="width:100%;padding:8px 12px;border-radius:7px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:13px;cursor:pointer;text-align:left;display:flex;align-items:center;gap:8px">
               <span>🆕</span><span>Verbeteringen aan de app</span>
             </button>
@@ -261,6 +262,7 @@
               <h3 id="pm-title"></h3>
               <div id="pm-address-row"><span id="pm-address">📍 adres ophalen…</span></div>
             </div>
+            <button id="pm-help" type="button" aria-label="Uitleg bij dit venster">?</button><!-- Fix 371 -->
           </div>
           <div class="pm-body grid">
             <section class="pm-sec">
@@ -407,8 +409,8 @@
     </section>
 
     <!-- App entry (auth-gated) -->
-    <script src="./changelog.js?v=370"></script>
-    <script type="module" src="./main.js?v=610r21f370"></script>
+    <script src="./changelog.js?v=371"></script>
+    <script type="module" src="./main.js?v=610r21f371"></script>
 
     <!-- ═══════════════════════ HELP OVERLAY ═══════════════════════ -->
     <div id="help-overlay" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.5);align-items:flex-start;justify-content:center;padding-top:48px">
@@ -444,7 +446,7 @@
             <div class="help-section">
               <div class="help-section-title">⬆️ Bovenbalk</div>
               <div class="help-row"><div class="help-icon">☰</div><div><strong>Menu</strong> — filters per soort melding, periode, scherm actief houden, verborgen zichtlijnen, eenvoudige modus en verbeteringen aan de app.</div></div>
-              <div class="help-row"><div class="help-icon">⚙️</div><div><strong>Beheer</strong> (alleen staf) — gebruikers, uitnodigen en het overzicht met aantallen.</div></div>
+              <div class="help-row"><div class="help-icon">⚙️</div><div><strong>Beheer</strong> — het overzicht met aantallen. Coördinatoren en gebiedsbeheerders beheren hier ook gebruikers en nodigen mensen uit.</div></div>
               <div class="help-row"><div class="help-icon">❓</div><div><strong>Help</strong> — deze uitleg.</div></div>
               <div class="help-row"><div class="help-icon">⇥</div><div><strong>Uitloggen</strong>.</div></div>
               <div class="help-row"><div class="help-icon">👤</div><div><strong>Statusregel</strong> — je rol en het gebied en jaar dat je bekijkt.</div></div>
@@ -477,6 +479,23 @@
               <div class="help-row"><div class="help-icon">⭐</div><div><strong>Tijdens een opsporing</strong>: ⭐ startpot · 📡 zenderhoornaar terug op de pot · 🛫 vertrokken · vlaggetjes, genummerde pins en zoekcirkels van die opsporing.</div></div>
               <div class="help-row"><div class="help-icon">➖</div><div><strong>Zichtlijn met boog</strong> — vliegrichting van een gemerkte hoornaar; de boog is het zoekgebied. Het label toont naam · afstand · 👍 aantal metingen · 📡.</div></div>
               <div class="help-row"><div class="help-icon">⬛</div><div><strong>Gekleurde vlakken</strong> — deelgebieden, met de naam van het deelgebied.</div></div>
+            </div>
+            <div class="help-section" id="help-sec-menu">
+              <div class="help-section-title">☰ Menu (zijbalk)</div>
+              <div class="help-row"><div class="help-icon">📅</div><div><strong>Jaar en Gebied</strong> — kies welk jaar en gebied je bekijkt en tik <em>Toepassen</em>.</div></div>
+              <div class="help-row"><div class="help-icon">📏</div><div><strong>Dikte zichtlijnen</strong> en <strong>🌫️ Transparantie bogen</strong> — hoe dik de lijnen en hoe doorzichtig de bogen op jouw scherm zijn.</div></div>
+              <div class="help-row"><div class="help-icon">🔽</div><div><strong>Filters</strong> — welke soorten meldingen, of zichtlijnen en deelgebieden zichtbaar zijn, <em>Alleen de omtrek</em> van deelgebieden, meldingen uit GBIF/waarneming.nl, en de <em>Periode van de meldingen</em>. <em>Toepassen</em> zet ze aan, <em>Reset</em> zet alles terug.</div></div>
+              <div class="help-row"><div class="help-icon">📱</div><div><strong>Scherm actief houden</strong> — het scherm gaat niet uit terwijl je de app gebruikt (handig bij een opsporing).</div></div>
+              <div class="help-row"><div class="help-icon">📝</div><div><strong>Mijn acties</strong> — wat je deze sessie hebt gemeld of gewijzigd.</div></div>
+              <div class="help-row"><div class="help-icon">🙈</div><div><strong>Verborgen zichtlijnen</strong> — lijnen die je bij jezelf hebt verborgen; hier zet je ze weer terug.</div></div>
+              <div class="help-row"><div class="help-icon">✨</div><div><strong>Verbeteringen aan de app</strong> — wat er nieuw is.</div></div>
+              <div class="help-row"><div class="help-icon">🧩</div><div><strong>Eenvoudige modus</strong> — stap voor stap melden met grote knoppen. Met het vinkje start de app daar voortaan in.</div></div>
+            </div>
+            <div class="help-section" id="help-sec-kaartjes">
+              <div class="help-section-title">🗂️ Kaartjes en vensters</div>
+              <div class="help-row" id="help-k-melding"><div class="help-icon">📋</div><div><strong>Venster van een melding</strong> — datum, door wie, opmerking, foto en reacties. Bij een <em>lokpot</em>: 🔥 veel activiteit melden en 🎯 Opsporing… Bij een <em>val</em>: het type en de teller 👑 koninginnen (+1, ✕ om een foute telling te herstellen). Bij een <em>nest</em>: het nesttype; bij <em>Nest geruimd</em> de ruiming, met de nestgegevens ingeklapt. Wijzigen doe je via lang indrukken › Eigenschappen.</div></div>
+              <div class="help-row" id="help-k-zichtlijn"><div class="help-icon">🐝</div><div><strong>Kaartje zichtlijn</strong> — 👍 <em>+1 meting</em> met tijdstip en vliegtijd (min : sec; de afstand wordt berekend), <em>−1</em> laat een meting vervallen, 📡 <em>Kandidaat zenderactie</em>, ⚖️ omvang, de <em>naam</em> en <em>kleur</em> van de gemerkte hoornaar. Onder <em>Overig</em>: verbergen (alleen bij jou), en voor de maker of staf: opmerking, boog herstellen en verwijderen.</div></div>
+              <div class="help-row" id="help-k-opsporing"><div class="help-icon">🎯</div><div><strong>Opsporing</strong> — via lang indrukken op een lokpot › <em>🎯 Opsporing…</em>: het overzicht met <em>Actie vervolgen</em> of <em>Nieuwe opsporingsactie</em>, waarbij je de zichtlijnen kiest. In de balk bovenin: <em>＋ Potten</em>, <em>🐝 Lijnen</em>, <em>Afronden</em> (uitkomst en "nog kandidaat?") en <em>Stoppen</em>. Op de pot meld je 📡 zenderhoornaar terug en 🛫 vertrokken.</div></div>
             </div>
             <div class="hz-help-foot" style="padding:12px 20px">
               <button type="button" id="help-tour-again2" class="hz-btn-ghost">▶ Rondleiding opnieuw bekijken</button>
@@ -627,7 +646,7 @@
               <div class="help-section-title">📌 Waarnemingen vastleggen</div>
               <div class="help-row">
                 <div class="help-icon">➕</div>
-                <div><strong>Nieuw icoon</strong> — Houd de kaart ingedrukt op de gewenste locatie. Kies een type en vul de eigenschappen in. Het invulscherm opent altijd direct bij het aanmaken.</div>
+                <div><strong>Nieuwe melding</strong> — Houd de kaart ingedrukt op de gewenste locatie. Kies een type en vul de eigenschappen in. Het invulscherm opent altijd direct bij het aanmaken.</div>
               </div>
               <div style="padding:0 12px 12px 52px;display:flex;flex-direction:column;gap:7px">
                 <div style="display:flex;align-items:center;gap:10px"><span style="width:32px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><span data-icon="hoornaar" data-size="30" style="display:inline-block;vertical-align:middle"></span></span><span style="font-size:13px"><strong>Waarneming</strong> — hoornaar gezien</span></div>
