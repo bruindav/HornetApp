@@ -1,4 +1,4 @@
-// changelog.js — Fix 362 — HoornaarZoeken
+// changelog.js — Fix 363 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -13,9 +13,9 @@
 
 const CHANGELOG = [
   {
-    version: 'Fix 362', date: '2026-12-22',
+    version: 'Fix 363', date: '2026-12-22',
     category: 'Kaart',
-    text: 'Zenderactie staat niet meer bij de lokpot (hoort bij de zichtlijn). Op de zichtlijn één vinkje Kandidaat zenderactie. Een zichtlijn is makkelijker aan te tikken; onder de boog maak je nog steeds nieuwe meldingen'
+    text: 'Zichtlijn: tik op de lijn of op de gekleurde boog en het kaartje met alles opent direct (metingen, kandidaat zenderactie, omvang, kleur, opmerking, verbergen, boog herstellen, verwijderen). Een melding op de boog gaat voor; lang indrukken op de boog blijft een nieuwe melding. Zenderactie staat niet meer bij de lokpot'
   },
   {
     version: 'Fix 360', date: '2026-12-22',
