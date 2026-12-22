@@ -1,4 +1,4 @@
-// app-core.js — Fix 368
+// app-core.js — Fix 369
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -528,10 +528,18 @@ function _openActieOverview(potId){
     open.length ? 'Lopende acties staan bovenaan. Met "Actie vervolgen" doe je weer mee: je ziet dan de vlaggetjes, pins, cirkels en zenderhoornaar van die actie.'
                 : (potId ? 'Er loopt nu geen opsporing bij deze pot.' : 'Er loopt nu geen opsporing. Kies een lokpot › Opsporing… › Nieuwe opsporingsactie.'));
   // Fix 368: nieuwe actie starten vanuit het overzicht (één tegelijk per pot)
-  if (potId && canWrite() && !open.length) {
+  if (potId && canWrite()) {
     const nb = document.createElement('button'); nb.type = 'button'; nb.textContent = '➕ Nieuwe opsporingsactie';
     nb.style.cssText = 'width:100%;height:46px;border:0;border-radius:10px;background:#0aa879;color:#fff;font-weight:700;font-size:15px;cursor:pointer;margin-top:4px';
-    nb.addEventListener('click', () => { ov.remove(); _openNewActieModal(potId); });
+    nb.addEventListener('click', () => {
+      ov.remove();
+      const cur = _openActieForPot(potId);
+      if (!cur) { _openNewActieModal(potId); return; }
+      // Fix 369: er loopt al een actie bij deze pot — eerst die afronden (één tegelijk)
+      if (!confirm('Bij deze pot loopt nog een opsporing (' + _fmtActieTime(cur.startedAt) + '). Die rond je eerst af; daarna start je de nieuwe. Doorgaan?')) return;
+      if (_actieId !== cur.id) { _actieId = null; _potFocusId = null; _setPotFocus(cur.potIds?.[0] || potId); }
+      _openActieCloseModal(() => _openNewActieModal(potId));
+    });
     card.appendChild(nb);
   }
   const potExists = (pid) => allMarkers.some(m => m._meta?.type === 'lokpot' && m._meta.potId === pid);
@@ -597,15 +605,18 @@ function _lineChip(meta){
   c.append(dot, t); return c;
 }
 // Fix 368: nieuwe opsporingsactie — kies de zichtlijnen (gemerkte hoornaars) waarmee je zoekt
-function _openNewActieModal(potId){
+function _openNewActieModal(potId, editActie){
   if (!canWrite() || !potId) return;
-  if (_openActieForPot(potId)) { _openActieOverview(potId); return; }
-  const lines = allLines.filter(l => l._meta?.potId === potId)
+  if (!editActie && _openActieForPot(potId)) { _openActieOverview(potId); return; }
+  const potSet = new Set(editActie ? (editActie.potIds || []) : [potId]); // Fix 369: bij wijzigen alle potten van de actie
+  const lines = allLines.filter(l => potSet.has(l._meta?.potId))
     .sort((a, b) => ((b._meta?.zenderKandidaat === true) - (a._meta?.zenderKandidaat === true)) || (_lineScore(b._meta) - _lineScore(a._meta)));
-  const { ov, card, btn } = _actieSheet('Nieuwe opsporingsactie',
-    lines.length ? 'Kies de zichtlijnen (gemerkte hoornaars) waarmee je gaat zoeken. Kandidaten en betrouwbare lijnen staan bovenaan en zijn al aangevinkt.'
+  const { ov, card, btn } = _actieSheet(editActie ? 'Zichtlijnen van deze opsporing' : 'Nieuwe opsporingsactie',
+    lines.length ? (editActie ? 'Alleen de aangevinkte zichtlijnen staan tijdens deze opsporing op de kaart. Niets aangevinkt = alle lijnen van de potten.'
+                              : 'Kies de zichtlijnen (gemerkte hoornaars) waarmee je gaat zoeken. Kandidaten en betrouwbare lijnen staan bovenaan en zijn al aangevinkt.')
                  : 'Deze pot heeft nog geen zichtlijnen. Je kunt de opsporing toch starten.');
-  const picks = new Set(lines.filter(l => l._meta?.zenderKandidaat === true || _lineScore(l._meta) > 0).map(l => l._meta.id));
+  const picks = new Set(editActie ? (editActie.lineIds || [])
+    : lines.filter(l => l._meta?.zenderKandidaat === true || _lineScore(l._meta) > 0).map(l => l._meta.id));
   lines.forEach(l => {
     const m = l._meta || {};
     const row = document.createElement('label');
@@ -620,6 +631,15 @@ function _openNewActieModal(potId){
     t2.textContent = (Number(m.distance) || 0) + ' m' + (sc ? ' · 👍' + sc : '') + (m.zenderKandidaat === true ? ' · 📡 kandidaat' : '') + (m.hornetSize ? ' · ' + (HORNET_SIZES[m.hornetSize] || '') : '');
     txt.append(t1, t2); row.append(cb, dot, txt); card.appendChild(row);
   });
+  if (editActie) {
+    btn('Opslaan', true, () => {
+      ov.remove();
+      editActie.lineIds = [...picks].filter(id => lines.some(l => l._meta?.id === id)).slice(0, 20);
+      _saveActie(editActie); _refreshActieView();
+    });
+    btn('Annuleren', false, () => ov.remove());
+    return;
+  }
   btn('🎯 Start opsporing', true, () => {
     ov.remove();
     _pendingActieLineIds = [...picks];
@@ -629,11 +649,45 @@ function _openNewActieModal(potId){
   btn('Terug', false, () => { ov.remove(); _openActieOverview(potId); });
 }
 
-function _openActieCloseModal(){
+function _openActieCloseModal(after){
   const a = _curActie(); if (!a) return;
   const { ov, btn } = _actieSheet('Opsporing afronden',
     'Wat is de uitkomst? Daarna worden de vlaggetjes, pins en zoekcirkels van deze opsporing gewist. De uitkomst komt in het overzicht.');
-  Object.entries(ACTIE_RESULTS).forEach(([key, label], i) => btn(label, i === 0, () => { ov.remove(); _closeActie(key); }));
+  Object.entries(ACTIE_RESULTS).forEach(([key, label], i) => btn(label, i === 0, () => {
+    ov.remove();
+    _askStillKandidaat(a, () => { _closeActie(key); if (typeof after === 'function') after(); }); // Fix 369
+  }));
+  btn('Terug', false, () => ov.remove());
+}
+// Fix 369: bij afronden per gekozen zichtlijn vragen of de hoornaar nog kandidaat is
+function _askStillKandidaat(a, done){
+  const lines = (a.lineIds || []).map(id => allLines.find(l => l._meta?.id === id)).filter(Boolean);
+  if (!lines.length || !canWrite()) { done(); return; }
+  const { ov, card, btn } = _actieSheet('Nog kandidaat voor een zenderactie?',
+    'Vink aan welke gemerkte hoornaars nog kandidaat zijn. Dat kan als er meerdere richtingen zijn.');
+  const want = new Map(lines.map(l => [l._meta.id, l._meta.zenderKandidaat === true]));
+  lines.forEach(l => {
+    const m = l._meta;
+    const row = document.createElement('label');
+    row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:6px;border:1px solid #e2e8f0;border-radius:10px;cursor:pointer;background:#fff';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = want.get(m.id); cb.style.cssText = 'width:22px;height:22px;accent-color:#0aa879;flex:none';
+    cb.addEventListener('change', () => want.set(m.id, cb.checked));
+    row.append(cb, _lineChip(m), document.createTextNode(' 📡 nog kandidaat'));
+    card.appendChild(row);
+  });
+  btn('Afronden', true, () => {
+    ov.remove();
+    const by = _myName();
+    lines.forEach(l => {
+      const m = l._meta, on = want.get(m.id);
+      if ((m.zenderKandidaat === true) === on) return;
+      Object.assign(m, { zenderKandidaat: on, kandidaatBy: by, kandidaatAt: new Date().toISOString() });
+      _refreshLineLabel(l);
+      patchLineInCloud(m.id, { zenderKandidaat: on, kandidaatBy: by, kandidaatAt: serverTimestamp() }).catch(() => {});
+    });
+    _schedulePotIconRefresh();
+    done();
+  });
   btn('Terug', false, () => ov.remove());
 }
 function _closeActie(result){
@@ -4972,6 +5026,7 @@ function _updatePotFocusBanner(){
   };
   const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;justify-content:center';
   row.append(mk('＋ Potten', _openActiePotsModal));
+  if(canWrite()) row.appendChild(mk('🐝 Lijnen' + ((a?.lineIds || []).length ? ' (' + a.lineIds.length + ')' : ''), () => _openNewActieModal(a?.potIds?.[0], a))); // Fix 369
   if(canWrite()) row.appendChild(mk('Afronden', _openActieCloseModal));
   row.appendChild(mk('Stoppen', () => _setPotFocus(null)));
   banner.replaceChildren(t, row);
@@ -5075,7 +5130,10 @@ function applyFilters(){
   const showLinesFilter = !!$('f_show_lines')?.checked;
   // Fix 264: bij actieve potfocus, vooraf berekenen welke lijnen getoond mogen worden
   // (eigen lijnen van het gefocuste potje + lijnen van andere potjes die er een kruisen).
-  const potFocusLineIds = _potFocusId ? _computePotFocusLineIds(_actiePotIds()) : null;
+  // Fix 369: zijn er zichtlijnen gekozen bij de actie, dan alleen die tonen
+  const _ca = _potFocusId ? _curActie() : null;
+  const _chosen = (_ca?.lineIds || []).filter(id => allLines.some(l => l._meta?.id === id));
+  const potFocusLineIds = _potFocusId ? (_chosen.length ? new Set(_chosen) : _computePotFocusLineIds(_actiePotIds())) : null;
   allLines.forEach(line=>{
     const meta=line._meta||{};
     let should = (_trackingMode ? showLinesFilter : (showLinesFilter && visiblePotIds.has(meta.potId))) && !_hiddenLineIds.has(meta.id);

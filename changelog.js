@@ -1,4 +1,4 @@
-// changelog.js — Fix 368 — HoornaarZoeken
+// changelog.js — Fix 369 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 369', date: '2026-12-22',
+    category: 'Opsporing',
+    text: 'Tijdens een opsporing staan alleen de gekozen zichtlijnen op de kaart; met 🐝 Lijnen in de balk pas je de keuze aan. Bij afronden vraagt de app per lijn of de hoornaar nog kandidaat is. Nieuwe opsporingsactie kan ook als er nog een loopt: die rond je dan eerst af'
+  },
   {
     version: 'Fix 368', date: '2026-12-22',
     category: 'Opsporing',
