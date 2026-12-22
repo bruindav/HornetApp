@@ -1,4 +1,4 @@
-// changelog.js — Fix 357 — HoornaarZoeken
+// changelog.js — Fix 358 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 358', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Kopje Wie ben ik boven het blokje met naam, deelgebied en gebied van de coördinator'
+  },
   {
     version: 'Fix 357', date: '2026-12-22',
     category: 'Beheer',

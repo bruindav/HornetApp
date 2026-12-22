@@ -1,4 +1,4 @@
-// admin.js — Fix 357
+// admin.js — Fix 358
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -2191,6 +2191,7 @@ function _renderCards(users) {
     card.append(line('🧭 Coördinator', meU?.displayName || '?'),
       line('Deelgebied', ownSubs.length ? ownSubs.map(s => s.label).join(', ') : 'nog geen. Vraag de gebiedsbeheerder om jou aan een deelgebied te koppelen.'),
       line('Gebied', myZones.map(_zNorm).join(', ') || '?'));
+    wrap.appendChild(_el('div', _BN.sect, 'Wie ben ik')); // Fix 358
     wrap.appendChild(card);
   }
 
