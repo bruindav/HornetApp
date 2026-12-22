@@ -1,4 +1,4 @@
-// admin.js — Fix 352
+// admin.js — Fix 353
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -1901,6 +1901,74 @@ async function _scanLooseSignals() {
   finally { btn.disabled = false; }
 }
 
+// Fix 353: losse 'Nest geruimd'-meldingen (van vóór Fix 353) samenvoegen met het nest ernaast.
+// Het nest wordt 'nest geruimd' met de gegevens van de ruiming; de losse melding verdwijnt.
+const NEST_PAIR_M = 50;
+function _distM(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLa = (b.lat - a.lat) * r, dLo = (b.lng - a.lng) * r;
+  const x = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+async function _scanNestPairs() {
+  const out = document.getElementById('nest-scan-result');
+  const btn = document.getElementById('nest-scan');
+  if (_adminRole !== 'admin' || !out || !btn) return;
+  const say = (t) => { out.replaceChildren(document.createTextNode(t)); };
+  btn.disabled = true; say('Bezig met zoeken…');
+  try {
+    const curY = new Date().getFullYear();
+    const zones = [...new Set(KNOWN_ZONES.map(_zNorm))];
+    const pairs = [];
+    for (let y = 2020; y <= curY + 1; y++) for (const z of zones) {
+      let docs = [];
+      try { docs = (await getDocs(collection(db, 'maps', String(y), z, 'data', 'markers'))).docs; } catch { continue; }
+      const ok = (d) => Number.isFinite(d.data().lat) && Number.isFinite(d.data().lng);
+      const nests = docs.filter(d => d.data().type === 'nest' && ok(d));
+      const loose = docs.filter(d => d.data().type === 'nest_geruimd' && !d.data().ruimDate && ok(d));
+      const used = new Set();
+      for (const g of loose) {
+        let best = null, bd = Infinity;
+        for (const n of nests) { if (used.has(n.id)) continue; const dd = _distM(n.data(), g.data()); if (dd < bd) { bd = dd; best = n; } }
+        if (best && bd <= NEST_PAIR_M) { used.add(best.id); pairs.push({ y, z, nest: best, ger: g, dist: Math.round(bd) }); }
+      }
+    }
+    out.replaceChildren();
+    if (!pairs.length) { say('✅ Geen losse geruimd-meldingen naast een nest gevonden.'); return; }
+    out.appendChild(_el('div', 'margin-bottom:6px', `${pairs.length} paar gevonden (nest en losse geruimd-melding binnen ${NEST_PAIR_M} m):`));
+    const merge = async (p) => {
+      const n = p.nest.data(), g = p.ger.data();
+      const f = { type: 'nest_geruimd', ruimDate: g.date || n.date || new Date().toISOString().slice(0, 10), ruimBy: g.by || '',
+        ruimer: g.ruimer || '', methode: g.methode || '', succes: g.succes === 'nee' ? 'nee' : 'ja' };
+      if (g.note && g.note !== n.note) f.note = (n.note ? n.note + '\n' : '') + 'Ruiming: ' + g.note;
+      if (!n.photoUrl && g.photoUrl) { f.photoUrl = g.photoUrl; f.photoPath = g.photoPath || null; }
+      await setDoc(p.nest.ref, f, { merge: true });
+      await deleteDoc(p.ger.ref);
+    };
+    const list = _el('div', 'display:flex;flex-direction:column;gap:4px');
+    pairs.forEach(p => {
+      const n = p.nest.data(), g = p.ger.data();
+      const r = _el('div', 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0;border-top:1px solid #e2e8f0');
+      r.appendChild(_el('span', 'flex:1;min-width:180px', `${p.z} ${p.y} · gevonden ${n.date || '?'}${n.by ? ' (' + n.by + ')' : ''} · geruimd ${g.date || '?'} · ${p.dist} m`));
+      const b = _btn('Samenvoegen', 'padding:4px 10px;border-radius:6px;border:0;background:#1a7a40;color:#fff;font-size:12px;cursor:pointer', async () => {
+        b.disabled = true;
+        try { await merge(p); b.textContent = '✓ Samengevoegd'; p.done = true; } catch { b.disabled = false; alert('Samenvoegen mislukt.'); }
+      });
+      r.appendChild(b); list.appendChild(r);
+    });
+    out.appendChild(list);
+    const all = _btn('Alles samenvoegen', 'display:block;margin-top:8px;padding:6px 12px;border-radius:6px;border:0;background:#1a7a40;color:#fff;font-size:12px;font-weight:600;cursor:pointer', async () => {
+      const todo = pairs.filter(p => !p.done);
+      if (!confirm(`${todo.length} paar samenvoegen? De losse geruimd-meldingen worden verwijderd.`)) return;
+      all.disabled = true; let k = 0;
+      for (const p of todo) { try { await merge(p); p.done = true; k++; } catch {} }
+      say(`${k} van ${todo.length} samengevoegd.`);
+    });
+    out.appendChild(all);
+  } catch { say('Controleren mislukt.'); }
+  finally { btn.disabled = false; }
+}
+
 function openOverzichtTab() {
   const body = document.getElementById('admin-body');
   if (!body) return;
@@ -1956,12 +2024,19 @@ function openOverzichtTab() {
         <div style="font-size:12px;color:#64748b;margin-bottom:8px">Vlaggetjes, pins en zoekcirkels van vóór de opsporingsacties horen bij geen enkele opsporing en zijn nergens meer zichtbaar.</div>
         <button id="sig-scan" style="padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;cursor:pointer">Controleren</button>
         <div id="sig-scan-result" style="font-size:12px;margin-top:8px;color:#334155"></div>
+      </div>
+      <div style="margin-top:10px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc">
+        <div style="font-size:13px;font-weight:600;color:#1e293b;margin-bottom:4px">🪹 Nest en nest geruimd samenvoegen</div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:8px">Oude losse 'Nest geruimd'-meldingen naast een nest worden één melding: het nest krijgt de gegevens van de ruiming.</div>
+        <button id="nest-scan" style="padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;cursor:pointer">Controleren</button>
+        <div id="nest-scan-result" style="font-size:12px;margin-top:8px;color:#334155"></div>
       </div>` : ''}
     </div>`;
   body.querySelector('#photo-scan')?.addEventListener('click', _scanOrphanPhotos); // Fix 312
   body.querySelector('#legacy-scan')?.addEventListener('click', _scanLegacyZones); // Fix 315
   body.querySelector('#pot-scan')?.addEventListener('click', _scanPotFlags); // Fix 316
   body.querySelector('#sig-scan')?.addEventListener('click', _scanLooseSignals); // Fix 329
+  body.querySelector('#nest-scan')?.addEventListener('click', _scanNestPairs); // Fix 353
   if (_beheerNieuw()) _appendAccountLinks(body); // Fix 313
 
   body.querySelectorAll('.adm-rpt-btn').forEach(btn => {

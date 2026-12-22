@@ -57,6 +57,17 @@ service cloud.firestore {
     }
 
     // Fix 296: opmerking maximaal 5000 tekens (leeg/ontbrekend mag)
+    // Fix 353: nest → nest geruimd, alleen de ruimingsvelden
+    function nestRuimOk() {
+      let d = request.resource.data;
+      return d.type == 'nest_geruimd'
+        && onlyChanges(['type', 'ruimDate', 'ruimBy', 'ruimer', 'methode', 'succes'])
+        && d.ruimDate is string && d.ruimDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.ruimBy is string && d.ruimBy.size() <= 100
+        && d.ruimer is string && d.ruimer.size() <= 100
+        && d.methode in ['', 'wegzuigen', 'inspuiten', 'anders']
+        && d.succes in ['ja', 'nee'];
+    }
     function noteOk() {
       return !('note' in request.resource.data) || request.resource.data.note == null
         || (request.resource.data.note is string && request.resource.data.note.size() <= 5000);
@@ -251,6 +262,8 @@ service cloud.firestore {
         || (resource.data.type == 'lokpot' && potStatusOk()
             && onlyChanges(['activityAt', 'activityBy', 'reliable', 'reliableAt', 'reliableBy']))
         || (isOwner() && (withinWeek() || resource.data.type in ['val', 'lokpot']))
+        // Fix 353: de melder van een nest mag het (ook later) op 'geruimd' zetten
+        || (isOwner() && resource.data.type == 'nest' && nestRuimOk())
       );
       allow delete: if isAdmin() || isMemberIn(resource.data.get('zoneId', group)) && (
         isStaffIn(resource.data.get('zoneId', group))
