@@ -1,0 +1,380 @@
+
+/* Simpele demo-stijl; vervang met je eigen CSS. */
+html, body { height: 100%; margin: 0; }
+#app { max-width: 1000px; margin: 0 auto; padding: 1rem; }
+#map { border: 1px solid #bbb; border-radius: 4px; }
+button { margin-right: .5rem; }
+
+/* Fix 303: tekenknoppen (✓ Klaar / ↶ Punt terug / ✕ Stop) compact onderin het scherm
+   i.p.v. als grijze balk midden over de kaart en de deelgebieden. */
+.leaflet-pm-toolbar .button-container .leaflet-pm-actions-container {
+  position: fixed !important;
+  left: 50% !important; right: auto !important;
+  top: auto !important;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+  transform: translateX(-50%);
+  z-index: 1000;
+  white-space: nowrap;
+}
+.leaflet-pm-toolbar .button-container .leaflet-pm-actions-container .leaflet-pm-action {
+  background: rgba(15, 23, 42, .78) !important;
+  color: #fff !important;
+  border: none !important;
+  border-radius: 18px !important;
+  padding: 0 14px !important;
+  height: 36px !important; line-height: 36px !important;
+  font-size: 14px !important; font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0,0,0,.25);
+  margin: 0 3px !important;
+}
+.leaflet-pm-toolbar .button-container .leaflet-pm-actions-container .leaflet-pm-action:hover {
+  background: rgba(15, 23, 42, .92) !important;
+}
+/* Fix 303: eerste hoekpunt rood en duidelijk groter (met rode ring) */
+.marker-icon.hz-first-vertex {
+  background: #e53e3e !important;
+  border-color: #9b2c2c !important;
+  box-shadow: 0 0 0 7px rgba(229, 62, 62, .35);
+}
+
+/* Fix 305: knoppenbalk bij vorm bewerken + vaste hulpregel (tekenen en bewerken) */
+#hz-poly-bar {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  z-index: 1000; display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+#hz-poly-bar .hz-poly-row { display: flex; gap: 6px; }
+.hz-poly-btn {
+  background: rgba(15, 23, 42, .78); color: #fff; border: none; border-radius: 18px;
+  padding: 0 16px; height: 36px; font-size: 14px; font-weight: 600; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,.25); white-space: nowrap;
+}
+.hz-poly-hint {
+  background: rgba(255,255,255,.9); color: #334155; font-size: 12px; padding: 3px 10px;
+  border-radius: 10px; pointer-events: none; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.15);
+}
+#hz-draw-hint {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(62px + env(safe-area-inset-bottom, 0px)); z-index: 1000;
+}
+
+
+/* Fix 311: voorheen <style>-blokken in index.html (CSP zonder inline <style>) */
+      :root { --header-h: 58px; }
+      html, body { margin:0; height:100%; overflow:hidden; font-family: system-ui, Arial, sans-serif; }
+      .hidden { display: none !important; }
+      /* App shell vult volledig scherm — header fixed zodat hij nooit verdwijnt */
+      #app-shell { display:flex; flex-direction:column; height:100vh; height:100dvh; overflow:hidden; }
+      header { position:relative; z-index:5; background:#0f172a; color:#fff; padding:10px 12px; padding-top:calc(10px + env(safe-area-inset-top, 0px)); padding-left:calc(12px + env(safe-area-inset-left, 0px)); padding-right:calc(12px + env(safe-area-inset-right, 0px)); display:flex; align-items:center; gap:6px; flex-shrink:0; }
+      /* Mobiel: knoppen compact, tekst verbergen */
+      /* Statusbalk onder header — alleen mobiel */
+      #hdr-statusbar {
+        display: none;
+        background: #1e293b;
+        color: #94a3b8;
+        font-size: 12px;
+        padding: 4px 12px;
+        flex-shrink: 0;
+        align-items: center;
+        gap: 8px;
+        border-bottom: 1px solid #334155;
+      }
+      #hdr-statusbar.visible { display: flex; }
+      #hdr-statusbar .sb-role { color: #e2e8f0; font-weight: 600; }
+      #hdr-statusbar .sb-scope { color: #0aa879; font-weight: 600; }
+      @media (max-width:540px) {
+        header { padding:8px 10px; gap:4px; }
+        header strong { font-size:14px; }
+        .hdr-text-label { display:none; }
+        #hdr-role-wrap { display:none !important; } /* op mobiel via statusbalk */
+        header button { padding:6px 8px !important; font-size:15px; margin-left:2px !important; }
+        #btn-admin { font-size:13px !important; padding:5px 7px !important; }
+        #hdr-statusbar { display:none; } /* wordt 'visible' via JS als ingelogd */
+        #hdr-statusbar.visible { display:flex; }
+      }
+      @media (min-width:541px) {
+        #hdr-statusbar { display:none !important; } /* desktop: nooit tonen */
+      }
+      header .spacer { flex:1; }
+      /* .app vult resterende ruimte onder header */
+      .app { display:flex; flex:1; overflow:hidden; min-height:0; position:relative; }
+      #sidebar-collapse-btn {
+        position:absolute; top:70px; left:300px; z-index:50;
+        width:20px; height:44px; border-radius:0 8px 8px 0;
+        background:#fff; border:1px solid #cbd5e1; border-left:none;
+        display:flex; align-items:center; justify-content:center;
+        cursor:pointer; box-shadow:2px 0 4px rgba(0,0,0,.1);
+        transition:left 0.25s ease, opacity 0.2s ease;
+        font-size:13px; color:#475569; padding:0;
+      }
+      #sidebar-collapse-btn:hover { background:#f1f5f9; }
+      .sidebar-collapsed #sidebar-collapse-btn { left:0; opacity:0; pointer-events:none; }
+      .sidebar { width:300px; background:#f1f5f9; border-right:1px solid #cbd5e1; padding:12px; overflow:auto; transition:width 0.25s ease, padding 0.25s ease, opacity 0.25s ease; flex-shrink:0; }
+      .sidebar-collapsed .sidebar { width:0; padding:0; overflow:hidden; opacity:0; }
+      .content { flex:1; position:relative; overflow:hidden; min-width:0; }
+      #map { position:absolute; inset:0; width:100%; height:100%; }
+      .hidden { display:none !important; }
+      .ctx-menu {
+        position:fixed; background:#fff; border:1px solid #cbd5e1;
+        border-radius:10px; padding:6px; box-shadow:0 6px 24px rgba(15,23,42,.2);
+        z-index:9999; max-height:85vh; overflow-y:auto;
+      }
+      .ctx-menu h4 {
+        margin:0 0 4px; padding:4px 8px 6px; font-size:12px;
+        color:#64748b; border-bottom:1px solid #e2e8f0; font-weight:600;
+      }
+      .ctx-menu button {
+        display:block; width:100%; text-align:left;
+        padding:9px 12px; border:0; background:none;
+        border-radius:6px; cursor:pointer; font-size:14px;
+        white-space:nowrap; color:#1e293b;
+      }
+      .ctx-menu button:hover, .ctx-menu button:active { background:#f1f5f9; }
+      .ctx-menu hr { border:0; border-top:1px solid #e2e8f0; margin:4px 0; }
+      @media (max-width:600px) {
+        .ctx-menu { border-radius:14px 14px 14px 14px; padding:8px; min-width:200px; }
+        .ctx-menu button { padding:12px 14px; font-size:15px; }
+        .ctx-menu h4 { font-size:13px; padding:6px 10px 8px; }
+      }
+      .poly-label { background:#fff; border:2px solid #0aa879; color:#111; font-weight:600; }
+      .line-label { background:#111; color:#fff; border:0; font-size:10px; padding:1px 5px; line-height:1.4; }
+      .line-handle div { width:100%; height:100%; border-radius:50%; background:#111; border:2px solid #fff; box-shadow:0 0 0 2px #111; box-sizing:border-box; }
+      .login { display:grid; place-items:center; min-height: 70vh; padding-top: env(safe-area-inset-top, 0px); } /* Fix 327: iOS notch */
+      .login .card { padding:24px; border:1px solid #e2e8f0; border-radius:8px; }
+      .status { font-size: 12px; color:#475569; }
+      .grid { display:grid; gap:8px; }
+      .only-hoornaar { display:none; grid-template-columns: 1fr 1fr; gap:8px; }
+      .tab-btn { color: #64748b; border-bottom: 2px solid transparent; }
+
+      /* Geoman sateliet knop */
+      .pm-icon-sat { background-image: none !important; font-size: 16px; line-height: 30px; }
+      .pm-icon-sat::after { content: '🎨'; } /* toont wat je NA een klik krijgt */
+      .pm-icon-sat-osm::after { content: '🎨'; }      /* nu OSM → volgende is Mapbox Streets */
+      .pm-icon-sat-mapbox::after { content: '🛰️'; }  /* nu Mapbox → volgende is Satelliet */
+      .pm-icon-sat-sat::after { content: '🗺️'; }      /* nu Satelliet → volgende is OSM */
+      .pm-icon-sat-mapbox, .pm-icon-sat-mapbox a,
+      .pm-icon-sat-sat, .pm-icon-sat-sat a { background-color: #e8f5f0 !important; }
+      .pm-icon-filter { background-image: none !important; line-height: 30px; }
+      .pm-icon-filter::after { content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24'%3E%3Cpath fill='%23d97706' d='M3 4h18l-7 9v6l-4-2v-4Z'/%3E%3C/svg%3E"); display:block; line-height:1; }
+      .pm-icon-filter.filter-active, .pm-icon-filter.filter-active a { background-color: #e8f5f0 !important; }
+      .pm-icon-filter.filter-active::after { content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24'%3E%3Cpath fill='%230aa879' d='M3 4h18l-7 9v6l-4-2v-4Z'/%3E%3C/svg%3E"); }
+
+      /* Kompas control */
+      .compass-control { border-radius: 4px; overflow: hidden; }
+
+      /* Schaalregel iets opgetild boven de toggle knop */
+      .leaflet-control-scale { margin-bottom: 8px !important; }
+
+      /* Voorkom dat browser "afbeelding opslaan" popup toont bij lang indrukken op markers */
+      .leaflet-marker-icon img,
+      .leaflet-div-icon img,
+      .custom-div-icon img {
+        -webkit-touch-callout: none !important;
+        -webkit-user-select: none !important;
+        user-select: none !important;
+        pointer-events: none !important;  /* overlay div vangt events op */
+        draggable: false;
+      }
+      .leaflet-marker-icon,
+      .leaflet-div-icon,
+      .custom-div-icon {
+        -webkit-touch-callout: none !important;
+        touch-action: none;
+      }
+      .leaflet-marker-pane img {
+        -webkit-touch-callout: none !important;
+        pointer-events: none !important;
+      }
+      .tab-btn.active { color: #0aa879; border-bottom-color: #0aa879; }
+
+      #help-overlay.open { display:flex !important; }
+      .help-tab { transition: color .15s, border-color .15s; }
+      .help-tab.active { color:#0aa879 !important; border-bottom-color:#0aa879 !important; }
+      .help-section { padding:0 20px 4px; border-bottom:1px solid #f1f5f9; margin-bottom:4px; }
+      .help-section:last-child { border-bottom:0; }
+      .help-section-title { font-weight:700; font-size:13px; color:#0f172a; margin:14px 0 10px; display:flex; align-items:center; gap:6px; }
+      .help-row { display:flex; gap:12px; align-items:flex-start; margin-bottom:10px; font-size:13px; color:#334155; line-height:1.5; }
+      .help-icon { width:28px; height:28px; background:#f1f5f9; border-radius:7px; display:flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0; margin-top:1px; }
+      @media (max-width:600px) {
+        #help-panel { width:100%; max-width:100%; border-radius:14px 14px 0 0; max-height:90vh; }
+        #help-overlay { padding-top:0; align-items:flex-end; }
+      }
+
+/* Fix 313: tellertje bij nieuwe aanmeldingen */
+.hz-badge { display:inline-block; margin-left:5px; background:#e11d48; color:#fff; font-size:11px; font-weight:700; line-height:1; border-radius:10px; padding:3px 6px; vertical-align:middle; }
+
+/* Fix 318: badge op lokpot — 🔥 veel activiteit, 👍 betrouwbare hoornaar */
+.hz-pot-badge { position:absolute; top:-8px; right:-10px; font-size:13px; line-height:1; background:#fff; border-radius:10px; padding:2px 3px; box-shadow:0 1px 4px rgba(0,0,0,.3); color:#b45309; pointer-events:none; white-space:nowrap; }
+
+/* ===== Fix 319: help die het proces volgt — groot, eenvoudig ===== */
+.hz-help { padding: 14px 16px 18px; font-size: 16px; color: #1e293b; }
+.hz-lead { margin: 0 0 12px; font-size: 16px; line-height: 1.5; color: #334155; }
+.hz-me { background: #f1f5f9; border-radius: 12px; padding: 12px 14px; font-size: 16px; line-height: 1.45; margin-bottom: 12px; }
+.hz-step { border: 1px solid #e2e8f0; border-radius: 14px; margin-bottom: 10px; background: #fff; }
+.hz-step[open] { border: 2px solid #0aa879; background: #f6fdfa; }
+.hz-step summary { list-style: none; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 14px; cursor: pointer; }
+.hz-step summary::-webkit-details-marker { display: none; }
+.hz-step summary::after { content: '›'; margin-left: auto; color: #94a3b8; font-size: 22px; }
+.hz-step[open] summary::after { content: '⌄'; }
+.hz-step-n { width: 34px; height: 34px; border-radius: 17px; background: #f1f5f9; color: #334155; font-weight: 800; font-size: 16px; display: flex; align-items: center; justify-content: center; flex: none; }
+.hz-step[open] .hz-step-n { background: #0aa879; color: #fff; }
+.hz-step-t { font-size: 17px; font-weight: 700; color: #0f172a; }
+.hz-step-b { padding: 0 16px 14px 60px; font-size: 16px; line-height: 1.5; }
+.hz-step-b p { margin: 6px 0; } .hz-step-b ol, .hz-step-b ul { margin: 6px 0; padding-left: 20px; } .hz-step-b li { margin: 4px 0; }
+.hz-help-foot { margin-top: 14px; display: flex; justify-content: center; }
+.hz-btn-ghost { min-height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-size: 16px; font-weight: 600; cursor: pointer; }
+.hz-tl { display: flex; gap: 12px; }
+.hz-tl-n { width: 38px; height: 38px; border-radius: 19px; font-weight: 800; font-size: 17px; display: flex; align-items: center; justify-content: center; flex: none; position: relative; }
+.hz-tl-n.v { background: #e6f7f1; color: #0e7c5b; } .hz-tl-n.c { background: #fef3c7; color: #92400e; }
+.hz-tl-c { flex: 1; padding-bottom: 16px; border-left: 3px solid #e2e8f0; margin-left: -31px; padding-left: 40px; }
+.hz-tl:last-of-type .hz-tl-c { border-left-color: transparent; }
+.hz-tl-t { font-size: 17px; font-weight: 700; color: #0f172a; line-height: 1.3; padding-top: 7px; }
+.hz-tl-d { font-size: 15px; line-height: 1.45; color: #334155; margin-top: 3px; }
+.hz-tl-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.hz-tl-tags span { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 10px; background: #f1f5f9; color: #334155; }
+.hz-tl-tags .hz-tag-g { background: #e6f7f1; color: #0e7c5b; }
+.hz-note { background: #fef3c7; border-radius: 14px; padding: 12px 14px; font-size: 15px; line-height: 1.45; color: #78350f; margin-top: 4px; }
+.hz-search { display: flex; align-items: center; gap: 8px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 0 12px; height: 50px; margin-bottom: 12px; background: #fff; }
+.hz-search input { border: 0; outline: none; font-size: 17px; flex: 1; min-width: 0; background: transparent; }
+.hz-qa { border-bottom: 1px solid #f1f5f9; }
+.hz-qa summary { list-style: none; display: flex; align-items: center; min-height: 54px; padding: 4px 4px; font-size: 17px; cursor: pointer; color: #0f172a; }
+.hz-qa summary::-webkit-details-marker { display: none; }
+.hz-qa summary::after { content: '›'; margin-left: auto; padding-left: 10px; color: #94a3b8; font-size: 22px; }
+.hz-qa[open] summary { font-weight: 700; } .hz-qa[open] summary::after { content: '⌄'; }
+.hz-qa-a { padding: 0 6px 14px; font-size: 16px; line-height: 1.5; color: #334155; }
+.hz-muted { color: #64748b; font-size: 15px; padding: 10px 4px; }
+.hz-ask { background: #fef3c7; border-radius: 14px; padding: 14px 16px; margin: 16px 0 10px; font-size: 16px; line-height: 1.45; color: #78350f; }
+.hz-ask-t { font-weight: 700; font-size: 17px; margin-bottom: 4px; }
+.hz-adv { margin-top: 10px; border-top: 1px solid #e2e8f0; }
+.hz-adv > summary { cursor: pointer; padding: 14px 4px; font-size: 15px; color: #64748b; text-align: center; }
+.hz-adv[open] > summary { color: #0f172a; font-weight: 600; }
+.hz-adv .help-section { padding-left: 0; padding-right: 0; }
+/* rondleiding */
+#hz-tour { position: fixed; inset: 0; z-index: 9500; background: rgba(15,23,42,.92); display: flex; align-items: center; justify-content: center; padding: 18px; font-family: inherit; }
+#hz-tour .hz-tour-card { background: #fff; border-radius: 22px; width: 100%; max-width: 380px; max-height: 92vh; overflow: auto; padding: 26px 22px 20px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+#hz-tour h2 { margin: 0; font-size: 26px; line-height: 1.2; color: #0f172a; }
+#hz-tour p { margin: 0; font-size: 17px; line-height: 1.5; color: #334155; }
+#hz-tour .hz-tour-ic { width: 96px; height: 96px; border-radius: 48px; background: #e6f7f1; margin: 0 auto; display: flex; align-items: center; justify-content: center; font-size: 46px; }
+#hz-tour .hz-tour-box { background: #f1f5f9; border-radius: 14px; padding: 12px 14px; font-size: 16px; color: #0f172a; }
+#hz-tour .hz-tour-steps { text-align: left; display: flex; flex-direction: column; gap: 10px; }
+#hz-tour .hz-tour-step { display: flex; gap: 12px; align-items: center; }
+#hz-tour .hz-tour-step b { width: 40px; height: 40px; border-radius: 20px; background: #0aa879; color: #fff; font-size: 18px; display: flex; align-items: center; justify-content: center; flex: none; }
+#hz-tour .hz-tour-step span { font-size: 16px; line-height: 1.4; color: #1e293b; }
+#hz-tour .hz-dots { display: flex; gap: 8px; justify-content: center; }
+#hz-tour .hz-dots i { width: 8px; height: 8px; border-radius: 4px; background: #cbd5e1; } #hz-tour .hz-dots i.on { width: 24px; background: #0aa879; }
+#hz-tour .hz-tour-next { min-height: 56px; border: 0; border-radius: 14px; background: #0aa879; color: #fff; font-size: 19px; font-weight: 700; cursor: pointer; }
+#hz-tour .hz-tour-skip { background: none; border: 0; color: #64748b; font-size: 15px; min-height: 44px; cursor: pointer; }
+/* ? bij een stap in de eenvoudige modus */
+#sw-help { background: #fff; border: 0; color: #0aa879; width: 40px; height: 40px; border-radius: 20px; font-size: 20px; font-weight: 800; cursor: pointer; flex: none; }
+.sw-hint { background: #0f172a; color: #fff; border-radius: 14px; padding: 14px 16px; font-size: 17px; line-height: 1.5; }
+.sw-hint button { margin-top: 10px; min-height: 40px; padding: 0 16px; border-radius: 10px; border: 0; background: #0aa879; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+
+/* ===== Fix 321: eigenschappenvenster — vaste kop/knoppen, blokken ===== */
+#prop-modal { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.45); z-index: 9600; padding: 12px; }
+#prop-modal .pm-card { background: #fff; border-radius: 16px; width: 100%; max-width: 420px; max-height: calc(100dvh - 24px); display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0,0,0,.3); overflow: hidden; }
+#prop-modal .pm-head { padding: 14px 18px 10px; border-bottom: 1px solid #e2e8f0; flex: none; }
+#prop-modal .pm-head h3 { margin: 0; font-size: 19px; color: #0f172a; }
+#prop-modal #pm-address-row { font-size: 13px; color: #64748b; margin-top: 2px; min-height: 16px; }
+#prop-modal .pm-body { padding: 12px 14px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 12px; -webkit-overflow-scrolling: touch; }
+#prop-modal .pm-foot { flex: none; display: flex; gap: 10px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid #e2e8f0; background: #fff; }
+#prop-modal .pm-foot button { flex: 1; min-height: 48px; border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer; }
+#pm-cancel { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; }
+#pm-save { border: 0; background: #0aa879; color: #fff; }
+#pm-slot-status:empty, #pm-slot-comments:empty { display: none; }
+.pm-sec { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.pm-sec-h { font-size: 14px; font-weight: 700; color: #334155; }
+.pm-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pm-lbl { font-size: 13px; color: #475569; display: flex; flex-direction: column; gap: 3px; }
+.pm-inp { width: 100%; box-sizing: border-box; min-height: 42px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; background: #fff; font-family: inherit; color: #0f172a; }
+.pm-inp:disabled { background: #f1f5f9; color: #475569; opacity: 1 !important; }
+.pm-ta { min-height: 60px; resize: vertical; }
+.pm-hint { font-size: 12px; color: #64748b; line-height: 1.35; }
+.pm-hint:empty { display: none; }
+.pm-edit-hint { text-align: center; }
+#prop-modal .pm-sec select, #prop-modal .pm-sec input[type=number], #prop-modal .pm-sec input:not([type]) { min-height: 42px; border-radius: 10px !important; font-size: 15px; box-sizing: border-box; }
+#pm-photo-row { display: flex; flex-direction: column; gap: 6px; }
+#pm-photo-img { max-width: 100%; max-height: 180px; border-radius: 10px; border: 1px solid #e2e8f0; display: block; }
+.pm-photo-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.pm-photo-pick { display: inline-flex; align-items: center; min-height: 42px; padding: 0 14px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font-size: 15px; font-weight: 600; color: #0f172a; cursor: pointer; }
+.pm-photo-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+#pm-photo-remove { min-height: 42px; padding: 0 12px; border: 1px solid #fca5a5; border-radius: 10px; background: #fff; color: #dc2626; font-size: 14px; cursor: pointer; }
+/* lokpotstatus */
+.pm-pot { background: #fff7ed; border-color: #fed7aa; }
+.pm-pot-act { min-height: 50px; border-radius: 12px; border: 2px solid #f97316; background: #fff; color: #9a3412; font-size: 16px; font-weight: 700; cursor: pointer; text-align: left; padding: 8px 12px; }
+.pm-pot-act:disabled { opacity: .6; cursor: default; }
+.pm-pot-rel { display: flex; align-items: center; gap: 10px; min-height: 50px; border-radius: 12px; border: 1px solid #cbd5e1; background: #fff; padding: 8px 12px; cursor: pointer; font-size: 15px; font-weight: 600; color: #0f172a; }
+.pm-pot-rel input { width: 24px; height: 24px; accent-color: #0aa879; flex: none; }
+/* zenderactie: twee grote keuzeknoppen */
+.pm-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pm-seg label { position: relative; }
+.pm-seg input { position: absolute; opacity: 0; inset: 0; }
+.pm-seg span { display: flex; align-items: center; justify-content: center; min-height: 46px; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; font-size: 16px; font-weight: 600; color: #334155; cursor: pointer; }
+.pm-seg input:checked + span { background: #0aa879; border-color: #0aa879; color: #fff; }
+.pm-seg input:focus-visible + span { outline: 3px solid #93c5fd; outline-offset: 2px; }
+.pm-seg input:disabled + span { cursor: default; opacity: .8; }
+
+/* ===== Fix 322: tijdens tekenen of vorm bewerken staat al het andere uit ===== */
+body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middle),
+body.hz-shape-mode .leaflet-overlay-pane .leaflet-interactive,
+body.hz-shape-mode .leaflet-popup-pane,
+body.hz-shape-mode .leaflet-tooltip { pointer-events: none !important; }
+body.hz-shape-mode header button,
+body.hz-shape-mode #sidebar-collapse-btn,
+body.hz-shape-mode aside.sidebar,
+body.hz-shape-mode #sw-return-fab,
+body.hz-shape-mode .leaflet-pm-toolbar .button-container:not(.active),
+body.hz-shape-mode .leaflet-control-container .leaflet-control:not(.leaflet-pm-toolbar):not(.leaflet-control-zoom):not(.leaflet-control-attribution) {
+  pointer-events: none !important; opacity: .35; filter: grayscale(1);
+}
+body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middle) { opacity: .55; }
+
+/* ===== Fix 322: actiebalk bovenin tijdens tekenen/bewerken deelgebied ===== */
+#hz-poly-top { position: fixed; left: 58px; right: 8px; max-width: 560px; z-index: 7900; background: #fff; border-radius: 16px; box-shadow: 0 6px 24px rgba(0,0,0,.22); padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+#hz-poly-top .hz-pt-row { display: flex; gap: 8px; align-items: center; }
+#hz-poly-top .hz-pt-name { flex: 1; min-width: 0; height: 42px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0 10px; font-size: 16px; font-family: inherit; }
+#hz-poly-top .hz-pt-col { width: 42px; height: 42px; border-radius: 21px; border: 3px solid #fff; box-shadow: 0 0 0 1px #cbd5e1; cursor: pointer; flex: none; }
+#hz-poly-top .hz-pt-dots { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#hz-poly-top .hz-pt-dots[hidden] { display: none; }
+#hz-poly-top .hz-pt-dot { width: 34px; height: 34px; border-radius: 17px; border: 2px solid #fff; box-shadow: 0 0 0 1px #cbd5e1; cursor: pointer; }
+#hz-poly-top .hz-pt-more { height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; font-size: 13px; cursor: pointer; }
+#hz-poly-top .hz-pt-acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#hz-poly-top .hz-pt-acts button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 50px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; cursor: pointer; padding: 4px 2px; }
+#hz-poly-top .hz-pt-acts span { font-size: 18px; line-height: 1; }
+#hz-poly-top .hz-pt-acts small { font-size: 11px; color: #334155; }
+#hz-poly-top .hz-pt-acts .hz-pt-del small { color: #dc2626; }
+/* Fix 322: hulpregel mag niet buiten beeld lopen op een smalle telefoon */
+.hz-poly-hint, #hz-draw-hint { white-space: normal !important; max-width: calc(100vw - 24px); box-sizing: border-box; text-align: center; }
+
+/* ===== Fix 324: speld-iconen (punt = exacte plek) ===== */
+.hz-pin .hz-pin-svg { position: absolute; left: 0; top: 0; z-index: 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
+.hz-pin .hz-pin-in { position: absolute; left: 50%; transform: translateX(-50%); border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; z-index: 1; }
+.hz-pin-f .hz-pin-in { top: 4px; width: 29px; height: 29px; }
+.hz-pin-s .hz-pin-in { top: 3px; width: 21px; height: 21px; }
+.hz-pin .hz-pin-in img { display: block; width: auto !important; }
+/* Leaflet zet max-width:none !important op kaartplaatjes, dus vaste hoogtes */
+.hz-pin-f .hz-pin-in img { height: 21px !important; }
+.hz-pin-s .hz-pin-in img { height: 14px !important; }
+.hz-pin .hz-pin-emo { font-size: 14px; line-height: 1; }
+.hz-pin-s .hz-pin-emo { font-size: 11px; }
+.hz-pin .hz-pin-hit { position: absolute; inset: 0; z-index: 2; -webkit-touch-callout: none; user-select: none; touch-action: none; }
+.hz-pin .hz-pin-count { position: absolute; top: -6px; left: -10px; font-size: 11px; font-weight: 900; color: #fff; background: #cc2222; border: 1.5px solid #fff; border-radius: 9px; padding: 1px 4px; line-height: 1.2; pointer-events: none; }
+.hz-pin.hz-pot-has-badge .hz-pot-badge { top: -8px; right: -12px; }
+/* Fix 324: lokpot en val kleiner in het rondje, zodat de vorm herkenbaar is */
+.hz-pin-f.hz-pin-lokpot .hz-pin-in img { height: 18px !important; }
+.hz-pin-s.hz-pin-lokpot .hz-pin-in img { height: 12px !important; }
+.hz-pin-f.hz-pin-val .hz-pin-in img { height: 16px !important; }
+.hz-pin-s.hz-pin-val .hz-pin-in img { height: 11px !important; }
+.hz-pin .hz-pin-in img { filter: none !important; } /* geen witte gloed in het rondje */
+
+/* Fix 333: ster op de startpot van een opsporing */
+.hz-actie-star { position:absolute; top:-8px; left:-15px; font-size:18px; line-height:1; pointer-events:none; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+/* Fix 335: zenderhoornaar terug op de pot / vertrokken */
+.hz-zender-badge { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:2px; white-space:nowrap; font-size:11px; font-weight:700; line-height:1; padding:3px 6px; border-radius:10px; color:#fff; box-shadow:0 1px 4px rgba(0,0,0,.35); pointer-events:none; }
+.hz-zender-terug { background:#0aa879; }
+.hz-zender-weg { background:#ea580c; }
+/* Fix 336: hoornaar op de pot en wegvliegend langs de zichtlijn */
+.hz-zender-sit { position:absolute; top:-21px; left:50%; transform:translateX(-50%) rotate(-15deg); z-index:2; pointer-events:none; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.hz-zender-sit img { width:18px; height:29px; display:block; }
+.hz-zender-fly { width:30px; height:36px; display:flex; align-items:center; justify-content:center; pointer-events:none; filter:drop-shadow(0 2px 3px rgba(0,0,0,.45)); animation:hzFlap .5s ease-in-out infinite alternate; }
+.hz-zender-fly img { width:26px; height:31px; }
+@keyframes hzFlap { from { opacity:1; } to { opacity:.75; } }
