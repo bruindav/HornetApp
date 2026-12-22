@@ -3237,7 +3237,7 @@ function attachSightLineInteractivity(line){
     const constrained=destinationPoint(pot,dist,brg);
     handle.setLatLng(constrained); line.setLatLngs([pot,constrained]);
     line._meta.bearing=brg; line._meta.distance=dist;
-    if(line._distLabel){ line._distLabel.setContent(`${dist} m`).setLatLng(newEnd); } // Fix 352: was een niet-bestaande variabele
+    if(line._distLabel){ line._distLabel.setContent(`${dist} m`).setLatLng(constrained); }
     if(line._sector){ circlesGroup.removeLayer(line._sector); line._sector=null; }
     const rInner=Math.max(1,dist-25), rOuter=dist+25;
     const sector=createSectorLayer({
