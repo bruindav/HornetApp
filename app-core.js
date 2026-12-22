@@ -1,4 +1,4 @@
-// app-core.js — Fix 366
+// app-core.js — Fix 367
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -62,7 +62,7 @@ const _NO_EDIT_MSG = '🔒 Je kunt alleen je eigen meldingen wijzigen of verwijd
 import {
   setActiveScope,
   listenToCloudChanges,
-  saveMarkerToCloud, deleteMarkerFromCloud, patchMarkerInCloud, patchLineInCloud, addValCatch, addLineMeting,
+  saveMarkerToCloud, deleteMarkerFromCloud, patchMarkerInCloud, patchLineInCloud, patchSectorInCloud, addValCatch, addLineMeting,
   saveLineToCloud, deleteLineFromCloud,
   saveSectorToCloud, deleteSectorFromCloud,
   savePolygonToCloud, deletePolygonFromCloud, patchPolygonInCloud,
@@ -699,7 +699,9 @@ function _lineScore(meta){ return _lineMetingen(meta).actief.length; }
 function _lineReliable(meta){ return _lineScore(meta) >= 1; }
 function _lineLabelText(meta){
   const sc = _lineScore(meta);
-  return `${Number(meta?.distance) || 0} m` + (sc > 0 ? ` · 👍${sc}` : '') + (meta?.zenderKandidaat === true ? ' · 📡' : '');
+  // Fix 367: naam van de gemerkte hoornaar ervoor (ge-escaped: het label is HTML)
+  const nm = String(meta?.markName || '').trim();
+  return (nm ? escHtml(nm.slice(0, 40)) + ' · ' : '') + `${Number(meta?.distance) || 0} m` + (sc > 0 ? ` · 👍${sc}` : '') + (meta?.zenderKandidaat === true ? ' · 📡' : '');
 }
 function _refreshLineLabel(l){ if (l?._distLabel) l._distLabel.setContent(_lineLabelText(l._meta)); }
 let _potIconTimer = null;
@@ -734,6 +736,7 @@ function _openLineHornetSheet(line){
     const sw = document.createElement('span'); sw.style.cssText = 'width:16px;height:16px;border-radius:50%;border:1px solid #94a3b8;flex:none;background:' + (/^#[0-9a-fA-F]{3,8}$/.test(m.color || '') ? m.color : '#ffcc00');
     const ht = document.createElement('span'); ht.textContent = 'Zichtlijn · ' + (Number(m.distance) || 0) + ' m';
     head.append(sw, ht); body.appendChild(head);
+    if (m.markName) { const nmEl = document.createElement('div'); nmEl.style.cssText = 'font-size:15px;font-weight:700;color:#0f172a;margin-top:2px'; nmEl.textContent = '🐝 ' + m.markName; body.appendChild(nmEl); }
     // Fix 341: betrouwbare metingen
     const { actief, vervallen } = _lineMetingen(m);
     sec('👍 Betrouwbare metingen: ' + actief.length);
@@ -774,7 +777,11 @@ function _openLineHornetSheet(line){
         if (Number.isFinite(hh) && Number.isFinite(mm)) d.setHours(hh, mm, 0, 0);
         addMeting({ id: genId('mt'), at: d.toISOString(), by: myName(), sec: x, dist: Math.round(x / _flightSecondsPerMeter) });
       });
-      f.append(lab('Tijdstip', tIn), lab('Vliegtijd min', mIn), lab('sec', sIn), calc, add);
+      // Fix 367: minuten en seconden naast elkaar als één veld 'Vliegtijd'
+      const vt = document.createElement('div'); vt.style.cssText = 'display:flex;align-items:center;gap:4px';
+      const colon = document.createElement('span'); colon.textContent = ':'; colon.style.cssText = 'font-weight:700;color:#475569';
+      vt.append(mIn, colon, sIn);
+      f.append(lab('Tijdstip', tIn), lab('Vliegtijd (min : sec)', vt), calc, add);
       body.appendChild(f);
     }
     // kandidaat
@@ -797,26 +804,51 @@ function _openLineHornetSheet(line){
       r3.appendChild(b);
     });
     body.appendChild(r3);
+    _drawMarkFields();
     _drawLineActions();
   }
-  // Fix 363: kleur, opmerking, verbergen, boog herstellen en verwijderen in hetzelfde kaartje
+  // Fix 367: kleur en naam van de gemerkte hoornaar — iedereen in het gebied
+  function _setLineColor(hex){
+    if (!/^#[0-9a-fA-F]{6}$/.test(hex) || String(m.color || '').toLowerCase() === hex.toLowerCase()) return;
+    const before = m.color;
+    setSightLineColor(line, hex, false); _refreshLineLabel(line); draw();
+    const sid = line._sector?._meta?.id;
+    Promise.all([patchLineInCloud(m.id, { color: hex }), sid ? patchSectorInCloud(sid, { color: hex }) : null])
+      .catch(() => { setSightLineColor(line, before || '#ffcc00', false); draw(); alert('Kleur opslaan is niet gelukt.'); });
+  }
+  function _drawMarkFields(){
+    if (!canWrite()) return;
+    sec('🐝 Naam gemerkte hoornaar');
+    const nr = document.createElement('div'); nr.style.cssText = 'display:flex;gap:8px';
+    const ni = document.createElement('input'); ni.type = 'text'; ni.maxLength = 40; ni.value = m.markName || ''; ni.placeholder = 'Bijv. Groen 2 stippen';
+    ni.style.cssText = 'flex:1;min-width:0;height:40px;border:1px solid #cbd5e1;border-radius:10px;padding:0 10px;font:inherit;font-size:15px';
+    const nb = document.createElement('button'); nb.type = 'button'; nb.textContent = 'Opslaan'; nb.disabled = true; nb.style.opacity = '.5';
+    nb.style.cssText += ';height:40px;padding:0 12px;border:0;border-radius:10px;background:#0aa879;color:#fff;font-weight:600;cursor:pointer';
+    const clean = () => ni.value.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    ni.addEventListener('input', () => { nb.disabled = clean() === (m.markName || ''); nb.style.opacity = nb.disabled ? '.5' : '1'; });
+    const doSave = () => { const v = clean(); if (v === (m.markName || '')) return; save({ markName: v }, { markName: v }); };
+    nb.addEventListener('click', doSave);
+    ni.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !nb.disabled) { e.preventDefault(); doSave(); } });
+    nr.append(ni, nb); body.appendChild(nr);
+    sec('🎨 Kleur');
+    const cr = document.createElement('div'); cr.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center';
+    const cur = String(m.color || '').toLowerCase();
+    SW_MARK_COLORS.forEach(([hex, lbl]) => {
+      const d = document.createElement('button'); d.type = 'button'; d.title = lbl; d.setAttribute('aria-label', 'Kleur ' + lbl);
+      const on = cur === hex.toLowerCase();
+      d.style.cssText = `width:34px;height:34px;border-radius:50%;cursor:pointer;background:${hex};border:${on ? '3px solid #0f172a' : '2px solid #cbd5e1'};box-shadow:${on ? '0 0 0 2px #fff inset' : 'none'}`;
+      d.addEventListener('click', () => _setLineColor(hex));
+      cr.appendChild(d);
+    });
+    const more = document.createElement('button'); more.type = 'button'; more.textContent = 'Andere…';
+    more.style.cssText = 'height:34px;padding:0 10px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;font-size:13px;cursor:pointer';
+    more.addEventListener('click', () => openColorModal(m.color || '#ffcc00', (col) => _setLineColor(String(col).toLowerCase())));
+    cr.appendChild(more); body.appendChild(cr);
+  }
+  // Fix 363: opmerking, verbergen, boog herstellen en verwijderen in hetzelfde kaartje
   function _drawLineActions(){
     const lEd = canModify(m, 'edit'), lDel = canModify(m, 'delete');
     if (lEd) {
-      sec('🎨 Kleur');
-      const cr = document.createElement('div'); cr.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center';
-      const cur = String(m.color || '').toLowerCase();
-      SW_MARK_COLORS.forEach(([hex, lbl]) => {
-        const d = document.createElement('button'); d.type = 'button'; d.title = lbl; d.setAttribute('aria-label', 'Kleur ' + lbl);
-        const on = cur === hex.toLowerCase();
-        d.style.cssText = `width:34px;height:34px;border-radius:50%;cursor:pointer;background:${hex};border:${on ? '3px solid #0f172a' : '2px solid #cbd5e1'};box-shadow:${on ? '0 0 0 2px #fff inset' : 'none'}`;
-        d.addEventListener('click', () => { if (!on) { setSightLineColor(line, hex, true); _refreshLineLabel(line); draw(); } });
-        cr.appendChild(d);
-      });
-      const more = document.createElement('button'); more.type = 'button'; more.textContent = 'Andere…';
-      more.style.cssText = 'height:34px;padding:0 10px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;font-size:13px;cursor:pointer';
-      more.addEventListener('click', () => openColorModal(m.color || '#ffcc00', (col) => { setSightLineColor(line, col, true); _refreshLineLabel(line); draw(); }));
-      cr.appendChild(more); body.appendChild(cr);
       sec('📝 Opmerking');
       const ta = document.createElement('textarea'); ta.maxLength = 500; ta.rows = 2; ta.value = m.note || '';
       ta.style.cssText = 'width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:10px;padding:8px;font:inherit;font-size:14px';
@@ -828,7 +860,7 @@ function _openLineHornetSheet(line){
       body.append(ta, sv);
     } else if (canWrite()) {
       const d = document.createElement('div'); d.className = 'pm-hint'; d.style.marginTop = '10px';
-      d.textContent = 'Kleur, opmerking en verwijderen kan alleen degene die de zichtlijn maakte (binnen een week) of de staf.';
+      d.textContent = 'Opmerking en verwijderen kan alleen degene die de zichtlijn maakte (binnen een week) of de staf.';
       body.appendChild(d);
     }
     sec('⚙️ Overig');
@@ -5209,7 +5241,7 @@ function upsertLineFromCloud(doc){
     attachSightLineInteractivity(l);
   } else {
     l.setLatLngs(latlngs);
-    l._meta = { ...l._meta, ...doc };
+    Object.assign(l._meta, doc); // Fix 367: zelfde object houden, zodat een open kaartje de nieuwste gegevens ziet
     // Fix 296: kleurwijziging (van dit of een ander toestel) ook op de lijn zelf toepassen —
     // voorheen veranderden alleen balletje en boog mee en bleef de lijn de oude kleur houden.
     if(doc.color && l.options.color !== doc.color) l.setStyle({ color: doc.color });
@@ -5670,6 +5702,7 @@ const SW_TYPES = {
 const SW_MARK_COLORS = [
   ['#ff0000', 'Rood'], ['#ffff00', 'Geel'], ['#0000ff', 'Blauw'], ['#00a651', 'Groen'],
   ['#ffffff', 'Wit'],  ['#ff8c00', 'Oranje'], ['#ff69b4', 'Roze'], ['#800080', 'Paars'],
+  ['#90ee90', 'Lichtgroen'], ['#87ceeb', 'Lichtblauw'], ['#000000', 'Zwart'], // Fix 367
 ];
 // Logische stappenreeksen per type, voor de voortgangsindicator ("Stap X van Y")
 const SW_FLOW_STANDARD = ['type', 'location', 'detail', 'note', 'photo', 'confirm'];
