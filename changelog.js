@@ -1,4 +1,4 @@
-// changelog.js — Fix 354 — HoornaarZoeken
+// changelog.js — Fix 355 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 355', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Duidelijkere tekst voor een coördinator zonder deelgebied'
+  },
   {
     version: 'Fix 354', date: '2026-12-22',
     category: 'Beheer',
