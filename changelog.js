@@ -1,4 +1,4 @@
-// changelog.js — Fix 361 — HoornaarZoeken
+// changelog.js — Fix 365 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,16 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 365', date: '2026-12-22',
+    category: 'Kaart',
+    text: 'Menu bij een melding heet nu Kies een actie, met het soort melding erbij (bijv. Kies een actie · Lokpot opgehangen)'
+  },
+  {
+    version: 'Fix 364', date: '2026-12-22',
+    category: 'Eenvoudige modus',
+    text: 'De ring Jouw nieuwe melding staat alleen nog op de kaart van de eenvoudige modus, niet meer in expert-modus'
+  },
   {
     version: 'Fix 361', date: '2026-12-22',
     category: 'Eenvoudige modus',
