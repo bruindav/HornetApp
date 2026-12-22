@@ -5948,13 +5948,34 @@ function _swRenderNearbyMap(body) {
   nMap.on('zoomend', _refreshIcons);
   _refreshScale();
 
+  // Fix 363: je laatste melding licht ook op deze kaart op (max 10 min), en de kaart opent erop
+  const _hl = _newHlCurrent();
+  let _hlLL = null;
+  if (_hl) {
+    const mc = markerClones.find(c => c.meta?.id === _hl.id), lc = lineClones.find(c => c.meta?.id === _hl.id);
+    _hlLL = mc ? mc.clone.getLatLng() : (lc ? lc.line.getLatLngs()[1] : null);
+    if (_hlLL) {
+      let parts = [];
+      const draw = () => {
+        parts.forEach(x => nMap.removeLayer(x));
+        if (Date.now() >= _hl.until) { parts = []; return; }
+        const o = mc?.clone.options.icon?.options || {};
+        const dy = (mc && Array.isArray(o.iconSize) && Array.isArray(o.iconAnchor)) ? Math.round(o.iconSize[1] / 2 - o.iconAnchor[1]) : 0;
+        parts = _makeNewHalo(_hlLL, dy); parts.forEach(x => x.addTo(nMap));
+      };
+      draw(); nMap.on('zoomend', draw);
+      setTimeout(draw, Math.max(0, _hl.until - Date.now()) + 50);
+      nMap.setView(_hlLL, 17);
+    }
+  }
+
   // Fix 221: voor het demo-account geen GPS gebruiken — anders centreert de kaart op de
   // échte locatie van de tester i.p.v. binnen het toegewezen demo-gebied te blijven.
   if (navigator.geolocation && !_isDemoAccount()) {
     navigator.geolocation.getCurrentPosition(pos => {
       const userLL = L.latLng(pos.coords.latitude, pos.coords.longitude);
       L.circleMarker(userLL, { radius: 8, color: '#2563eb', weight: 2, fillColor: '#60a5fa', fillOpacity: 0.9 }).addTo(nMap).bindPopup('📍 Jouw locatie');
-      nMap.setView(userLL, 16);
+      if (!_hlLL) nMap.setView(userLL, 16); // Fix 363: met een nieuwe melding blijft de kaart daarop
       statusEl.textContent = '';
     }, () => { statusEl.textContent = '⚠️ Kon geen locatie vinden — kaart toont het laatst bekeken gebied.'; }, { enableHighAccuracy: true, timeout: 8000 });
   } else {
@@ -6648,7 +6669,22 @@ function _newHlTarget(id) {
   if (l) { const ll = l.getLatLngs(); return (linesGroup.hasLayer(l) && map.hasLayer(linesGroup) && ll.length) ? { ll: ll[ll.length - 1], dy: 0 } : null; }
   return null;
 }
+// ring + label (Fix 361); ook gebruikt op de kaart van de eenvoudige modus (Fix 363)
+function _makeNewHalo(ll, dy) {
+  const ring = L.marker(ll, { interactive: false, keyboard: false, zIndexOffset: -500,
+    icon: L.divIcon({ className: 'hz-new-halo', html: '<span></span><span></span>', iconSize: [64, 64], iconAnchor: [32, 32 - dy] }) });
+  const lbl = L.marker(ll, { interactive: false, keyboard: false, zIndexOffset: 2000,
+    icon: L.divIcon({ className: 'hz-new-label', html: '<b>Jouw nieuwe melding</b>', iconSize: [0, 0], iconAnchor: [0, 36 - dy] }) });
+  return [ring, lbl];
+}
+// id van je laatste melding uit de eenvoudige modus zolang die nog oplicht, anders null
+function _newHlCurrent() {
+  const o = _newHlLoad(), now = Date.now();
+  const e = Object.entries(o).find(([, u]) => typeof u === 'number' && u > now);
+  return e ? { id: e[0], until: e[1] } : null;
+}
 function _refreshNewHalos() {
+  let halo_lbl;
   const o = _newHlLoad(), now = Date.now(); let changed = false;
   for (const [id, until] of Object.entries(o)) {
     if (typeof until !== 'number' || until <= now) { delete o[id]; changed = true; }
@@ -6663,12 +6699,8 @@ function _refreshNewHalos() {
     if (halo && t && halo._hzDy !== t.dy) { newHlGroup.removeLayer(halo); if (halo._hzLabel) newHlGroup.removeLayer(halo._hzLabel); _newHalos.delete(id); halo = null; }
     if (!t) { if (halo) { newHlGroup.removeLayer(halo); if (halo._hzLabel) newHlGroup.removeLayer(halo._hzLabel); _newHalos.delete(id); } continue; }
     if (!halo) {
-      halo = L.marker(t.ll, { interactive: false, keyboard: false, zIndexOffset: -500,
-        icon: L.divIcon({ className: 'hz-new-halo', html: '<span></span><span></span>', iconSize: [64, 64], iconAnchor: [32, 32 - t.dy] }) });
-      halo._hzDy = t.dy;
-      // Fix 361: label boven alle spelden, zodat duidelijk is wat de ring betekent
-      halo._hzLabel = L.marker(t.ll, { interactive: false, keyboard: false, zIndexOffset: 2000,
-        icon: L.divIcon({ className: 'hz-new-label', html: '<b>Jouw nieuwe melding</b>', iconSize: [0, 0], iconAnchor: [0, 36 - t.dy] }) });
+      [halo, halo_lbl] = _makeNewHalo(t.ll, t.dy);
+      halo._hzDy = t.dy; halo._hzLabel = halo_lbl;
       newHlGroup.addLayer(halo); newHlGroup.addLayer(halo._hzLabel); _newHalos.set(id, halo);
     } else if (!halo.getLatLng().equals(t.ll)) { halo.setLatLng(t.ll); halo._hzLabel?.setLatLng(t.ll); }
   }
