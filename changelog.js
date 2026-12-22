@@ -1,4 +1,4 @@
-// changelog.js — Fix 350 — HoornaarZoeken
+// changelog.js — Fix 351 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 351', date: '2026-12-22',
+    category: 'Eenvoudige modus',
+    text: 'Een nieuwe melding uit de eenvoudige modus licht 10 minuten op met een oranje ring op de kaart van de maker'
+  },
   {
     version: 'Fix 350', date: '2026-12-22',
     category: 'Kaart',
