@@ -1,4 +1,4 @@
-// app-core.js — Fix 351
+// app-core.js — Fix 352
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -3237,7 +3237,7 @@ function attachSightLineInteractivity(line){
     const constrained=destinationPoint(pot,dist,brg);
     handle.setLatLng(constrained); line.setLatLngs([pot,constrained]);
     line._meta.bearing=brg; line._meta.distance=dist;
-    if(line._distLabel){ line._distLabel.setContent(`${dist} m`).setLatLng(constrained); }
+    if(line._distLabel){ line._distLabel.setContent(`${dist} m`).setLatLng(newEnd); } // Fix 352: was een niet-bestaande variabele
     if(line._sector){ circlesGroup.removeLayer(line._sector); line._sector=null; }
     const rInner=Math.max(1,dist-25), rOuter=dist+25;
     const sector=createSectorLayer({
@@ -3937,7 +3937,7 @@ function movePotLines(potId, newLatLng) {
     // Handle meeverplaatsen
     if(line._handle) line._handle.setLatLng(newEnd);
     // Tooltip positie
-    if(line._distLabel){ line._distLabel.setContent(`${dist} m`).setLatLng(constrained); }
+    if(line._distLabel){ line._distLabel.setContent(`${dist} m`).setLatLng(newEnd); } // Fix 352: was een niet-bestaande variabele
     // Sector meeverplaatsen
     if(line._sector) {
       const sm = line._sector._meta || {};
@@ -4196,53 +4196,10 @@ function _linkCoordinator(layer){
     modal.remove();
   };
 }
-// Fix 306: vrijwilligers aan een deelgebied koppelen (meerdere deelgebieden per vrijwilliger mag).
-// Door gebiedsbeheerder/admin, of door de coördinator van dát deelgebied.
+// Fix 352: vrijwilligers koppel je niet meer via het deelgebied, maar in Beheer › Gebruikers.
+// Mag deze gebruiker vrijwilligers aan dit deelgebied koppelen? Gebiedsbeheerder/admin, of de coördinator van dát deelgebied.
 function _canLinkVolunteers(layer){
   return canEdit() || (_currentRole === 'coordinator' && layer?._props?.coordUid === auth.currentUser?.uid);
-}
-function _linkVolunteers(layer){
-  if(!_canLinkVolunteers(layer)) return;
-  const zone = normalizeZone(layer._props?.zoneId || $('sel-group')?.value || '');
-  const cur = new Set(layer._props?.volunteerUids || []);
-  const list = Object.entries(_volunteers).filter(([, v]) => v.zones.includes(zone))
-    .sort((a, b) => a[1].name.localeCompare(b[1].name));
-  document.getElementById('poly-vol-modal')?.remove();
-  const modal = document.createElement('div'); modal.id = 'poly-vol-modal';
-  modal.style.cssText = 'position:fixed;inset:0;z-index:9200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)';
-  const box = document.createElement('div');
-  box.style.cssText = 'background:#fff;border-radius:12px;padding:20px 24px;min-width:260px;max-width:90vw;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 8px 32px rgba(0,0,0,.25)';
-  const h = document.createElement('h3'); h.style.cssText = 'margin:0 0 6px;font-size:15px'; h.textContent = '👥 Vrijwilligers koppelen';
-  const p = document.createElement('p'); p.style.cssText = 'font-size:13px;color:#475569;margin:0 0 10px';
-  p.textContent = `Deelgebied: ${layer._props?.label || '(geen naam)'} — een vrijwilliger mag in meerdere deelgebieden staan.`;
-  const wrap = document.createElement('div'); wrap.id = 'poly-vol-list';
-  wrap.style.cssText = 'overflow:auto;border:1px solid #e2e8f0;border-radius:8px;padding:6px 10px;margin-bottom:12px;min-height:40px';
-  if(!list.length){ const e = document.createElement('div'); e.style.cssText = 'font-size:13px;color:#64748b;padding:6px 0'; e.textContent = 'Nog geen vrijwilligers in dit gebied.'; wrap.appendChild(e); }
-  list.forEach(([uid, v]) => {
-    const lab = document.createElement('label'); lab.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:14px;padding:4px 0';
-    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = uid; cb.checked = cur.has(uid);
-    const t = document.createElement('span'); t.textContent = v.name;
-    lab.append(cb, t); wrap.appendChild(lab);
-  });
-  const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px';
-  const cancel = document.createElement('button'); cancel.textContent = 'Annuleren';
-  cancel.style.cssText = 'flex:1;padding:8px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer';
-  const ok = document.createElement('button'); ok.id = 'poly-vol-ok'; ok.textContent = 'Opslaan';
-  ok.style.cssText = 'flex:2;padding:8px;border-radius:6px;border:none;background:#0aa879;color:#fff;cursor:pointer;font-weight:600';
-  row.append(cancel, ok); box.append(h, p, wrap, row); modal.appendChild(box); document.body.appendChild(modal);
-  cancel.onclick = () => modal.remove();
-  modal.addEventListener('click', ev => { if (ev.target === modal) modal.remove(); });
-  ok.onclick = async () => {
-    // vrijwilligers die we hier niet zien (bijv. elders actief) blijven gekoppeld
-    const shown = new Set(list.map(([u]) => u));
-    const keep = [...cur].filter(u => !shown.has(u));
-    const picked = [...wrap.querySelectorAll('input:checked')].map(i => i.value);
-    const uids = [...new Set([...keep, ...picked])].slice(0, 300);
-    layer._props.volunteerUids = uids;
-    modal.remove();
-    try { await patchPolygonInCloud(layer._props.id, { volunteerUids: uids }); _logPoly(layer, `Vrijwilligers gekoppeld (${uids.length})`); }
-    catch { alert('Opslaan mislukt.'); }
-  };
 }
 // Fix 306: welke deelgebieden horen bij deze gebruiker (als vrijwilliger of als coördinator)
 function _subareasOf(uid){
@@ -4360,7 +4317,6 @@ function _showPolyTop(layer, workingLayer){
     const mk = (ic, txt, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; if (cls) b.className = cls;
       const i = document.createElement('span'); i.textContent = ic; const t = document.createElement('small'); t.textContent = txt; b.append(i, t); b.addEventListener('click', fn); acts.appendChild(b); };
     mk('🧭', 'Coördinator', () => _linkCoordinator(layer));
-    mk('👥', 'Vrijwilligers', () => _linkVolunteers(layer));
     mk('📋', 'Kopie jaar', () => _copyPolygonToYear(layer));
     mk('🗑️', 'Verwijderen', () => {
       const lbl = layer._props?.label ? `'${layer._props.label}'` : 'dit deelgebied';
@@ -4467,7 +4423,7 @@ function openUnifiedContextMenu(opts){
     <button data-act="poly_edit">✏️ Deelgebied bewerken</button>
     <hr/>`; // Fix 322: naam, kleur, koppelen, kopiëren en verwijderen zitten in de bewerk-balk
     } else {
-      html += `<h4>Deelgebied${_mgrTxt}</h4>${_coordTxt}${_isMyCoordPoly ? '<button data-act="poly_vols">👥 Vrijwilligers koppelen…</button>' : ''}<hr/>`;
+      html += `<h4>Deelgebied${_mgrTxt}</h4>${_coordTxt}<hr/>`; // Fix 352: vrijwilligers koppelen via Beheer › Gebruikers
     }
   }
   if(canWrite()){
@@ -4506,7 +4462,6 @@ function openUnifiedContextMenu(opts){
       }
       else if(act==='poly_copy'){ _copyPolygonToYear(opts.polygonLayer); }
       else if(act==='poly_coord'){ _linkCoordinator(opts.polygonLayer); }
-      else if(act==='poly_vols'){ _linkVolunteers(opts.polygonLayer); }
       else if(act==='poly_delete'){ const id=opts.polygonLayer._props?.id; _logPoly(opts.polygonLayer, 'Verwijderd'); if(id){ deletePolygonFromCloud(id); } _removePolygonLayer(opts.polygonLayer); _onPolygonsChanged(); }
     },0);
   });
@@ -5739,11 +5694,20 @@ function _fillHelpPersonal(){
     const at = document.getElementById('help-tab-admin'); if (at) at.style.display = isStaff() ? '' : 'none';
   } catch {}
 }
+// Fix 352: rondleiding één keer per gebruiker (vlag in het eigen rol-document)
+let _tourSeen = false;
+async function _markTourSeen(){
+  if (_tourSeen) return; _tourSeen = true;
+  const uid = auth.currentUser?.uid; if (!uid) return;
+  try { await setDoc(doc(_db, 'roles', uid), { tourSeen: true }, { merge: true }); } catch {}
+}
 // Eenmalige rondleiding (per gebruiker, per toestel) na acceptatie; opnieuw via de help
 function _showTour(force){
   const uid = auth.currentUser?.uid; if (!uid) return;
   const key = 'hz_tour_' + uid;
-  try { if (!force && localStorage.getItem(key)) return; } catch {}
+  // Fix 352: alleen de eerste keer — ook op een ander toestel of in de geïnstalleerde app (tourSeen in de rol)
+  if (!force && _tourSeen) return;
+  try { if (!force && localStorage.getItem(key)) { _markTourSeen(); return; } } catch {}
   document.getElementById('hz-tour')?.remove();
   const name = (_currentDisplayName || '').split(' ')[0];
   const { zone, sub } = _myPlaceText();
@@ -5768,7 +5732,7 @@ function _showTour(force){
   let i = 0;
   const ov = el('div'); ov.id = 'hz-tour'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Rondleiding');
   const card = el('div', 'hz-tour-card'); ov.appendChild(card);
-  const done = () => { try { localStorage.setItem(key, '1'); } catch {} ov.remove(); };
+  const done = () => { try { localStorage.setItem(key, '1'); } catch {} _markTourSeen(); ov.remove(); };
   const draw = () => {
     card.replaceChildren(screens[i]());
     const dots = el('div', 'hz-dots'); screens.forEach((_, k) => dots.appendChild(el('i', k === i ? 'on' : '')));
@@ -6811,7 +6775,7 @@ async function _loadZoneManagers() {
     });
     console.log('[app] zone managers geladen:', Object.keys(_zoneManagers).length, 'zones');
     // Fix 319: rondleiding de eerste keer (vrijwilliger en coördinator)
-    setTimeout(() => { if (['volunteer', 'coordinator'].includes(_currentRole)) _showTour(false); }, 3000);
+    setTimeout(() => { if (_currentRole === 'volunteer') _showTour(false); }, 3000); // Fix 352: alleen vrijwilligers
     // Fix 313 (testversie): rood tellertje op ⚙️ bij nieuwe aanmeldingen voor jouw gebied
     setTimeout(() => { // Fix 314: altijd (was testversie)
       if (!isStaff()) return;
@@ -7111,6 +7075,7 @@ async function _initUserRole() {
     // Rol en zones opslaan — zones eerst herladen zodat nieuwe zones beschikbaar zijn
     _currentRole  = data?.role || '';
     _loadZoneManagers(); // Fix 323: pas laden als de rol bekend (en goedgekeurd) is
+    _tourSeen = data?.tourSeen === true; // Fix 352
     _simpleModeDefault = data?.simpleMode === true; // Fix 209: door beheer ingestelde standaard (Eenvoudige modus)
     setTimeout(_syncSimpleDefaultCheckbox, 0); // Fix 309
     updateHeaderRole(_currentRole, data?.displayName || auth.currentUser?.displayName || '');
