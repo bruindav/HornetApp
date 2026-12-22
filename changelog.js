@@ -15,7 +15,7 @@ const CHANGELOG = [
   {
     version: 'Fix 371', date: '2026-12-22',
     category: 'Help',
-    text: 'Help bij het menu (❓ Uitleg bij dit menu, of help met het menu open) en een ?-knopje in het venster van een melding, het zichtlijn-kaartje en de opsporing. Uitleg over Beheer klopt nu voor elke rol'
+    text: 'Help bij het menu (❓ Uitleg bij dit menu, of help met het menu open) en een ?-knopje in het venster van een melding, het zichtlijn-kaartje en de opsporing. Uitleg over Beheer klopt nu voor elke rol. Het menu op een lege plek heet nu Nieuwe melding'
   },
   {
     version: 'Fix 370', date: '2026-12-22',

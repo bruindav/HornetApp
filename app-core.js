@@ -2138,7 +2138,7 @@ function openMapContextMenu(latlng, x, y){
     document.addEventListener('click',closeContextMenuOnce,true);
     return;
   }
-  el.innerHTML=`<h4>Nieuw icoon</h4>
+  el.innerHTML=`<h4>Nieuwe melding</h4>
   <button data-act="mk" data-type="hoornaar">${TYPE_LABEL.hoornaar}</button>
   <button data-act="mk" data-type="nest">${TYPE_LABEL.nest}</button>
     <button data-act="mk" data-type="lokpot">${TYPE_LABEL.lokpot}</button>
@@ -4748,7 +4748,7 @@ function openUnifiedContextMenu(opts){
     }
   }
   if(canWrite()){
-    html += `<h4>Nieuw icoon</h4>
+    html += `<h4>Nieuwe melding</h4>
     <button data-act="mk" data-type="hoornaar">${TYPE_LABEL.hoornaar}</button>
     <button data-act="mk" data-type="nest">${TYPE_LABEL.nest}</button>
         <button data-act="mk" data-type="lokpot">${TYPE_LABEL.lokpot}</button>
