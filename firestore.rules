@@ -65,7 +65,7 @@ service cloud.firestore {
         && d.ruimDate is string && d.ruimDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && d.ruimBy is string && d.ruimBy.size() <= 100
         && d.ruimer is string && d.ruimer.size() <= 100
-        && d.methode in ['', 'wegzuigen', 'inspuiten', 'anders']
+        && d.methode in ['', 'wegzuigen', 'inspuiten', 'handmatig', 'anders'] // Fix 359: + handmatig
         && d.succes in ['ja', 'nee'];
     }
     function noteOk() {

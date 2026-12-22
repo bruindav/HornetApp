@@ -1,4 +1,4 @@
-// changelog.js — Fix 358 — HoornaarZoeken
+// changelog.js — Fix 359 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 359', date: '2026-12-22',
+    category: 'Meldingen',
+    text: 'Nest geruimd: de gegevens van het gevonden nest (datum, door, nesttype) staan ingeklapt onder de ruiming en kun je openklappen. Methode van ruimen kies je met iconen, met de nieuwe optie Handmatig. Datum van ruiming is zichtbaar en aan te passen'
+  },
   {
     version: 'Fix 358', date: '2026-12-22',
     category: 'Beheer',

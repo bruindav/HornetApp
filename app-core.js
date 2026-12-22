@@ -1,4 +1,4 @@
-// app-core.js — Fix 356
+// app-core.js — Fix 359
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -2101,8 +2101,10 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
   }
   // Nesttype — alleen bij nest
   const pmNesttypeRow = document.getElementById('pm-nesttype-row');
-  if(pmNesttypeRow) pmNesttypeRow.style.display = (type==='nest' ? 'block' : 'none');
-  if(type==='nest'){
+  const _isNestish = (type==='nest' || type==='nest_geruimd'); // Fix 359: nesttype ook zichtbaar bij geruimd (ingeklapt)
+  if(pmNesttypeRow) pmNesttypeRow.style.display = (_isNestish ? 'block' : 'none');
+  _arrangeNestDetails(type, init); // Fix 359
+  if(_isNestish){
     const pmNesttype = document.getElementById('pm-nesttype');
     if(pmNesttype) pmNesttype.value = init.nesttype || '';
     _renderIconChoice('pm-nesttype-icons', 'pm-nesttype', NEST_TYPES, readOnly); // Fix 347
@@ -2119,6 +2121,9 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
     if(pmMethode)  pmMethode.value  = init.methode || '';
     if(pmSuccesJa)  pmSuccesJa.checked  = (init.succes === 'ja');
     if(pmSuccesNee) pmSuccesNee.checked = (init.succes !== 'ja');
+    const pmRd = document.getElementById('pm-ruimdate'); // Fix 359
+    if(pmRd){ pmRd.value = init.ruimDate || ''; pmRd.max = nowISODate(); pmRd.disabled = !!readOnly; }
+    _renderIconChoice('pm-methode-icons', 'pm-methode', RUIM_METHODES, readOnly); // Fix 359
   }
   // Val-specifiek — alleen bij val
   const pmValRow = document.getElementById('pm-val-row');
@@ -2254,7 +2259,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
       const jaEl2 = document.getElementById('pm-sender-ja');
       vals.sender = (jaEl2?.checked) ? 'ja' : 'nee';
     }
-    if(type==='nest'){
+    if(type==='nest' || type==='nest_geruimd'){ // Fix 359
       const v = document.getElementById('pm-nesttype')?.value;
       if(v) vals.nesttype = v;
     }
@@ -2265,6 +2270,8 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
       if(r) vals.ruimer  = r;
       if(m) vals.methode = m;
       vals.succes = s;
+      const rd = document.getElementById('pm-ruimdate')?.value; // Fix 359
+      if(rd && /^\d{4}-\d{2}-\d{2}$/.test(rd)) vals.ruimDate = rd;
     }
     if(type==='val'){
       const vt = document.getElementById('pm-valtype')?.value;
@@ -2722,50 +2729,7 @@ function attachMarkerPopup(marker){
   const typeLabel = m.type==='hoornaar'?(m.aantal?TYPE_LABEL.hoornaar+' (\u00d7'+m.aantal+')':TYPE_LABEL.hoornaar)
     :m.type==='nest'?TYPE_LABEL.nest:m.type==='nest_geruimd'?TYPE_LABEL.nest_geruimd
     :m.type==='lokpot'?TYPE_LABEL.lokpot:m.type==='val'?TYPE_LABEL.val:'Icoon';
-  const row = (lbl,val) => '<div style="display:flex;gap:6px;margin-top:4px"><span style="color:#94a3b8;font-size:11px;min-width:90px;flex-shrink:0">'+lbl+'</span><span style="font-size:12px;color:#1e293b;word-break:break-word">'+val+'</span></div>';
-  const rowLink = (lbl,txt,href) => '<div style="display:flex;gap:6px;margin-top:4px"><span style="color:#94a3b8;font-size:11px;min-width:90px;flex-shrink:0">'+lbl+'</span><a href="'+href+'" target="_blank" style="font-size:12px;color:#0aa879;text-decoration:none">'+txt+'</a></div>';
-  let rows = '';
-  if(m.date) rows += row('Datum', m.date);
-  if(m.by)   rows += row('Door', m.by);
-  if(m.type==='hoornaar' && m.aantal) rows += row('Aantal', String(m.aantal));
-  if(m.type==='lokpot' && m.sender)   rows += row('Zender', m.sender==='ja'?'Ja':'Nee');
-  if(m.type==='lokpot' && m.activityAt) rows += row('🔥 Activiteit', escHtml(_fmtWhen(m.activityAt))); // Fix 318
-  if(m.type==='lokpot' && m.reliable)   rows += row('👍 Betrouwbaar', 'Ja');
-  if(m.type==='nest' && m.nesttype)   rows += row('Nesttype', cap(m.nesttype));
-  if(m.type==='nest_geruimd'){
-    if(m.ruimDate) rows += row('Geruimd op', escHtml(m.ruimDate)); // Fix 353
-    if(m.ruimer)  rows += row('Geruimd door', escHtml(m.ruimer));
-    if(m.methode) rows += row('Methode', cap(m.methode));
-    if(m.succes)  rows += row('Succesvol', m.succes==='ja'?'Ja':'Nee');
-  }
-  if(m.type==='val'){
-    if(m.valtype)           rows += row('Type val', cap(m.valtype));
-    if(m.koninginnen!=null) rows += row('Koninginnen', String(m.koninginnen));
-  }
-  if(m.note) rows += '<div style="margin-top:5px;padding-top:4px;border-top:1px solid #e2e8f0;font-size:12px;color:#374151;font-style:italic">'+m.note+'</div>';
-  if(m.photoUrl) rows += '<div style="margin-top:6px"><img src="'+m.photoUrl+'" style="max-width:100%;max-height:140px;border-radius:6px;border:1px solid #e2e8f0;display:block"/></div>';
-  let srcRows = '';
-  if(m.source==='GBIF' || m.source==='waarneming.nl'){
-    const LIFE={'ADULT':'Volwassen','JUVENILE':'Juveniel','LARVA':'Larve','PUPA':'Pop','EGG':'Ei'};
-    const SEX={'FEMALE':'Vrouwtje','MALE':'Mannetje'};
-    srcRows += '<div style="margin-top:8px;padding-top:6px;border-top:1px solid #e2e8f0">';
-    srcRows += '<div style="font-size:11px;font-weight:600;color:#64748b;margin-bottom:4px">\ud83d\udce1 Bron: '+m.source+'</div>';
-    if(m.source==='GBIF'){
-      if(m.gbifDataset)   srcRows += row('Dataset', m.gbifDataset);
-      if(m.gbifLocality)  srcRows += row('Locatie', m.gbifLocality);
-      if(m.gbifLifestage && LIFE[m.gbifLifestage]) srcRows += row('Stadium', LIFE[m.gbifLifestage]);
-      if(m.gbifSex && SEX[m.gbifSex]) srcRows += row('Geslacht', SEX[m.gbifSex]);
-      if(m.gbifBehavior)  srcRows += row('Gedrag', m.gbifBehavior);
-      if(m.gbifCoordPrec) srcRows += row('Nauwkeurigheid', '\u00b1'+m.gbifCoordPrec+'m');
-      if(m.gbifIssues)    srcRows += row('Issues', m.gbifIssues);
-      if(m.gbifUrl)       srcRows += rowLink('GBIF link', 'Bekijk op gbif.org', m.gbifUrl);
-    } else {
-      if(m.location)         srcRows += row('Locatie', m.location);
-      if(m.validationStatus) srcRows += row('Validatie', m.validationStatus);
-      if(m.permalink)        srcRows += rowLink('Link', 'waarneming.nl', m.permalink);
-    }
-    srcRows += '</div>';
-  }
+  // Fix 359: oude popup-HTML verwijderd (werd niet meer getoond); klik opent het eigenschappenvenster
   // Klik op marker opent eigenschappen in prop-modal (inclusief GBIF brondata)
   marker.unbindPopup();
   marker.unbindTooltip();
@@ -2793,10 +2757,11 @@ function applyPropsToMarker(marker, vals){
     else { delete m.photoUrl; delete m.photoPath; }
   }
   if(m.type==='hoornaar'){ if(vals.aantal!=null) m.aantal=vals.aantal; else delete m.aantal; }
-  if(m.type==='nest'){
+  if(m.type==='nest' || m.type==='nest_geruimd'){ // Fix 359
     if(vals.nesttype) m.nesttype=vals.nesttype; else delete m.nesttype;
   }
   if(m.type==='nest_geruimd'){
+    if(vals.ruimDate) m.ruimDate=vals.ruimDate; // Fix 359
     if(vals.ruimer)  m.ruimer=vals.ruimer;   else delete m.ruimer;
     if(vals.methode) m.methode=vals.methode; else delete m.methode;
     if(vals.succes)  m.succes=vals.succes;   else delete m.succes;
@@ -3024,6 +2989,7 @@ function persistMarker(marker){
     potId:m.potId||null, note:m.note||null, sender:m.sender||null,
     nesttype:m.nesttype||null,
     ruimer:m.ruimer||null, methode:m.methode||null, succes:m.succes||null,
+    ruimDate:m.ruimDate||null, // Fix 359
     valtype:m.valtype||null, // Fix 340: koninginnen/catchLog niet meer meesturen (eigen atomaire teller)
     photoUrl:m.photoUrl||null, photoPath:m.photoPath||null,
     nummer:m.nummer!=null?m.nummer:null, colorKey:m.colorKey||null,
@@ -6834,7 +6800,30 @@ function _canRuimNest(meta){
   if (!canWrite() || meta?.type !== 'nest') return false;
   return isStaff() || (!!meta.createdBy && meta.createdBy === auth.currentUser?.uid);
 }
-const RUIM_METHODES = [['wegzuigen', 'Wegzuigen'], ['inspuiten', 'Inspuiten'], ['anders', 'Anders']];
+// Fix 359: methodes met icoon (vaste app-tekst); handmatig = bij embryonale of kleine primaire nesten
+const RUIM_METHODES = [['wegzuigen', 'Wegzuigen', '🌪️'], ['inspuiten', 'Inspuiten', '💉'], ['handmatig', 'Handmatig', '🧤'], ['anders', 'Anders', '❓']];
+// Fix 359: bij Nest geruimd staan datum/door van het gevonden nest en het nesttype in een inklapbaar blok
+let _nestDetailHome = null;
+function _arrangeNestDetails(type, init){
+  const det = document.getElementById('pm-nest-details'), slot = document.getElementById('pm-nest-slot');
+  const two = document.getElementById('pm-date')?.closest('.pm-two'), nt = document.getElementById('pm-nesttype-row');
+  if (!det || !slot || !two || !nt) return;
+  if (!_nestDetailHome) { // eenmalig: plekjes onthouden om terug te zetten
+    const a = document.createComment('pm-two'), b = document.createComment('pm-nesttype');
+    two.before(a); nt.before(b); _nestDetailHome = { a, b };
+  }
+  const geruimd = type === 'nest_geruimd';
+  const dl = document.getElementById('pm-date-lbl'), bl = document.getElementById('pm-by-lbl');
+  if (dl) dl.textContent = geruimd ? 'Gevonden op' : 'Datum';
+  if (bl) bl.textContent = geruimd ? 'Gevonden door' : 'Door';
+  if (geruimd) {
+    slot.append(two, nt); det.style.display = ''; det.open = false;
+    const sum = document.getElementById('pm-nest-sum');
+    if (sum) sum.textContent = '🪹 Nest gevonden' + (init.date ? ' op ' + init.date : '') + (init.by ? ' door ' + init.by : '');
+  } else {
+    _nestDetailHome.a.after(two); _nestDetailHome.b.after(nt); det.style.display = 'none';
+  }
+}
 function _openRuimModal(marker){
   const meta = marker._meta || {};
   if (!_canRuimNest(meta)) return;
@@ -6849,17 +6838,20 @@ function _openRuimModal(marker){
   const fld = 'height:38px;border:1px solid #cbd5e1;border-radius:8px;padding:0 10px;font-size:14px;background:#fff';
   const dt = el('input', fld); dt.type = 'date'; dt.value = nowISODate(); dt.max = nowISODate();
   const wie = el('input', fld); wie.type = 'text'; wie.maxLength = 100; wie.value = _currentDisplayName || '';
-  const met = el('select', fld); met.appendChild(new Option('— kies —', ''));
+  const met = el('select', 'display:none'); met.id = 'hz-ruim-met'; met.appendChild(new Option('— kies —', ''));
   RUIM_METHODES.forEach(([v, t]) => met.appendChild(new Option(t, v)));
+  const metIcons = el('div', 'display:flex;gap:6px'); metIcons.id = 'hz-ruim-met-icons'; // Fix 359
   const suc = el('div', 'display:flex;gap:16px;font-size:14px');
   const mkR = (v, t, on) => { const l = el('label', 'display:flex;align-items:center;gap:6px'); const r = el('input'); r.type = 'radio'; r.name = 'hz-ruim-succes'; r.value = v; r.checked = on; l.append(r, document.createTextNode(t)); return l; };
   suc.append(mkR('ja', 'Ja', true), mkR('nee', 'Nee', false));
   const sucWrap = el('div', 'display:flex;flex-direction:column;gap:4px;font-size:13px;color:#334155', 'Succesvol geruimd'); sucWrap.appendChild(suc);
-  box.append(lab('Datum ruiming', dt), lab('Geruimd door', wie), lab('Methode', met), sucWrap);
+  const metWrap = el('div', 'display:flex;flex-direction:column;gap:4px;font-size:13px;color:#334155', 'Methode'); metWrap.append(metIcons, met);
+  box.append(lab('Datum ruiming', dt), lab('Geruimd door', wie), metWrap, sucWrap);
   const row = el('div', 'display:flex;gap:8px;margin-top:4px');
   const cancel = el('button', 'flex:1;height:42px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-size:14px;cursor:pointer', 'Annuleren'); cancel.type = 'button';
   const ok = el('button', 'flex:2;height:42px;border:0;border-radius:10px;background:#1a7a40;color:#fff;font-size:14px;font-weight:600;cursor:pointer', 'Opslaan'); ok.type = 'button'; ok.id = 'hz-ruim-ok';
   row.append(cancel, ok); box.appendChild(row); ov.appendChild(box); document.body.appendChild(ov);
+  _renderIconChoice('hz-ruim-met-icons', 'hz-ruim-met', RUIM_METHODES, false); // Fix 359
   const close = () => ov.remove();
   cancel.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); });
   ov.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
