@@ -365,6 +365,8 @@ service cloud.firestore {
             && onlyChanges(['deletionRequested','deletionRequestedAt']))
         || (isAccepted() && request.auth.uid == uid
             && onlyChanges(['simpleMode']) && request.resource.data.simpleMode is bool)
+        || (isAccepted() && request.auth.uid == uid // Fix 352: rondleiding gezien
+            && onlyChanges(['tourSeen']) && request.resource.data.tourSeen == true)
         || (isAccepted() && staffUserEditOk(uid)) // Fix 306
         || (isAccepted() && staffNameEditOk(uid)); // Fix 346
       allow delete: if isAdmin();

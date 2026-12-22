@@ -1,4 +1,4 @@
-// admin.js — Fix 348
+// admin.js — Fix 352
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -2071,6 +2071,16 @@ function _renderCards(users) {
   const q = _bnSearch.trim().toLowerCase();
   const match = (u) => !q || (u.displayName || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q);
   pend = pend.filter(match); people = people.filter(match);
+  // Fix 352: coördinator ziet als 'Mijn vrijwilligers' alleen wie in zijn eigen deelgebied(en) zit.
+  // Wie nog in geen enkel deelgebied zit staat apart, zodat hij die kan koppelen. Vrijwilligers van
+  // een ander deelgebied zie je alleen als je op naam zoekt.
+  const inSubOf = (u, pred) => subs.some(s => pred(s) && (s.volunteerUids || []).includes(u.uid));
+  let unlinked = [];
+  if (isCoord) {
+    const all = people;
+    people = all.filter(u => inSubOf(u, s => s.coordUid === me) || _foundVolunteers.has(u.uid) || (q && !inSubOf(u, s => s.coordUid === me)));
+    unlinked = q ? [] : all.filter(u => !inSubOf(u, () => true) && !_foundVolunteers.has(u.uid));
+  }
   const coords = people.filter(u => u.role === 'coordinator');
   const sortN = (a, b) => (a.displayName || '').localeCompare(b.displayName || '');
   people.sort(_byRoleThenName); pend.sort(sortN); // Fix 314: gebiedsbeheerder, coördinator, vrijwilliger
@@ -2092,7 +2102,7 @@ function _renderCards(users) {
   const info = _el('div', 'display:flex;align-items:center;gap:8px;font-size:13px;color:#475569');
   info.textContent = isAdmin ? 'Alle gebieden' : (myZones.map(_zNorm).join(', ') || 'Nog geen gebied toegewezen');
   const ib = _btn('ⓘ', 'border:1px solid #cbd5e1;background:#fff;border-radius:50%;width:26px;height:26px;font-size:13px;cursor:pointer;color:#0aa879', () => {
-    alert(isCoord ? 'Je ziet aanmeldingen en vrijwilligers in je gebied. Accepteren kan als vrijwilliger. Iemand uit het gebied halen doet de gebiedsbeheerder.\n\nDeelgebieden koppelen: tik op een vrijwilliger en tik de deelgebieden aan (alleen jouw eigen deelgebied).'
+    alert(isCoord ? 'Onder "Mijn vrijwilligers" staan de vrijwilligers van jouw deelgebied. Daaronder staan vrijwilligers die nog in geen enkel deelgebied zitten.\n\nKoppelen: tik op een vrijwilliger en tik jouw deelgebied aan. Iemand van een ander deelgebied vind je via zoeken op naam.\n\nAanmeldingen accepteren kan als vrijwilliger. Iemand uit het gebied halen doet de gebiedsbeheerder. Je deelgebied zelf koppelt de gebiedsbeheerder aan jou.'
       : 'Tik op een persoon om rol, deelgebieden en gebied aan te passen. Zoek op e-mailadres om iemand uit een ander gebied toe te voegen.');
   });
   ib.setAttribute('aria-label', 'Uitleg'); info.appendChild(ib); wrap.appendChild(info);
@@ -2142,11 +2152,11 @@ function _renderCards(users) {
     });
   }
 
-  if (list.length || !pend.length) {
-    wrap.appendChild(_el('div', _BN.sect, `${isCoord ? 'Mijn vrijwilligers' : (_bnFilter === 'coord' ? 'Coördinatoren' : (_bnFilter === 'mgr' ? 'Gebiedsbeheerders' : (isAdmin ? 'Gebruikers' : 'Vrijwilligers en coördinatoren')))} (${list.length})`));
+  const addSection = (title, arr, emptyTxt) => {
+    wrap.appendChild(_el('div', _BN.sect, `${title} (${arr.length})`));
     const box = _el('div', 'display:flex;flex-direction:column;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;background:#fff');
-    if (!list.length) box.appendChild(_el('div', 'padding:14px;font-size:13px;color:#64748b', 'Niemand gevonden.'));
-    list.forEach(u => {
+    if (!arr.length) box.appendChild(_el('div', 'padding:14px;font-size:13px;color:#64748b', emptyTxt));
+    arr.forEach(u => {
       const open = _bnOpen === u.uid;
       const mySubs = subs.filter(s => (s.volunteerUids || []).includes(u.uid) || s.coordUid === u.uid).map(s => s.label);
       const head = _el('button', `display:flex;align-items:center;gap:10px;padding:0 12px;min-height:56px;border:0;border-bottom:1px solid #f1f5f9;background:${open ? '#f8fafc' : '#fff'};text-align:left;cursor:pointer;width:100%`);
@@ -2164,7 +2174,12 @@ function _renderCards(users) {
       if (open) box.appendChild(_detail(u, { isAdmin, isMgr, isCoord, myZones, subs, me }));
     });
     wrap.appendChild(box);
+  };
+  if (list.length || !pend.length || unlinked.length) {
+    const ttl = isCoord ? (q ? 'Gevonden vrijwilligers' : 'Mijn vrijwilligers') : (_bnFilter === 'coord' ? 'Coördinatoren' : (_bnFilter === 'mgr' ? 'Gebiedsbeheerders' : (isAdmin ? 'Gebruikers' : 'Vrijwilligers en coördinatoren')));
+    addSection(ttl, list, isCoord && !q ? 'Nog niemand gekoppeld aan jouw deelgebied. Tik hieronder op een vrijwilliger om hem of haar te koppelen.' : 'Niemand gevonden.');
   }
+  if (isCoord && unlinked.length) addSection('Nog niet gekoppeld aan een deelgebied', unlinked, '');
   body.replaceChildren(wrap);
   const f = document.getElementById('bn-search'); if (f && q) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
 }

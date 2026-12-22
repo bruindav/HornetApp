@@ -1,4 +1,4 @@
-// changelog.js — Fix 350 — HoornaarZoeken
+// changelog.js — Fix 352 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 352', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Welkomstrondleiding alleen voor vrijwilligers en alleen de eerste keer (ook op een ander toestel). Coördinator ziet onder Mijn vrijwilligers alleen zijn eigen deelgebied, met vrijwilligers zonder deelgebied apart. Aan een deelgebied koppel je alleen nog de coördinator; vrijwilligers koppelt de coördinator in Beheer › Gebruikers'
+  },
   {
     version: 'Fix 350', date: '2026-12-22',
     category: 'Kaart',
