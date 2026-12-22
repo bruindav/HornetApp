@@ -400,3 +400,8 @@ body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middl
 #prop-modal .pm-nest-details > summary { cursor: pointer; padding: 10px 0; font-size: 14px; font-weight: 600; color: #334155; }
 #prop-modal .pm-nest-details[open] > summary { border-bottom: 1px solid #e2e8f0; margin-bottom: 8px; }
 #prop-modal .pm-nest-details #pm-nest-slot { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; }
+
+/* Fix 361: label bij de ring zodat duidelijk is wat het is */
+.hz-new-label { pointer-events:none; }
+.hz-new-label b { position:absolute; left:0; bottom:0; transform:translateX(-50%); white-space:nowrap;
+  background:#ff9800; color:#fff; font:700 11px system-ui, sans-serif; padding:2px 8px; border-radius:10px; box-shadow:0 1px 4px rgba(0,0,0,.3); }

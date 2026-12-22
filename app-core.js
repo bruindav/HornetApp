@@ -1,4 +1,4 @@
-// app-core.js — Fix 359
+// app-core.js — Fix 361
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -6631,7 +6631,8 @@ function _newHlLoad() {
 function _newHlStore(o) { try { localStorage.setItem(NEW_HL_KEY, JSON.stringify(o)); } catch {} }
 function _markNew(id) {
   if (!id) return;
-  const o = _newHlLoad(); o[String(id)] = Date.now() + NEW_HL_MS; _newHlStore(o);
+  // Fix 361: alleen je laatste melding licht op (max 10 min); een nieuwe vervangt de vorige
+  _newHlStore({ [String(id)]: Date.now() + NEW_HL_MS });
   _refreshNewHalos();
 }
 function _newHlTarget(id) {
@@ -6654,19 +6655,22 @@ function _refreshNewHalos() {
   }
   if (changed) _newHlStore(o);
   for (const [id, halo] of _newHalos) {
-    if (!(id in o)) { newHlGroup.removeLayer(halo); _newHalos.delete(id); }
+    if (!(id in o)) { newHlGroup.removeLayer(halo); if (halo._hzLabel) newHlGroup.removeLayer(halo._hzLabel); _newHalos.delete(id); }
   }
   for (const id of Object.keys(o)) {
     const t = _newHlTarget(id);
     let halo = _newHalos.get(id);
-    if (halo && t && halo._hzDy !== t.dy) { newHlGroup.removeLayer(halo); _newHalos.delete(id); halo = null; }
-    if (!t) { if (halo) { newHlGroup.removeLayer(halo); _newHalos.delete(id); } continue; }
+    if (halo && t && halo._hzDy !== t.dy) { newHlGroup.removeLayer(halo); if (halo._hzLabel) newHlGroup.removeLayer(halo._hzLabel); _newHalos.delete(id); halo = null; }
+    if (!t) { if (halo) { newHlGroup.removeLayer(halo); if (halo._hzLabel) newHlGroup.removeLayer(halo._hzLabel); _newHalos.delete(id); } continue; }
     if (!halo) {
       halo = L.marker(t.ll, { interactive: false, keyboard: false, zIndexOffset: -500,
         icon: L.divIcon({ className: 'hz-new-halo', html: '<span></span><span></span>', iconSize: [64, 64], iconAnchor: [32, 32 - t.dy] }) });
       halo._hzDy = t.dy;
-      newHlGroup.addLayer(halo); _newHalos.set(id, halo);
-    } else if (!halo.getLatLng().equals(t.ll)) halo.setLatLng(t.ll);
+      // Fix 361: label boven alle spelden, zodat duidelijk is wat de ring betekent
+      halo._hzLabel = L.marker(t.ll, { interactive: false, keyboard: false, zIndexOffset: 2000,
+        icon: L.divIcon({ className: 'hz-new-label', html: '<b>Jouw nieuwe melding</b>', iconSize: [0, 0], iconAnchor: [0, 36 - t.dy] }) });
+      newHlGroup.addLayer(halo); newHlGroup.addLayer(halo._hzLabel); _newHalos.set(id, halo);
+    } else if (!halo.getLatLng().equals(t.ll)) { halo.setLatLng(t.ll); halo._hzLabel?.setLatLng(t.ll); }
   }
 }
 function _startNewHighlights() {
