@@ -1,4 +1,4 @@
-// app-core.js — Fix 353
+// app-core.js — Fix 354
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
