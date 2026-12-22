@@ -1,4 +1,4 @@
-// app-core.js — Fix 342
+// app-core.js — Fix 344
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -625,43 +625,54 @@ function _renderValCatch(marker, slot){
   const box = document.createElement('section'); box.id = 'pm-valcatch'; box.className = 'pm-sec';
   const h = document.createElement('div'); h.className = 'pm-sec-h'; h.textContent = '👑 Koninginnen gevangen';
   const row = document.createElement('div'); row.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:18px;margin:6px 0';
-  const mk = (txt) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt;
-    b.style.cssText = 'width:64px;height:52px;border-radius:12px;border:2px solid #0aa879;background:#fff;color:#047857;font-size:20px;font-weight:800;cursor:pointer'; return b; };
-  const minus = mk('−1'), plus = mk('+1');
+  const plus = document.createElement('button'); plus.type = 'button'; plus.textContent = '+1';
+  plus.style.cssText = 'width:72px;height:52px;border-radius:12px;border:2px solid #0aa879;background:#fff;color:#047857;font-size:20px;font-weight:800;cursor:pointer';
   const num = document.createElement('div'); num.style.cssText = 'font-size:40px;font-weight:800;min-width:60px;text-align:center;color:#0f172a';
-  row.append(minus, num, plus);
+  row.append(num, plus);
   const list = document.createElement('div'); list.style.cssText = 'display:flex;flex-direction:column;gap:4px;max-height:150px;overflow:auto;margin-top:4px';
+  const hint = document.createElement('div'); hint.className = 'pm-hint'; hint.textContent = 'Verkeerd geteld? Tik op ✕ achter de regel.';
   const myName = () => (_currentDisplayName || '').slice(0, 100);
+  // Fix 344: een foute telling herstel je met ✕ achter de regel (logt een −1 die naar die regel verwijst)
   const draw = () => {
     const total = Number(m.koninginnen) || 0;
     num.textContent = String(total);
-    minus.disabled = total <= 0 || !canWrite(); plus.disabled = !canWrite();
-    minus.style.opacity = minus.disabled ? '.4' : '1';
+    plus.disabled = !canWrite();
     list.replaceChildren();
-    const log = (Array.isArray(m.catchLog) ? m.catchLog : []).filter(e => e && (e.delta === 1 || e.delta === -1))
+    const log = (Array.isArray(m.catchLog) ? m.catchLog : []).filter(e => e && (e.delta === 1 || e.delta === -1));
+    const removed = new Set(log.filter(e => e.delta === -1 && typeof e.ref === 'string').map(e => e.ref));
+    const shown = log.filter(e => e.delta === 1 || typeof e.ref !== 'string') // oude −1-regels zonder verwijzing tonen we als correctie
       .sort((a, b) => String(b.at).localeCompare(String(a.at)));
-    if (!log.length) { const e = document.createElement('div'); e.className = 'pm-hint'; e.textContent = 'Nog geen vangsten gemeld.'; list.appendChild(e); }
-    log.forEach(e => {
-      const r = document.createElement('div'); r.style.cssText = 'font-size:12px;color:#334155;display:flex;gap:8px';
-      const d = document.createElement('span'); d.style.cssText = 'color:#64748b;min-width:118px'; d.textContent = _fmtWhen(e.at) || '';
-      const v = document.createElement('span'); v.style.cssText = 'font-weight:700;min-width:22px;color:' + (e.delta > 0 ? '#047857' : '#b91c1c'); v.textContent = e.delta > 0 ? '+1' : '−1';
-      const w = document.createElement('span'); w.textContent = String(e.by || '').slice(0, 100);
-      r.append(d, v, w); list.appendChild(r);
+    if (!shown.length) { const e = document.createElement('div'); e.className = 'pm-hint'; e.textContent = 'Nog geen vangsten gemeld.'; list.appendChild(e); }
+    shown.forEach(e => {
+      const gone = e.delta === 1 && removed.has(e.at);
+      const r = document.createElement('div'); r.style.cssText = 'font-size:12px;display:flex;align-items:center;gap:8px;color:' + (gone ? '#94a3b8' : '#334155') + (gone ? ';text-decoration:line-through' : '');
+      const d = document.createElement('span'); d.style.cssText = 'min-width:118px;color:' + (gone ? '#94a3b8' : '#64748b'); d.textContent = _fmtWhen(e.at) || '';
+      const v = document.createElement('span'); v.style.cssText = 'font-weight:700;min-width:22px;color:' + (gone ? '#94a3b8' : e.delta > 0 ? '#047857' : '#b91c1c'); v.textContent = e.delta > 0 ? '+1' : '−1';
+      const w = document.createElement('span'); w.style.flex = '1'; w.textContent = String(e.by || '').slice(0, 100) + (e.delta < 0 ? ' (correctie)' : '');
+      r.append(d, v, w);
+      if (e.delta === 1 && !gone && canWrite() && total > 0) {
+        const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.title = 'Deze telling verwijderen';
+        x.style.cssText = 'border:1px solid #fecaca;background:#fff;color:#b91c1c;border-radius:8px;width:30px;height:26px;font-weight:700;cursor:pointer';
+        x.addEventListener('click', () => { if (confirm('Deze telling verwijderen?')) change(-1, e.at); });
+        r.appendChild(x);
+      }
+      list.appendChild(r);
     });
   };
-  const change = async (delta) => {
+  const change = async (delta, ref) => {
     const total = Number(m.koninginnen) || 0;
     if (delta < 0 && total <= 0) return;
     const entry = { at: new Date().toISOString(), by: myName(), delta };
+    if (ref) entry.ref = ref;
     const before = { koninginnen: m.koninginnen, catchLog: m.catchLog };
     m.koninginnen = total + delta; m.catchLog = [...(Array.isArray(m.catchLog) ? m.catchLog : []), entry];
     draw();
-    try { await addValCatch(m.id, entry); _logAction('val', { note: (delta > 0 ? '+1' : '−1') + ' koningin' }, marker); }
+    try { await addValCatch(m.id, entry); _logAction('val', { note: delta > 0 ? '+1 koningin' : 'telling koningin verwijderd' }, marker); }
     catch { Object.assign(m, before); draw(); alert('Opslaan is niet gelukt. Probeer het later opnieuw.'); }
   };
-  plus.addEventListener('click', () => change(1)); minus.addEventListener('click', () => change(-1));
+  plus.addEventListener('click', () => change(1));
   draw();
-  box.append(h, row, list);
+  box.append(h, row, list, hint);
   slot.appendChild(box);
 }
 
