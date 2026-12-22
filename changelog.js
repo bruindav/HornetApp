@@ -1,4 +1,4 @@
-// changelog.js — Fix 348 — HoornaarZoeken
+// changelog.js — Fix 350 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 350', date: '2026-12-22',
+    category: 'Kaart',
+    text: 'Rechtermuisklik op een melding (o.a. op een Mac) opent niet meer na een seconde het menu Nieuw icoon'
+  },
   {
     version: 'Fix 348', date: '2026-12-22',
     category: 'Beheer',

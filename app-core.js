@@ -1,4 +1,4 @@
-// app-core.js — Fix 347
+// app-core.js — Fix 350
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -1082,6 +1082,11 @@ function initMap(){
   // Mobiel: long press (600ms zonder beweging) → contextmenu
   let _lpTimer = null, _lpMoved = false, _lpLatLng = null, _lpXY = null;
   map.on('mousedown touchstart', e => {
+    // Fix 350: alleen een gewone (linker)muisklik of aanraking telt als lang indrukken. Een
+    // rechtermuisklik (Mac: ctrl-klik of twee vingers) opent zelf al een menu; daarna kwam de
+    // muis-loslaten op dat menu terecht, zodat de timer bleef lopen en 'Nieuw icoon' opende.
+    const oe = e.originalEvent;
+    if (oe && oe.type === 'mousedown' && (oe.button !== 0 || oe.ctrlKey)) { clearTimeout(_lpTimer); return; }
     _lpMoved = false;
     _lpLatLng = e.latlng;
     _lpXY = { x: e.originalEvent?.touches?.[0]?.clientX ?? e.originalEvent?.clientX ?? 0,
@@ -1103,6 +1108,10 @@ function initMap(){
     }
   });
   map.on('mouseup touchend', () => { clearTimeout(_lpTimer); });
+  // Fix 350: elk ander contextmenu (bv. van een melding) of loslaten buiten de kaart stopt de timer
+  document.addEventListener('contextmenu', () => clearTimeout(_lpTimer), true);
+  document.addEventListener('mouseup', () => clearTimeout(_lpTimer), true);
+  document.addEventListener('touchend', () => clearTimeout(_lpTimer), true);
 }
 // ======================= Wake Lock (scherm niet laten vergrendelen) =======================
 // Fix 200: optionele Wake Lock zodat het scherm niet op slot gaat tijdens gebruik van de app.
