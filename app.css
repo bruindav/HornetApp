@@ -386,3 +386,11 @@ body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middl
 .hz-new-halo span + span { animation-delay:.9s; }
 @keyframes hzNewPulse { 0% { transform:scale(.35); opacity:1; } 100% { transform:scale(1.25); opacity:0; } }
 @media (prefers-reduced-motion: reduce) { .hz-new-halo span { animation:none; transform:scale(.8); opacity:.8; } .hz-new-halo span + span { display:none; } }
+
+/* Fix 356: coördinator in het deelgebied-blokje; Klaar/Stop in het blokje op grote schermen */
+#hz-poly-top .hz-pt-coord { font-size: 13px; color: #334155; padding: 0 4px; }
+#hz-poly-top .hz-pt-coord-none { color: #b45309; }
+#hz-poly-top #hz-poly-bar.hz-in-top { position: static; transform: none; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid #e2e8f0; padding-top: 8px; }
+#hz-poly-top #hz-poly-bar.hz-in-top .hz-poly-btn { height: 40px; }
+#hz-poly-top #hz-poly-bar.hz-in-top .hz-poly-btn:first-child { background: #0aa879; }
+#hz-poly-top #hz-poly-bar.hz-in-top .hz-poly-hint { box-shadow: none; background: transparent; padding: 0; white-space: normal; text-align: left; }

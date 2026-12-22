@@ -1,4 +1,4 @@
-// app-core.js — Fix 354
+// app-core.js — Fix 356
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -4198,6 +4198,7 @@ function _linkCoordinator(layer){
   ok.onclick = () => {
     layer._props.coordUid = sel.value || null;
     persistPolygon(layer);
+    _updatePolyTopCoord(layer); // Fix 356
     _logPoly(layer, sel.value ? `Coördinator gekoppeld: ${_coordinators[sel.value]?.name || '?'}` : 'Coördinator ontkoppeld');
     modal.remove();
   };
@@ -4322,6 +4323,9 @@ function _showPolyTop(layer, workingLayer){
     const acts = document.createElement('div'); acts.className = 'hz-pt-acts';
     const mk = (ic, txt, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; if (cls) b.className = cls;
       const i = document.createElement('span'); i.textContent = ic; const t = document.createElement('small'); t.textContent = txt; b.append(i, t); b.addEventListener('click', fn); acts.appendChild(b); };
+    // Fix 356: gekoppelde coördinator zichtbaar in het blokje
+    const ci = document.createElement('div'); ci.id = 'hz-pt-coord'; ci.className = 'hz-pt-coord';
+    bar.appendChild(ci); _updatePolyTopCoord(layer, ci);
     mk('🧭', 'Coördinator', () => _linkCoordinator(layer));
     mk('📋', 'Kopie jaar', () => _copyPolygonToYear(layer));
     mk('🗑️', 'Verwijderen', () => {
@@ -4337,6 +4341,14 @@ function _showPolyTop(layer, workingLayer){
   document.body.appendChild(bar);
 }
 function _hidePolyTop(){ document.getElementById('hz-poly-top')?.remove(); }
+function _updatePolyTopCoord(layer, el){
+  const ci = el || document.getElementById('hz-pt-coord'); if (!ci) return;
+  const cu = layer?._props?.coordUid;
+  ci.replaceChildren();
+  if (cu) { ci.append(document.createTextNode('🧭 Coördinator: ')); const b = document.createElement('strong'); b.textContent = _coordinators[cu]?.name || 'onbekend (geen coördinator meer)'; ci.appendChild(b); }
+  else { ci.textContent = '🧭 Nog geen coördinator toegewezen'; ci.classList.add('hz-pt-coord-none'); return; }
+  ci.classList.remove('hz-pt-coord-none');
+}
 function _inShapeMode(){ return document.body.classList.contains('hz-shape-mode'); }
 function _cloneLatLngs(ll){ return Array.isArray(ll) ? ll.map(_cloneLatLngs) : L.latLng(ll.lat, ll.lng); }
 function _startPolyEdit(layer){
@@ -4384,7 +4396,10 @@ function _showPolyBar(buttons, hint){
   const row = document.createElement('div'); row.className = 'hz-poly-row';
   (buttons||[]).forEach(b => { const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'hz-poly-btn'; btn.textContent = b.txt; btn.addEventListener('click', b.fn); row.appendChild(btn); });
   bar.appendChild(row);
-  document.body.appendChild(bar);
+  // Fix 356: op een groot scherm Klaar/Stop direct onder het blokje bovenin, zodat je ze niet vergeet
+  const top = document.getElementById('hz-poly-top');
+  if (top && window.matchMedia('(min-width: 700px)').matches) { bar.classList.add('hz-in-top'); top.appendChild(bar); }
+  else document.body.appendChild(bar);
 }
 function _hidePolyBar(){ document.getElementById('hz-poly-bar')?.remove(); }
 // Fix 317: wijzigingen aan deelgebieden in het actielog (ook zichtbaar voor admin en staf)

@@ -1,4 +1,4 @@
-// changelog.js — Fix 354 — HoornaarZoeken
+// changelog.js — Fix 358 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,26 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 358', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Kopje Wie ben ik boven het blokje met naam, deelgebied en gebied van de coördinator'
+  },
+  {
+    version: 'Fix 357', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Beheer › Gebruikers: Iemand uitnodigen staat nu onderaan, na je eigen vrijwilligers en de lijst om uit te kiezen'
+  },
+  {
+    version: 'Fix 356', date: '2026-12-22',
+    category: 'Gebieden',
+    text: 'Deelgebied bewerken: op een groot scherm staan Klaar en Stop direct onder het blokje bovenin, en het blokje toont de gekoppelde coördinator (of Nog geen coördinator toegewezen)'
+  },
+  {
+    version: 'Fix 355', date: '2026-12-22',
+    category: 'Beheer',
+    text: 'Duidelijkere tekst voor een coördinator zonder deelgebied'
+  },
   {
     version: 'Fix 354', date: '2026-12-22',
     category: 'Beheer',

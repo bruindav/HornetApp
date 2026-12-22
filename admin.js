@@ -1,4 +1,4 @@
-// admin.js — Fix 354
+// admin.js — Fix 358
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -2189,11 +2189,11 @@ function _renderCards(users) {
     const card = _el('div', 'border:1px solid #fde68a;background:#fffbeb;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;font-size:13px;color:#78350f');
     const line = (k, v) => { const r = _el('div'); r.append(_el('span', 'color:#92400e', k + ': '), _el('strong', null, v)); return r; };
     card.append(line('🧭 Coördinator', meU?.displayName || '?'),
-      line('Deelgebied', ownSubs.length ? ownSubs.map(s => s.label).join(', ') : 'nog geen (de gebiedsbeheerder koppelt jou aan een deelgebied)'),
+      line('Deelgebied', ownSubs.length ? ownSubs.map(s => s.label).join(', ') : 'nog geen. Vraag de gebiedsbeheerder om jou aan een deelgebied te koppelen.'),
       line('Gebied', myZones.map(_zNorm).join(', ') || '?'));
+    wrap.appendChild(_el('div', _BN.sect, 'Wie ben ik')); // Fix 358
     wrap.appendChild(card);
   }
-  wrap.appendChild(_inviteCard()); // Fix 327
 
   // zoeken
   const sl = _el('label', 'display:flex;align-items:center;gap:8px;border:1px solid #cbd5e1;border-radius:10px;padding:0 12px;height:44px;background:#fff');
@@ -2285,6 +2285,8 @@ function _renderCards(users) {
   }
   if (isCoord && unlinked.length) addSection('Nog niet gekoppeld aan een deelgebied', unlinked, '');
   if (isCoord && others.length) addSection('Ingezet in een ander deelgebied', others, '');
+  // Fix 357: uitnodigen onderaan — eerst je eigen vrijwilligers, dan kiezen uit de lijst, dan iemand nieuw uitnodigen
+  const inv = _inviteCard(); inv.style.marginTop = '6px'; wrap.appendChild(inv);
   body.replaceChildren(wrap);
   const f = document.getElementById('bn-search'); if (f && q) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
 }
