@@ -1,4 +1,4 @@
-// changelog.js — Fix 348 — HoornaarZoeken
+// changelog.js — Fix 349 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -13,9 +13,9 @@
 
 const CHANGELOG = [
   {
-    version: 'Fix 339', date: '2026-12-21',
+    version: 'Fix 349', date: '2026-12-22',
     category: 'Kaart',
-    text: 'Gemerkte hoornaar op de zichtlijn: stemmen op betrouwbaar (+1/−1), kandidaat voor zenderactie en omvang. De pot toont één icoontje: 📡 > 👍 > 🔥'
+    text: 'Gemerkte hoornaar op de zichtlijn: betrouwbare metingen (tijdstip + vliegtijd, per meting te laten vervallen), kandidaat voor zenderactie en omvang. De pot toont één icoontje: 📡 > 👍 > 🔥'
   },
   {
     version: 'Fix 348', date: '2026-12-22',

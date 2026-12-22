@@ -1,4 +1,4 @@
-// sync-engine.js — Fix 341
+// sync-engine.js — Fix 349
 // Firestore sync voor HornetApp
 // Wijziging t.o.v. Fix 12: zoneId wordt nu automatisch meegegeven
 // aan alle saveDoc-aanroepen, zodat Firestore rules canWriteZone() correct

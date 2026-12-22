@@ -1,4 +1,4 @@
-// app-core.js — Fix 347
+// app-core.js — Fix 349
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -680,6 +680,8 @@ function _renderValCatch(marker, slot){
   draw();
   box.append(h, row, list, hint);
   slot.appendChild(box);
+}
+
 // ======================= Fix 339: gemerkte hoornaar op de zichtlijn =======================
 // Iedereen in het gebied kan per zichtlijn stemmen of de gemerkte hoornaar betrouwbaar is
 // (+1 / −1, één stem per persoon), de lijn kandidaat maken voor een zenderactie en de

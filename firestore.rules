@@ -1,4 +1,4 @@
-// firestore.rules — Fix 346
+// firestore.rules — Fix 349
 // Wordt automatisch gepubliceerd naar Firebase (project hornet-mapper) zodra dit bestand
 // op main verandert: zie .github/workflows/firestore-rules.yml.
 // De geschiedenis van alle wijzigingen staat in git (git log -p firestore.rules).
