@@ -1,4 +1,4 @@
-// app-core.js — Fix 370
+// app-core.js — Fix 371
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -320,6 +320,14 @@ function _openActieForPot(potId){
     .sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)))[0] || null;
 }
 // Loopt er al een opsporing waar deze pot bij hoort? Dan doe je daaraan mee; anders start een nieuwe.
+let _helpOpenSection = null; // Fix 371: help openen op een bepaald stuk (vanuit kaartjes)
+function _helpBtn(section, dark){ // klein ?-knopje voor in een kaartje
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = '?'; b.setAttribute('aria-label', 'Uitleg');
+  b.style.cssText = 'width:30px;height:30px;border-radius:50%;flex:none;cursor:pointer;font-weight:800;font-size:15px;line-height:1;'
+    + (dark ? 'border:0;background:rgba(255,255,255,.2);color:#fff' : 'border:1px solid #cbd5e1;background:#fff;color:#0aa879');
+  b.addEventListener('click', (e) => { e.stopPropagation(); _helpOpenSection?.(section); });
+  return b;
+}
 let _pendingActieLineIds = null; // Fix 368: gekozen zichtlijnen voor een nieuwe actie
 function _startOrJoinActie(potId){
   let a = _openActieForPot(potId);
@@ -361,7 +369,9 @@ function _actieSheet(title, intro){
   ov.style.cssText = 'position:fixed;inset:0;z-index:3000;background:rgba(15,23,42,.45);display:flex;align-items:flex-end;justify-content:center';
   const card = document.createElement('div');
   card.style.cssText = 'background:#fff;width:100%;max-width:440px;max-height:80dvh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));font-family:inherit';
-  const h = document.createElement('div'); h.style.cssText = 'font-weight:700;font-size:16px;margin-bottom:4px;color:#0f172a'; h.textContent = title;
+  const h = document.createElement('div'); h.style.cssText = 'font-weight:700;font-size:16px;margin-bottom:4px;color:#0f172a;display:flex;align-items:center;justify-content:space-between;gap:8px';
+  const ht = document.createElement('span'); ht.textContent = title; h.appendChild(ht);
+  h.appendChild(_helpBtn(title === 'Zichtlijn' ? 'help-k-zichtlijn' : 'help-k-opsporing')); // Fix 371
   const p = document.createElement('div'); p.style.cssText = 'font-size:13px;color:#64748b;margin-bottom:10px;line-height:1.4'; p.textContent = intro;
   card.append(h, p); ov.appendChild(card);
   ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
@@ -1542,9 +1552,22 @@ function initUIBindings(){
   // ── Help overlay ─────────────────────────────────────────────────────────
   const helpOverlay = document.getElementById('help-overlay');
   // Fix 370: help in expert-modus opent altijd op 'Dit scherm' (knoppen en iconen)
-  const helpOpen = () => { if(helpOverlay) { helpOverlay.classList.add('open'); try { _helpTab('scherm'); } catch {} } };
+  // Fix 371: met zijbalk open springt de help naar de uitleg van het menu
+  const helpOpen = (section) => {
+    if(!helpOverlay) return;
+    helpOverlay.classList.add('open');
+    try { _helpTab('scherm'); } catch {}
+    const sec = typeof section === 'string' ? section : (document.body.classList.contains('sidebar-open') ? 'help-sec-menu' : null);
+    if (sec) setTimeout(() => {
+      const el = document.getElementById(sec), hb = document.getElementById('help-body');
+      if (el && hb) { hb.scrollTop = el.offsetTop - hb.offsetTop - 8; el.style.background = '#fef9c3'; setTimeout(() => { el.style.background = ''; }, 1600); }
+    }, 30);
+  };
+  _helpOpenSection = helpOpen;
   const helpClose = () => { if(helpOverlay) helpOverlay.classList.remove('open'); };
-  document.getElementById('btn-help')?.addEventListener('click', helpOpen);
+  document.getElementById('btn-help')?.addEventListener('click', () => helpOpen());
+  document.getElementById('btn-menu-help')?.addEventListener('click', () => { helpOpen('help-sec-menu'); _fillHelpPersonal(); }); // Fix 371
+  document.getElementById('pm-help')?.addEventListener('click', () => helpOpen('help-k-melding')); // Fix 371
   document.getElementById('help-close')?.addEventListener('click', helpClose);
   document.getElementById('help-close-btn')?.addEventListener('click', helpClose);
   helpOverlay?.addEventListener('click', e => { if(e.target === helpOverlay) helpClose(); });
