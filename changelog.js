@@ -1,4 +1,4 @@
-// changelog.js — Fix 359 — HoornaarZoeken
+// changelog.js — Fix 361 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 361', date: '2026-12-22',
+    category: 'Eenvoudige modus',
+    text: 'Alleen je laatste melding uit de eenvoudige modus licht op (max 10 minuten), met het label Jouw nieuwe melding — nu ook op de kaart van de eenvoudige modus, die dan op je melding opent'
+  },
   {
     version: 'Fix 359', date: '2026-12-22',
     category: 'Meldingen',
