@@ -1,4 +1,4 @@
-// changelog.js — Fix 374 — HoornaarZoeken
+// changelog.js — Fix 375 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 375', date: '2026-12-23',
+    category: 'Gebieden',
+    text: 'Bij tekenen of bewerken van een deelgebied kun je de gemeentegrens (Kadaster) of de wijkgrenzen (CBS) tonen; hoekpunten klikken vast op de grens'
+  },
   {
     version: 'Fix 374', date: '2026-12-23',
     category: 'Beheer',

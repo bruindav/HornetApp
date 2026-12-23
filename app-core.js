@@ -1,4 +1,4 @@
-// app-core.js — Fix 374
+// app-core.js — Fix 375
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -4558,7 +4558,77 @@ function _showSubareaToast(msg){
 // deelgebied tegelijk in bewerking; na Klaar of Stop verdwijnen de hoekpunt-bolletjes.
 let _editingPoly = null, _editingOrig = null;
 // Fix 322: tijdens tekenen/bewerken van een vorm staat de rest van de app uit (zie app.css .hz-shape-mode)
-function _setShapeMode(on){ document.body.classList.toggle('hz-shape-mode', !!on); }
+// ======================= Fix 375: gemeente- of wijkgrens bij het tekenen van een deelgebied =======================
+// Tijdens tekenen/bewerken van een vorm tonen we de grens van PDOK (Kadaster gemeentegrenzen of
+// CBS wijken). De lijnen zijn 'snappable', zodat hoekpunten op de grens vastklikken. Er gaan geen
+// persoonsgegevens naar PDOK: alleen het kaartgebied (bbox). Geometrie wordt als vorm getekend, nooit als HTML.
+const GRENS_SRC = {
+  gemeente: { url: 'https://api.pdok.nl/kadaster/brk-bestuurlijke-gebieden/ogc/v1/collections/gemeentegebied/items', limit: 30, attr: 'Gemeentegrenzen © Kadaster (PDOK)' },
+  wijk:     { url: 'https://api.pdok.nl/cbs/wijken-en-buurten-2025/ogc/v1/collections/wijken/items',             limit: 100, attr: 'Wijken © CBS (PDOK)' },
+};
+const GRENS_KEY = 'hornetapp_grens';
+let _grensMode = (() => { try { const v = localStorage.getItem(GRENS_KEY); return GRENS_SRC[v] || v === 'uit' ? v : 'gemeente'; } catch { return 'gemeente'; } })();
+let _grensLayer = null, _grensBar = null, _grensAttr = null, _grensReq = 0, _grensTimer = null;
+const _grensCache = new Map();
+function _grensClear(){
+  if (_grensLayer) { try { map.removeLayer(_grensLayer); } catch {} _grensLayer = null; }
+  if (_grensAttr) { try { map.attributionControl?.removeAttribution(_grensAttr); } catch {} _grensAttr = null; }
+}
+async function _grensLoad(){
+  if (!_inShapeMode() || !GRENS_SRC[_grensMode]) { _grensClear(); return; }
+  if (map.getZoom() < 11) { _grensClear(); _grensStatus('Zoom verder in om de grens te zien'); return; }
+  const src = GRENS_SRC[_grensMode];
+  const b = map.getBounds().pad(0.3);
+  const r = (x) => Math.round(x * 200) / 200; // ~500 m raster, zodat de cache vaak raakt
+  const bbox = [r(b.getWest()), r(b.getSouth()), r(b.getEast()), r(b.getNorth())].join(',');
+  const key = _grensMode + '|' + bbox;
+  const my = ++_grensReq;
+  let fc = _grensCache.get(key);
+  if (!fc) {
+    _grensStatus('Grens laden…');
+    try {
+      const u = new URL(src.url); u.searchParams.set('f', 'json'); u.searchParams.set('bbox', bbox); u.searchParams.set('limit', String(src.limit));
+      const res = await fetch(u.toString(), { headers: { Accept: 'application/geo+json' }, credentials: 'omit', referrerPolicy: 'no-referrer' });
+      if (!res.ok) throw new Error('http ' + res.status);
+      const j = await res.json();
+      fc = { type: 'FeatureCollection', features: (Array.isArray(j?.features) ? j.features : []).filter(f => f && f.geometry && /Polygon$/.test(f.geometry.type)).map(f => ({ type: 'Feature', geometry: f.geometry, properties: {} })) };
+      _grensCache.set(key, fc);
+      if (_grensCache.size > 30) _grensCache.delete(_grensCache.keys().next().value);
+    } catch { if (my === _grensReq) _grensStatus('Grens kon niet geladen worden'); return; }
+  }
+  if (my !== _grensReq || !_inShapeMode()) return;
+  _grensClear();
+  _grensLayer = L.geoJSON(fc, { interactive: false, pmIgnore: false, snapIgnore: false,
+    style: { color: _grensMode === 'wijk' ? '#7c3aed' : '#0f172a', weight: 2.5, opacity: .85, dashArray: '8 6', fill: false } }).addTo(map);
+  _grensLayer.eachLayer(l => { l.options.snapIgnore = false; });
+  _grensAttr = src.attr; try { map.attributionControl?.addAttribution(_grensAttr); } catch {}
+  _grensStatus(fc.features.length ? '' : 'Geen grens in dit stuk kaart');
+}
+function _grensSchedule(){ clearTimeout(_grensTimer); _grensTimer = setTimeout(_grensLoad, 400); }
+function _grensStatus(t){ const s = _grensBar?.querySelector('.hz-grens-st'); if (s) { s.textContent = t || ''; s.style.display = t ? '' : 'none'; } }
+function _grensShow(on){
+  if (!on) { _grensClear(); _grensBar?.remove(); _grensBar = null; map.off('moveend', _grensSchedule); return; }
+  if (!_grensBar) {
+    _grensBar = document.createElement('div'); _grensBar.className = 'hz-grens-bar'; _grensBar.setAttribute('role', 'group'); _grensBar.setAttribute('aria-label', 'Grens tonen');
+    const lbl = document.createElement('span'); lbl.className = 'hz-grens-l'; lbl.textContent = 'Grens:'; _grensBar.appendChild(lbl);
+    [['uit', 'Uit'], ['gemeente', 'Gemeente'], ['wijk', 'Wijken']].forEach(([k, t]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.k = k;
+      b.setAttribute('aria-pressed', String(_grensMode === k));
+      b.addEventListener('click', () => {
+        _grensMode = k; try { localStorage.setItem(GRENS_KEY, k); } catch {}
+        _grensBar.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.k === k)));
+        _grensLoad();
+      });
+      _grensBar.appendChild(b);
+    });
+    const st = document.createElement('span'); st.className = 'hz-grens-st'; st.style.display = 'none'; _grensBar.appendChild(st);
+    document.body.appendChild(_grensBar);
+  }
+  map.off('moveend', _grensSchedule); map.on('moveend', _grensSchedule);
+  _grensLoad();
+}
+
+function _setShapeMode(on){ document.body.classList.toggle('hz-shape-mode', !!on); try { _grensShow(!!on); } catch {} } // Fix 375: + grens
 let _drawPending = {};      // Fix 322: naam/kleur gekozen tijdens tekenen (vorm bestaat nog niet)
 let _editPropsSaved = false; // Fix 322: kenmerken tussentijds opgeslagen → bij Stop de teruggezette vorm ook opslaan
 const POLY_COLORS = ['#0aa879', '#2563eb', '#f59e0b', '#dc2626', '#7c3aed', '#db2777', '#0891b2', '#475569'];
