@@ -1,4 +1,4 @@
-// admin.js — Fix 358
+// admin.js — Fix 374
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -1910,6 +1910,30 @@ function _distM(a, b) {
   const x = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(x));
 }
+// Fix 374: oud veld 'sender' (zenderactie bij de lokpot, sinds Fix 362 vervallen) uit alle meldingen wissen
+async function _cleanSenderField() {
+  const out = document.getElementById('sender-clean-result'), btn = document.getElementById('sender-clean');
+  if (_adminRole !== 'admin' || !out || !btn) return;
+  const say = (t) => out.replaceChildren(document.createTextNode(t));
+  btn.disabled = true; say('Bezig met zoeken…');
+  try {
+    const curY = new Date().getFullYear();
+    const zones = [...new Set(KNOWN_ZONES.map(_zNorm))];
+    const hits = [];
+    for (let y = 2020; y <= curY + 1; y++) for (const z of zones) {
+      let docs = [];
+      try { docs = (await getDocs(collection(db, 'maps', String(y), z, 'data', 'markers'))).docs; } catch { continue; }
+      docs.forEach(d => { if ('sender' in d.data()) hits.push(d); });
+    }
+    if (!hits.length) { say('✅ Er staat nergens meer een oud veld zenderactie.'); return; }
+    if (!confirm(hits.length + ' melding(en) hebben nog het oude veld zenderactie. Wissen?')) { say(hits.length + ' gevonden, niet gewist.'); return; }
+    let k = 0;
+    for (const d of hits) { try { await setDoc(d.ref, { sender: deleteField() }, { merge: true }); k++; } catch {} }
+    say('✅ ' + k + ' van ' + hits.length + ' opgeruimd.');
+  } catch { say('Opruimen mislukt.'); }
+  finally { btn.disabled = false; }
+}
+
 async function _scanNestPairs() {
   const out = document.getElementById('nest-scan-result');
   const btn = document.getElementById('nest-scan');
@@ -2030,6 +2054,12 @@ function openOverzichtTab() {
         <div style="font-size:12px;color:#64748b;margin-bottom:8px">Oude losse 'Nest geruimd'-meldingen naast een nest worden één melding: het nest krijgt de gegevens van de ruiming.</div>
         <button id="nest-scan" style="padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;cursor:pointer">Controleren</button>
         <div id="nest-scan-result" style="font-size:12px;margin-top:8px;color:#334155"></div>
+      </div>
+      <div style="margin-top:10px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc">
+        <div style="font-size:13px;font-weight:600;color:#1e293b;margin-bottom:4px">📡 Oud veld zenderactie opruimen</div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:8px">Zenderactie staat sinds Fix 362 op de zichtlijn. Dit wist het oude veld bij lokpotten.</div>
+        <button id="sender-clean" style="padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;cursor:pointer">Controleren en wissen</button>
+        <div id="sender-clean-result" style="font-size:12px;margin-top:8px;color:#334155"></div>
       </div>` : ''}
     </div>`;
   body.querySelector('#photo-scan')?.addEventListener('click', _scanOrphanPhotos); // Fix 312
@@ -2037,6 +2067,7 @@ function openOverzichtTab() {
   body.querySelector('#pot-scan')?.addEventListener('click', _scanPotFlags); // Fix 316
   body.querySelector('#sig-scan')?.addEventListener('click', _scanLooseSignals); // Fix 329
   body.querySelector('#nest-scan')?.addEventListener('click', _scanNestPairs); // Fix 353
+  body.querySelector('#sender-clean')?.addEventListener('click', _cleanSenderField); // Fix 374
   if (_beheerNieuw()) _appendAccountLinks(body); // Fix 313
 
   body.querySelectorAll('.adm-rpt-btn').forEach(btn => {

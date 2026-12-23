@@ -1,4 +1,4 @@
-// changelog.js — Fix 373 — HoornaarZoeken
+// changelog.js — Fix 375 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,16 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 375', date: '2026-12-23',
+    category: 'Gebieden',
+    text: 'Bij tekenen of bewerken van een deelgebied kun je de gemeentegrens (Kadaster) of de wijkgrenzen (CBS) tonen; hoekpunten klikken vast op de grens'
+  },
+  {
+    version: 'Fix 374', date: '2026-12-23',
+    category: 'Beheer',
+    text: 'Het oude veld zenderactie bij de lokpot is uit de app gehaald; de admin kan het in Beheer › Overzicht ook uit de opgeslagen meldingen wissen'
+  },
   {
     version: 'Fix 373', date: '2026-12-23',
     category: 'Gebieden',

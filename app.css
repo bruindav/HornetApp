@@ -416,3 +416,11 @@ body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middl
 .marker-icon::after { content: ''; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; }
 .marker-icon-middle::after { width: 26px; height: 26px; margin: -13px 0 0 -13px; }
 .marker-icon, .marker-icon-middle, .marker-icon.leaflet-pm-draggable { cursor: pointer !important; } /* Fix 373: wijzend handje, zoals Dave gewend is */
+
+/* Fix 375: keuze grens tonen tijdens tekenen/bewerken van een deelgebied */
+.hz-grens-bar { position: fixed; right: 12px; bottom: 74px; z-index: 1200; display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+  background: rgba(255,255,255,.96); border: 1px solid #cbd5e1; border-radius: 12px; padding: 6px 8px; box-shadow: 0 4px 14px rgba(0,0,0,.18); font-size: 13px; max-width: calc(100vw - 24px); }
+.hz-grens-bar .hz-grens-l { font-weight: 700; color: #334155; margin-right: 2px; }
+.hz-grens-bar button { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-weight: 600; cursor: pointer; pointer-events: auto; }
+.hz-grens-bar button[aria-pressed="true"] { background: #0f172a; border-color: #0f172a; color: #fff; }
+.hz-grens-bar .hz-grens-st { flex-basis: 100%; font-size: 11px; color: #64748b; }

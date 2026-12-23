@@ -1,4 +1,4 @@
-// app-core.js — Fix 371
+// app-core.js — Fix 375
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -2406,16 +2406,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
   const onlyH = document.querySelector('.only-hoornaar');
   if(onlyH) onlyH.style.display = (type==='hoornaar' ? 'grid' : 'none');
   if(type==='hoornaar' && pmAmount2) pmAmount2.value = (init.aantal!=null ? init.aantal : '');
-  // Zenderactie — alleen bij lokpot
-  const pmSenderRow = document.getElementById('pm-sender-row');
-  if(pmSenderRow) pmSenderRow.style.display = 'none'; // Fix 362: zenderactie hoort bij de zichtlijn (gemerkte hoornaar), niet bij de pot
-  if(type==='lokpot'){
-    const senderVal = init.sender || 'nee';
-    const jaEl = document.getElementById('pm-sender-ja');
-    const neeEl = document.getElementById('pm-sender-nee');
-    if(jaEl) jaEl.checked = (senderVal === 'ja');
-    if(neeEl) neeEl.checked = (senderVal !== 'ja');
-  }
+  // Fix 374: oud veld 'zenderactie' bij de lokpot verwijderd (hoort bij de zichtlijn)
   // Nesttype — alleen bij nest
   const pmNesttypeRow = document.getElementById('pm-nesttype-row');
   const _isNestish = (type==='nest' || type==='nest_geruimd'); // Fix 359: nesttype ook zichtbaar bij geruimd (ingeklapt)
@@ -2515,7 +2506,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
   const ro = readOnly || !onSave;
   const fields = ['pm-date','pm-by','pm-amount','pm-note','pm-nesttype','pm-ruimer','pm-methode','pm-valtype','pm-koninginnen','pm-photo-input'];
   fields.forEach(id=>{ const el=document.getElementById(id); if(el){ el.disabled=ro; el.style.opacity=ro?'0.7':''; } });
-  ['pm-sender-ja','pm-sender-nee','pm-succes-ja','pm-succes-nee'].forEach(id=>{ const el=document.getElementById(id); if(el) el.disabled=ro; });
+  ['pm-succes-ja','pm-succes-nee'].forEach(id=>{ const el=document.getElementById(id); if(el) el.disabled=ro; });
   if (pmPhotoRemove) pmPhotoRemove.style.display = (ro || !init.photoUrl) ? 'none' : 'inline-block';
   // Fix 321: alleen-lezen → lege velden en foto-knoppen weglaten
   const _pick = modalEl2.querySelector('.pm-photo-pick'); if (_pick) _pick.style.display = ro ? 'none' : '';
@@ -3067,7 +3058,6 @@ function applyPropsToMarker(marker, vals){
   if(vals.date) m.date=vals.date; else delete m.date;
   if(vals.by) m.by=vals.by; else delete m.by;
   if(vals.note!==undefined){ if(vals.note) m.note=vals.note; else delete m.note; }
-  if(vals.sender!==undefined){ m.sender=vals.sender; }
   if('photoUrl' in vals){
     if(vals.photoUrl){ m.photoUrl=vals.photoUrl; m.photoPath=vals.photoPath||null; }
     else { delete m.photoUrl; delete m.photoPath; }
@@ -3302,7 +3292,7 @@ function persistMarker(marker){
   const doc = {
     id:m.id, type:m.type, lat:ll.lat, lng:ll.lng,
     date:m.date||null, by:m.by||null, aantal:m.aantal!=null? m.aantal:null,
-    potId:m.potId||null, note:m.note||null, sender:m.sender||null,
+    potId:m.potId||null, note:m.note||null,
     nesttype:m.nesttype||null,
     ruimer:m.ruimer||null, methode:m.methode||null, succes:m.succes||null,
     ruimDate:m.ruimDate||null, // Fix 359
@@ -4568,7 +4558,77 @@ function _showSubareaToast(msg){
 // deelgebied tegelijk in bewerking; na Klaar of Stop verdwijnen de hoekpunt-bolletjes.
 let _editingPoly = null, _editingOrig = null;
 // Fix 322: tijdens tekenen/bewerken van een vorm staat de rest van de app uit (zie app.css .hz-shape-mode)
-function _setShapeMode(on){ document.body.classList.toggle('hz-shape-mode', !!on); }
+// ======================= Fix 375: gemeente- of wijkgrens bij het tekenen van een deelgebied =======================
+// Tijdens tekenen/bewerken van een vorm tonen we de grens van PDOK (Kadaster gemeentegrenzen of
+// CBS wijken). De lijnen zijn 'snappable', zodat hoekpunten op de grens vastklikken. Er gaan geen
+// persoonsgegevens naar PDOK: alleen het kaartgebied (bbox). Geometrie wordt als vorm getekend, nooit als HTML.
+const GRENS_SRC = {
+  gemeente: { url: 'https://api.pdok.nl/kadaster/brk-bestuurlijke-gebieden/ogc/v1/collections/gemeentegebied/items', limit: 30, attr: 'Gemeentegrenzen © Kadaster (PDOK)' },
+  wijk:     { url: 'https://api.pdok.nl/cbs/wijken-en-buurten-2025/ogc/v1/collections/wijken/items',             limit: 100, attr: 'Wijken © CBS (PDOK)' },
+};
+const GRENS_KEY = 'hornetapp_grens';
+let _grensMode = (() => { try { const v = localStorage.getItem(GRENS_KEY); return GRENS_SRC[v] || v === 'uit' ? v : 'gemeente'; } catch { return 'gemeente'; } })();
+let _grensLayer = null, _grensBar = null, _grensAttr = null, _grensReq = 0, _grensTimer = null;
+const _grensCache = new Map();
+function _grensClear(){
+  if (_grensLayer) { try { map.removeLayer(_grensLayer); } catch {} _grensLayer = null; }
+  if (_grensAttr) { try { map.attributionControl?.removeAttribution(_grensAttr); } catch {} _grensAttr = null; }
+}
+async function _grensLoad(){
+  if (!_inShapeMode() || !GRENS_SRC[_grensMode]) { _grensClear(); return; }
+  if (map.getZoom() < 11) { _grensClear(); _grensStatus('Zoom verder in om de grens te zien'); return; }
+  const src = GRENS_SRC[_grensMode];
+  const b = map.getBounds().pad(0.3);
+  const r = (x) => Math.round(x * 200) / 200; // ~500 m raster, zodat de cache vaak raakt
+  const bbox = [r(b.getWest()), r(b.getSouth()), r(b.getEast()), r(b.getNorth())].join(',');
+  const key = _grensMode + '|' + bbox;
+  const my = ++_grensReq;
+  let fc = _grensCache.get(key);
+  if (!fc) {
+    _grensStatus('Grens laden…');
+    try {
+      const u = new URL(src.url); u.searchParams.set('f', 'json'); u.searchParams.set('bbox', bbox); u.searchParams.set('limit', String(src.limit));
+      const res = await fetch(u.toString(), { headers: { Accept: 'application/geo+json' }, credentials: 'omit', referrerPolicy: 'no-referrer' });
+      if (!res.ok) throw new Error('http ' + res.status);
+      const j = await res.json();
+      fc = { type: 'FeatureCollection', features: (Array.isArray(j?.features) ? j.features : []).filter(f => f && f.geometry && /Polygon$/.test(f.geometry.type)).map(f => ({ type: 'Feature', geometry: f.geometry, properties: {} })) };
+      _grensCache.set(key, fc);
+      if (_grensCache.size > 30) _grensCache.delete(_grensCache.keys().next().value);
+    } catch { if (my === _grensReq) _grensStatus('Grens kon niet geladen worden'); return; }
+  }
+  if (my !== _grensReq || !_inShapeMode()) return;
+  _grensClear();
+  _grensLayer = L.geoJSON(fc, { interactive: false, pmIgnore: false, snapIgnore: false,
+    style: { color: _grensMode === 'wijk' ? '#7c3aed' : '#0f172a', weight: 2.5, opacity: .85, dashArray: '8 6', fill: false } }).addTo(map);
+  _grensLayer.eachLayer(l => { l.options.snapIgnore = false; });
+  _grensAttr = src.attr; try { map.attributionControl?.addAttribution(_grensAttr); } catch {}
+  _grensStatus(fc.features.length ? '' : 'Geen grens in dit stuk kaart');
+}
+function _grensSchedule(){ clearTimeout(_grensTimer); _grensTimer = setTimeout(_grensLoad, 400); }
+function _grensStatus(t){ const s = _grensBar?.querySelector('.hz-grens-st'); if (s) { s.textContent = t || ''; s.style.display = t ? '' : 'none'; } }
+function _grensShow(on){
+  if (!on) { _grensClear(); _grensBar?.remove(); _grensBar = null; map.off('moveend', _grensSchedule); return; }
+  if (!_grensBar) {
+    _grensBar = document.createElement('div'); _grensBar.className = 'hz-grens-bar'; _grensBar.setAttribute('role', 'group'); _grensBar.setAttribute('aria-label', 'Grens tonen');
+    const lbl = document.createElement('span'); lbl.className = 'hz-grens-l'; lbl.textContent = 'Grens:'; _grensBar.appendChild(lbl);
+    [['uit', 'Uit'], ['gemeente', 'Gemeente'], ['wijk', 'Wijken']].forEach(([k, t]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.k = k;
+      b.setAttribute('aria-pressed', String(_grensMode === k));
+      b.addEventListener('click', () => {
+        _grensMode = k; try { localStorage.setItem(GRENS_KEY, k); } catch {}
+        _grensBar.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.k === k)));
+        _grensLoad();
+      });
+      _grensBar.appendChild(b);
+    });
+    const st = document.createElement('span'); st.className = 'hz-grens-st'; st.style.display = 'none'; _grensBar.appendChild(st);
+    document.body.appendChild(_grensBar);
+  }
+  map.off('moveend', _grensSchedule); map.on('moveend', _grensSchedule);
+  _grensLoad();
+}
+
+function _setShapeMode(on){ document.body.classList.toggle('hz-shape-mode', !!on); try { _grensShow(!!on); } catch {} } // Fix 375: + grens
 let _drawPending = {};      // Fix 322: naam/kleur gekozen tijdens tekenen (vorm bestaat nog niet)
 let _editPropsSaved = false; // Fix 322: kenmerken tussentijds opgeslagen → bij Stop de teruggezette vorm ook opslaan
 const POLY_COLORS = ['#0aa879', '#2563eb', '#f59e0b', '#dc2626', '#7c3aed', '#db2777', '#0891b2', '#475569'];
@@ -5252,7 +5312,7 @@ function upsertMarkerFromCloud(doc){
       id: doc.id, type: doc.type, potId: doc.potId||null,
       date: doc.date||null, by: doc.by||null,
       aantal: doc.aantal!=null ? doc.aantal : null,
-      note: doc.note||'', sender: doc.sender||null,
+      note: doc.note||'',
       nesttype: doc.nesttype||null,
       ruimer: doc.ruimer||null, methode: doc.methode||null, succes: doc.succes||null,
       ruimDate: doc.ruimDate||null, ruimBy: doc.ruimBy||null, // Fix 353
@@ -5315,7 +5375,6 @@ function upsertMarkerFromCloud(doc){
     m._meta.by = doc.by||null;
     m._meta.aantal = (doc.aantal!=null ? doc.aantal : null);
     m._meta.note = doc.note||'';
-    m._meta.sender = doc.sender||null;
     m._meta.nesttype = doc.nesttype||null;
     m._meta.ruimer = doc.ruimer||null;
     m._meta.methode = doc.methode||null;
