@@ -1,4 +1,4 @@
-// changelog.js — Fix 371 — HoornaarZoeken
+// changelog.js — Fix 372 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 372', date: '2026-12-23',
+    category: 'Gebieden',
+    text: 'Bolletjes van een deelgebied zijn met de muis makkelijker te pakken: een grotere (onzichtbare) raakrand en een grijphandje'
+  },
   {
     version: 'Fix 371', date: '2026-12-22',
     category: 'Help',

@@ -410,3 +410,10 @@ body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middl
 #prop-modal .pm-head { display: flex; align-items: flex-start; gap: 8px; }
 #prop-modal .pm-head .pm-head-t { flex: 1; min-width: 0; }
 #pm-help { width: 30px; height: 30px; border-radius: 50%; border: 1px solid #cbd5e1; background: #fff; color: #0aa879; font-weight: 800; font-size: 15px; line-height: 1; cursor: pointer; flex: none; }
+
+/* Fix 372: bolletjes van een deelgebied makkelijker te pakken met de muis — een onzichtbare,
+   grotere raakrand rond elk hoekpunt (en tussenpunt), zonder dat het bolletje groter wordt */
+.marker-icon::after { content: ''; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; }
+.marker-icon-middle::after { width: 26px; height: 26px; margin: -13px 0 0 -13px; }
+.marker-icon, .marker-icon-middle { cursor: grab !important; }
+.marker-icon:active, .marker-icon-middle:active { cursor: grabbing !important; }
