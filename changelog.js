@@ -1,4 +1,4 @@
-// changelog.js — Fix 372 — HoornaarZoeken
+// changelog.js — Fix 373 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 373', date: '2026-12-23',
+    category: 'Gebieden',
+    text: 'Boven een bolletje van een deelgebied verschijnt weer het wijzende handje (nu al op de grotere raakrand)'
+  },
   {
     version: 'Fix 372', date: '2026-12-23',
     category: 'Gebieden',

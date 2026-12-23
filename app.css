@@ -415,5 +415,4 @@ body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middl
    grotere raakrand rond elk hoekpunt (en tussenpunt), zonder dat het bolletje groter wordt */
 .marker-icon::after { content: ''; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; }
 .marker-icon-middle::after { width: 26px; height: 26px; margin: -13px 0 0 -13px; }
-.marker-icon, .marker-icon-middle { cursor: grab !important; }
-.marker-icon:active, .marker-icon-middle:active { cursor: grabbing !important; }
+.marker-icon, .marker-icon-middle, .marker-icon.leaflet-pm-draggable { cursor: pointer !important; } /* Fix 373: wijzend handje, zoals Dave gewend is */
