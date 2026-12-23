@@ -1,4 +1,4 @@
-// app-core.js — Fix 375
+// app-core.js — Fix 376
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -4598,11 +4598,44 @@ async function _grensLoad(){
   }
   if (my !== _grensReq || !_inShapeMode()) return;
   _grensClear();
-  _grensLayer = L.geoJSON(fc, { interactive: false, pmIgnore: false, snapIgnore: false,
-    style: { color: _grensMode === 'wijk' ? '#7c3aed' : '#0f172a', weight: 2.5, opacity: .85, dashArray: '8 6', fill: false } }).addTo(map);
-  _grensLayer.eachLayer(l => { l.options.snapIgnore = false; });
+  const lines = _grensLines(fc, map.getBounds().pad(0.3));
+  const col = _grensMode === 'wijk' ? '#7c3aed' : '#0f172a';
+  _grensLayer = L.layerGroup(lines.map(ll => L.polyline(ll, { interactive: false, pmIgnore: false, snapIgnore: false, color: col, weight: 2.5, opacity: .85, dashArray: '8 6' }))).addTo(map);
   _grensAttr = src.attr; try { map.attributionControl?.addAttribution(_grensAttr); } catch {}
   _grensStatus(fc.features.length ? '' : 'Geen grens in dit stuk kaart');
+}
+// Fix 376: de keuze staat in het blokje bovenin (zo bedekt hij Klaar/Stop en de bolletjes niet)
+function _grensPlace(){
+  if (!_grensBar) return;
+  const top = document.getElementById('hz-poly-top');
+  if (top) { _grensBar.classList.add('hz-in-top'); if (_grensBar.parentElement !== top) top.appendChild(_grensBar); }
+  else { _grensBar.classList.remove('hz-in-top'); if (_grensBar.parentElement !== document.body) document.body.appendChild(_grensBar); }
+}
+// Fix 376: grenzen vereenvoudigen (± 3 m) en alleen het stuk in beeld houden — anders is vastklikken
+// op een telefoon traag (duizenden punten) en lijkt de app vast te lopen
+function _grensLines(fc, bounds){
+  const Z = 17, TOL = 1; // 1 px op zoom 17 ≈ 1 m; met Douglas-Peucker blijft de vorm exact genoeg
+  const pb = L.bounds(map.project(bounds.getSouthWest(), Z), map.project(bounds.getNorthEast(), Z));
+  const out = [];
+  const addRing = (ring) => {
+    if (!Array.isArray(ring) || ring.length < 2) return;
+    const pts = ring.map(c => map.project(L.latLng(c[1], c[0]), Z));
+    // knip in stukken die in beeld liggen
+    let cur = [];
+    const flush = () => { if (cur.length >= 2) out.push(L.LineUtil.simplify(cur, TOL).map(q => map.unproject(q, Z))); cur = []; };
+    for (let i = 0; i < pts.length; i++) {
+      const inside = pb.contains(pts[i]) || (i > 0 && pb.intersects(L.bounds(pts[i - 1], pts[i])));
+      if (inside) { if (!cur.length && i > 0) cur.push(pts[i - 1]); cur.push(pts[i]); }
+      else { if (cur.length) cur.push(pts[i]); flush(); }
+    }
+    flush();
+  };
+  (fc.features || []).forEach(f => {
+    const g = f.geometry;
+    if (g.type === 'Polygon') g.coordinates.forEach(addRing);
+    else if (g.type === 'MultiPolygon') g.coordinates.forEach(poly => poly.forEach(addRing));
+  });
+  return out;
 }
 function _grensSchedule(){ clearTimeout(_grensTimer); _grensTimer = setTimeout(_grensLoad, 400); }
 function _grensStatus(t){ const s = _grensBar?.querySelector('.hz-grens-st'); if (s) { s.textContent = t || ''; s.style.display = t ? '' : 'none'; } }
@@ -4624,6 +4657,7 @@ function _grensShow(on){
     const st = document.createElement('span'); st.className = 'hz-grens-st'; st.style.display = 'none'; _grensBar.appendChild(st);
     document.body.appendChild(_grensBar);
   }
+  _grensPlace();
   map.off('moveend', _grensSchedule); map.on('moveend', _grensSchedule);
   _grensLoad();
 }
@@ -4699,6 +4733,7 @@ function _showPolyTop(layer, workingLayer){
     bar.appendChild(acts);
   }
   document.body.appendChild(bar);
+  _grensPlace(); // Fix 376: grenskeuze in het blokje bovenin
 }
 function _hidePolyTop(){ document.getElementById('hz-poly-top')?.remove(); }
 function _updatePolyTopCoord(layer, el){

@@ -424,3 +424,7 @@ body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middl
 .hz-grens-bar button { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-weight: 600; cursor: pointer; pointer-events: auto; }
 .hz-grens-bar button[aria-pressed="true"] { background: #0f172a; border-color: #0f172a; color: #fff; }
 .hz-grens-bar .hz-grens-st { flex-basis: 100%; font-size: 11px; color: #64748b; }
+
+/* Fix 376: grenskeuze als regel in het blokje bovenin */
+#hz-poly-top .hz-grens-bar.hz-in-top { position: static; box-shadow: none; border: 0; border-top: 1px solid #e2e8f0; border-radius: 0; padding: 8px 2px 0; background: transparent; max-width: none; }
+#hz-poly-top .hz-grens-bar.hz-in-top button { height: 34px; }

@@ -1,4 +1,4 @@
-// changelog.js — Fix 375 — HoornaarZoeken
+// changelog.js — Fix 376 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 376', date: '2026-12-23',
+    category: 'Gebieden',
+    text: 'Grens bij tekenen: de keuze staat nu in het blokje bovenin (bedekt Klaar en de bolletjes niet meer) en de grenslijnen zijn vereenvoudigd, zodat tekenen en vastklikken vlot blijft'
+  },
   {
     version: 'Fix 375', date: '2026-12-23',
     category: 'Gebieden',
