@@ -1,4 +1,4 @@
-// changelog.js — Fix 376 — HoornaarZoeken
+// changelog.js — Fix 377 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 377', date: '2026-12-23',
+    category: 'Gebieden',
+    text: 'Gemeente- of wijkgrens zet je nu aan in het filter (🗺️ Grens tonen). De grens blijft dan zichtbaar op de kaart, en bij tekenen van een deelgebied klikken de punten erop vast'
+  },
   {
     version: 'Fix 376', date: '2026-12-23',
     category: 'Gebieden',

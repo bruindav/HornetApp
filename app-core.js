@@ -1,4 +1,4 @@
-// app-core.js — Fix 376
+// app-core.js — Fix 377
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -1522,6 +1522,7 @@ function initUIBindings(){
       .forEach(id => { const el = $(id); if(el) el.checked = true; });
     const sl = $('f_period_slider'); if(sl){ sl.value='0'; updatePeriodLabel(0); }
     const fo = $('f_poly_outline'); if(fo) fo.checked = false;
+    if (_grensMode !== 'uit') _setGrensMode('uit'); // Fix 377
     applyFilters();
   });
   // Slider: live label bijwerken bij schuiven
@@ -2641,6 +2642,11 @@ function openFilterModal(){
             <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_show_lines" checked/> 🧭 Zichtlijnen tonen</label>
             <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fm_show_polygons" checked/> ▭ Polygonen tonen</label>
             <label id="fm_poly_outline_row" style="display:flex;align-items:center;gap:8px;margin-left:28px;font-size:13px;color:#475569"><input type="checkbox" id="fm_poly_outline"/> Alleen de omtrek (geen vulkleur)</label>
+            <label style="display:flex;align-items:center;gap:8px">🗺️ Grens tonen
+              <select id="fm_grens" style="margin-left:auto;padding:5px 8px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;background:#fff">
+                <option value="uit">Uit</option><option value="gemeente">Gemeente</option><option value="wijk">Wijken</option>
+              </select></label>
+            <div style="font-size:10px;color:#94a3b8;margin-top:-4px">Bij tekenen van een deelgebied klikken de punten op de grens vast. Vanaf ingezoomd niveau.</div>
           </div>
 
           <button id="fm_tracking_mode_btn" type="button" style="margin-top:6px;width:100%;padding:9px 12px;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px">
@@ -2693,6 +2699,7 @@ function openFilterModal(){
       });
       const dstSlider=$('f_period_slider'); if(dstSlider){ dstSlider.value=sl.value; updatePeriodLabel(+sl.value); }
       const dstOutline=$('f_poly_outline'); if(dstOutline) dstOutline.checked=modal.querySelector('#fm_poly_outline').checked;
+      const gr = modal.querySelector('#fm_grens')?.value; if (gr && gr !== _grensMode) _setGrensMode(gr); // Fix 377
 
       applyFilters();
       refreshZoomVisibility();
@@ -2720,6 +2727,7 @@ function openFilterModal(){
   _syncOutlineRow();
   const fo=$('f_poly_outline'); const fmFo=modal.querySelector('#fm_poly_outline');
   if(fo && fmFo) fmFo.checked=fo.checked;
+  const fg = modal.querySelector('#fm_grens'); if (fg) fg.value = _grensMode; // Fix 377
   _updateTrackingModeButton(); // knop-uiterlijk in het (net gemaakte of hergebruikte) modal bijwerken
   modal.style.display='flex';
 }
@@ -4566,16 +4574,19 @@ const GRENS_SRC = {
   gemeente: { url: 'https://api.pdok.nl/kadaster/brk-bestuurlijke-gebieden/ogc/v1/collections/gemeentegebied/items', limit: 30, attr: 'Gemeentegrenzen © Kadaster (PDOK)' },
   wijk:     { url: 'https://api.pdok.nl/cbs/wijken-en-buurten-2025/ogc/v1/collections/wijken/items',             limit: 100, attr: 'Wijken © CBS (PDOK)' },
 };
-const GRENS_KEY = 'hornetapp_grens';
-let _grensMode = (() => { try { const v = localStorage.getItem(GRENS_KEY); return GRENS_SRC[v] || v === 'uit' ? v : 'gemeente'; } catch { return 'gemeente'; } })();
-let _grensLayer = null, _grensBar = null, _grensAttr = null, _grensReq = 0, _grensTimer = null;
+// Fix 377: aan/uit via het filter (altijd zichtbaar als hij aan staat); standaard uit
+const GRENS_KEY = 'hornetapp_grens_filter';
+let _grensMode = (() => { try { const v = localStorage.getItem(GRENS_KEY); return GRENS_SRC[v] ? v : 'uit'; } catch { return 'uit'; } })();
+function _setGrensMode(k){ _grensMode = GRENS_SRC[k] ? k : 'uit'; try { localStorage.setItem(GRENS_KEY, _grensMode); } catch {} _grensLoad(); }
+function _grensInit(){ map.off('moveend', _grensSchedule); map.on('moveend', _grensSchedule); _grensLoad(); }
+let _grensLayer = null, _grensAttr = null, _grensReq = 0, _grensTimer = null;
 const _grensCache = new Map();
 function _grensClear(){
   if (_grensLayer) { try { map.removeLayer(_grensLayer); } catch {} _grensLayer = null; }
   if (_grensAttr) { try { map.attributionControl?.removeAttribution(_grensAttr); } catch {} _grensAttr = null; }
 }
 async function _grensLoad(){
-  if (!_inShapeMode() || !GRENS_SRC[_grensMode]) { _grensClear(); return; }
+  if (!GRENS_SRC[_grensMode]) { _grensClear(); return; }
   if (map.getZoom() < 11) { _grensClear(); _grensStatus('Zoom verder in om de grens te zien'); return; }
   const src = GRENS_SRC[_grensMode];
   const b = map.getBounds().pad(0.3);
@@ -4596,20 +4607,13 @@ async function _grensLoad(){
       if (_grensCache.size > 30) _grensCache.delete(_grensCache.keys().next().value);
     } catch { if (my === _grensReq) _grensStatus('Grens kon niet geladen worden'); return; }
   }
-  if (my !== _grensReq || !_inShapeMode()) return;
+  if (my !== _grensReq || !GRENS_SRC[_grensMode]) return;
   _grensClear();
   const lines = _grensLines(fc, map.getBounds().pad(0.3));
   const col = _grensMode === 'wijk' ? '#7c3aed' : '#0f172a';
   _grensLayer = L.layerGroup(lines.map(ll => L.polyline(ll, { interactive: false, pmIgnore: false, snapIgnore: false, color: col, weight: 2.5, opacity: .85, dashArray: '8 6' }))).addTo(map);
   _grensAttr = src.attr; try { map.attributionControl?.addAttribution(_grensAttr); } catch {}
   _grensStatus(fc.features.length ? '' : 'Geen grens in dit stuk kaart');
-}
-// Fix 376: de keuze staat in het blokje bovenin (zo bedekt hij Klaar/Stop en de bolletjes niet)
-function _grensPlace(){
-  if (!_grensBar) return;
-  const top = document.getElementById('hz-poly-top');
-  if (top) { _grensBar.classList.add('hz-in-top'); if (_grensBar.parentElement !== top) top.appendChild(_grensBar); }
-  else { _grensBar.classList.remove('hz-in-top'); if (_grensBar.parentElement !== document.body) document.body.appendChild(_grensBar); }
 }
 // Fix 376: grenzen vereenvoudigen (± 3 m) en alleen het stuk in beeld houden — anders is vastklikken
 // op een telefoon traag (duizenden punten) en lijkt de app vast te lopen
@@ -4638,31 +4642,9 @@ function _grensLines(fc, bounds){
   return out;
 }
 function _grensSchedule(){ clearTimeout(_grensTimer); _grensTimer = setTimeout(_grensLoad, 400); }
-function _grensStatus(t){ const s = _grensBar?.querySelector('.hz-grens-st'); if (s) { s.textContent = t || ''; s.style.display = t ? '' : 'none'; } }
-function _grensShow(on){
-  if (!on) { _grensClear(); _grensBar?.remove(); _grensBar = null; map.off('moveend', _grensSchedule); return; }
-  if (!_grensBar) {
-    _grensBar = document.createElement('div'); _grensBar.className = 'hz-grens-bar'; _grensBar.setAttribute('role', 'group'); _grensBar.setAttribute('aria-label', 'Grens tonen');
-    const lbl = document.createElement('span'); lbl.className = 'hz-grens-l'; lbl.textContent = 'Grens:'; _grensBar.appendChild(lbl);
-    [['uit', 'Uit'], ['gemeente', 'Gemeente'], ['wijk', 'Wijken']].forEach(([k, t]) => {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.k = k;
-      b.setAttribute('aria-pressed', String(_grensMode === k));
-      b.addEventListener('click', () => {
-        _grensMode = k; try { localStorage.setItem(GRENS_KEY, k); } catch {}
-        _grensBar.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.k === k)));
-        _grensLoad();
-      });
-      _grensBar.appendChild(b);
-    });
-    const st = document.createElement('span'); st.className = 'hz-grens-st'; st.style.display = 'none'; _grensBar.appendChild(st);
-    document.body.appendChild(_grensBar);
-  }
-  _grensPlace();
-  map.off('moveend', _grensSchedule); map.on('moveend', _grensSchedule);
-  _grensLoad();
-}
+function _grensStatus(){ /* Fix 377: geen aparte balk meer */ }
 
-function _setShapeMode(on){ document.body.classList.toggle('hz-shape-mode', !!on); try { _grensShow(!!on); } catch {} } // Fix 375: + grens
+function _setShapeMode(on){ document.body.classList.toggle('hz-shape-mode', !!on); } // Fix 377: grens staat nu in het filter
 let _drawPending = {};      // Fix 322: naam/kleur gekozen tijdens tekenen (vorm bestaat nog niet)
 let _editPropsSaved = false; // Fix 322: kenmerken tussentijds opgeslagen → bij Stop de teruggezette vorm ook opslaan
 const POLY_COLORS = ['#0aa879', '#2563eb', '#f59e0b', '#dc2626', '#7c3aed', '#db2777', '#0891b2', '#475569'];
@@ -4733,7 +4715,6 @@ function _showPolyTop(layer, workingLayer){
     bar.appendChild(acts);
   }
   document.body.appendChild(bar);
-  _grensPlace(); // Fix 376: grenskeuze in het blokje bovenin
 }
 function _hidePolyTop(){ document.getElementById('hz-poly-top')?.remove(); }
 function _updatePolyTopCoord(layer, el){
@@ -7204,6 +7185,7 @@ async function boot(){
   activateScope(saved.year, saved.group, /*reload=*/true);
   applyFilters();
   _startNewHighlights(); // Fix 351
+  try { _grensInit(); } catch {} // Fix 377
   // Roles doc controleren: aanmaken als pending bij eerste login, daarna displayName + zones laden
   _initUserRole();
   _loadZoneManagers();
