@@ -1,4 +1,4 @@
-// app-core.js — Fix 371
+// app-core.js — Fix 374
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -2406,16 +2406,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
   const onlyH = document.querySelector('.only-hoornaar');
   if(onlyH) onlyH.style.display = (type==='hoornaar' ? 'grid' : 'none');
   if(type==='hoornaar' && pmAmount2) pmAmount2.value = (init.aantal!=null ? init.aantal : '');
-  // Zenderactie — alleen bij lokpot
-  const pmSenderRow = document.getElementById('pm-sender-row');
-  if(pmSenderRow) pmSenderRow.style.display = 'none'; // Fix 362: zenderactie hoort bij de zichtlijn (gemerkte hoornaar), niet bij de pot
-  if(type==='lokpot'){
-    const senderVal = init.sender || 'nee';
-    const jaEl = document.getElementById('pm-sender-ja');
-    const neeEl = document.getElementById('pm-sender-nee');
-    if(jaEl) jaEl.checked = (senderVal === 'ja');
-    if(neeEl) neeEl.checked = (senderVal !== 'ja');
-  }
+  // Fix 374: oud veld 'zenderactie' bij de lokpot verwijderd (hoort bij de zichtlijn)
   // Nesttype — alleen bij nest
   const pmNesttypeRow = document.getElementById('pm-nesttype-row');
   const _isNestish = (type==='nest' || type==='nest_geruimd'); // Fix 359: nesttype ook zichtbaar bij geruimd (ingeklapt)
@@ -2515,7 +2506,7 @@ function openPropModal({type, init={}, onSave, readOnly=false}){
   const ro = readOnly || !onSave;
   const fields = ['pm-date','pm-by','pm-amount','pm-note','pm-nesttype','pm-ruimer','pm-methode','pm-valtype','pm-koninginnen','pm-photo-input'];
   fields.forEach(id=>{ const el=document.getElementById(id); if(el){ el.disabled=ro; el.style.opacity=ro?'0.7':''; } });
-  ['pm-sender-ja','pm-sender-nee','pm-succes-ja','pm-succes-nee'].forEach(id=>{ const el=document.getElementById(id); if(el) el.disabled=ro; });
+  ['pm-succes-ja','pm-succes-nee'].forEach(id=>{ const el=document.getElementById(id); if(el) el.disabled=ro; });
   if (pmPhotoRemove) pmPhotoRemove.style.display = (ro || !init.photoUrl) ? 'none' : 'inline-block';
   // Fix 321: alleen-lezen → lege velden en foto-knoppen weglaten
   const _pick = modalEl2.querySelector('.pm-photo-pick'); if (_pick) _pick.style.display = ro ? 'none' : '';
@@ -3067,7 +3058,6 @@ function applyPropsToMarker(marker, vals){
   if(vals.date) m.date=vals.date; else delete m.date;
   if(vals.by) m.by=vals.by; else delete m.by;
   if(vals.note!==undefined){ if(vals.note) m.note=vals.note; else delete m.note; }
-  if(vals.sender!==undefined){ m.sender=vals.sender; }
   if('photoUrl' in vals){
     if(vals.photoUrl){ m.photoUrl=vals.photoUrl; m.photoPath=vals.photoPath||null; }
     else { delete m.photoUrl; delete m.photoPath; }
@@ -3302,7 +3292,7 @@ function persistMarker(marker){
   const doc = {
     id:m.id, type:m.type, lat:ll.lat, lng:ll.lng,
     date:m.date||null, by:m.by||null, aantal:m.aantal!=null? m.aantal:null,
-    potId:m.potId||null, note:m.note||null, sender:m.sender||null,
+    potId:m.potId||null, note:m.note||null,
     nesttype:m.nesttype||null,
     ruimer:m.ruimer||null, methode:m.methode||null, succes:m.succes||null,
     ruimDate:m.ruimDate||null, // Fix 359
@@ -5252,7 +5242,7 @@ function upsertMarkerFromCloud(doc){
       id: doc.id, type: doc.type, potId: doc.potId||null,
       date: doc.date||null, by: doc.by||null,
       aantal: doc.aantal!=null ? doc.aantal : null,
-      note: doc.note||'', sender: doc.sender||null,
+      note: doc.note||'',
       nesttype: doc.nesttype||null,
       ruimer: doc.ruimer||null, methode: doc.methode||null, succes: doc.succes||null,
       ruimDate: doc.ruimDate||null, ruimBy: doc.ruimBy||null, // Fix 353
@@ -5315,7 +5305,6 @@ function upsertMarkerFromCloud(doc){
     m._meta.by = doc.by||null;
     m._meta.aantal = (doc.aantal!=null ? doc.aantal : null);
     m._meta.note = doc.note||'';
-    m._meta.sender = doc.sender||null;
     m._meta.nesttype = doc.nesttype||null;
     m._meta.ruimer = doc.ruimer||null;
     m._meta.methode = doc.methode||null;
