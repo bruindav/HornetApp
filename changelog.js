@@ -1,4 +1,4 @@
-// changelog.js — Fix 378 — HoornaarZoeken
+// changelog.js — Fix 379 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 379', date: '2026-12-24',
+    category: 'Gebieden',
+    text: 'Deelgebieden samenvoegen: lang indrukken op een deelgebied › Samenvoegen met… en kies de buren. Naam, kleur en coördinator blijven, vrijwilligers worden samengevoegd'
+  },
   {
     version: 'Fix 378', date: '2026-12-24',
     category: 'Gebieden',
