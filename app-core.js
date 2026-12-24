@@ -1,4 +1,4 @@
-// app-core.js — Fix 381
+// app-core.js — Fix 382
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -4673,7 +4673,18 @@ function _showPolyTop(layer, workingLayer){
   const colBtn = document.createElement('button'); colBtn.type = 'button'; colBtn.className = 'hz-pt-col'; colBtn.title = 'Kleur kiezen'; colBtn.setAttribute('aria-label', 'Kleur kiezen');
   const paintBtn = () => { colBtn.style.background = safeColor(props.color, '#0aa879'); };
   paintBtn();
-  row1.append(name, colBtn);
+  // Fix 382: kaartje inklappen om vrij te kunnen tekenen
+  const fold = document.createElement('button'); fold.type = 'button'; fold.className = 'hz-pt-fold'; fold.textContent = '▴';
+  fold.title = 'Inklappen'; fold.setAttribute('aria-label', 'Kaartje inklappen');
+  row1.append(name, colBtn, fold);
+  const pill = document.createElement('button'); pill.type = 'button'; pill.className = 'hz-pt-pill'; pill.setAttribute('aria-label', 'Kaartje uitklappen');
+  const setPill = () => { pill.textContent = '▾ ' + (name.value.trim() || (layer ? 'Deelgebied' : 'Nieuw deelgebied')); };
+  setPill(); name.addEventListener('input', setPill);
+  const setFold = (on) => { bar.classList.toggle('hz-pt-collapsed', on); try { localStorage.setItem('hornetapp_pt_collapsed', on ? '1' : '0'); } catch {} };
+  fold.addEventListener('click', () => setFold(true));
+  pill.addEventListener('click', () => setFold(false));
+  bar.appendChild(pill);
+  try { if (localStorage.getItem('hornetapp_pt_collapsed') === '1') bar.classList.add('hz-pt-collapsed'); } catch {}
   // kleurenrij
   const dots = document.createElement('div'); dots.className = 'hz-pt-dots'; dots.hidden = true;
   const setColor = (c) => {
@@ -4704,6 +4715,12 @@ function _showPolyTop(layer, workingLayer){
     bar.appendChild(ci); _updatePolyTopCoord(layer, ci);
     mk('🧭', 'Coördinator', () => _linkCoordinator(layer));
     mk('📋', 'Kopie jaar', () => _copyPolygonToYear(layer));
+    // Fix 382: samenvoegen vanuit het bewerk-kaartje, met eerst de vraag om een backup
+    mk('🔗', 'Samenvoegen', () => {
+      if (confirm('Wil je eerst een backup van alle deelgebieden downloaden? (aanbevolen — samenvoegen kun je niet ongedaan maken)')) _polyioExport();
+      _endPolyEdit(true);
+      _openPolyMerge(layer);
+    });
     mk('🗑️', 'Verwijderen', () => {
       const lbl = layer._props?.label ? `'${layer._props.label}'` : 'dit deelgebied';
       if (!confirm(`Weet je zeker dat je ${lbl} wilt verwijderen?`)) return;
@@ -5095,8 +5112,6 @@ function openUnifiedContextMenu(opts){
     if(canEdit()){
       html += `<h4>Deelgebied${_pName}${_mgrTxt}</h4>${_coordTxt}
     <button data-act="poly_edit">✏️ Deelgebied bewerken</button>
-    <button data-act="poly_merge">🔗 Samenvoegen met…</button>
-    <button data-act="poly_io">🗂️ Backup en import van deelgebieden…</button>
     <hr/>`; // Fix 322: naam, kleur, koppelen, kopiëren en verwijderen zitten in de bewerk-balk
     } else {
       html += `<h4>Deelgebied${_pName}${_mgrTxt}</h4>${_coordTxt}<hr/>`; // Fix 352: vrijwilligers koppelen via Beheer › Gebruikers
