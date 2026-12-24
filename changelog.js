@@ -1,4 +1,4 @@
-// changelog.js — Fix 381 — HoornaarZoeken
+// changelog.js — Fix 382 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 382', date: '2026-12-24',
+    category: 'Gebieden',
+    text: 'Menu van een deelgebied is korter: Samenvoegen zit nu in het bewerk-kaartje (met eerst de vraag om een backup), backup en import in Beheer. Het bewerk-kaartje kun je inklappen (▴) om vrij te tekenen'
+  },
   {
     version: 'Fix 381', date: '2026-12-24',
     category: 'Gebieden',

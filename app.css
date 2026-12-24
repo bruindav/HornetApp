@@ -428,3 +428,12 @@ body.hz-shape-mode .leaflet-marker-icon:not(.marker-icon):not(.marker-icon-middl
 /* Fix 376: grenskeuze als regel in het blokje bovenin */
 #hz-poly-top .hz-grens-bar.hz-in-top { position: static; box-shadow: none; border: 0; border-top: 1px solid #e2e8f0; border-radius: 0; padding: 8px 2px 0; background: transparent; max-width: none; }
 #hz-poly-top .hz-grens-bar.hz-in-top button { height: 34px; }
+
+/* Fix 382: bewerk-kaartje inklappen */
+#hz-poly-top .hz-pt-fold { width: 36px; height: 36px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; color: #475569; font-size: 16px; cursor: pointer; flex: none; }
+#hz-poly-top .hz-pt-pill { display: none; height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; font-weight: 700; font-size: 14px; cursor: pointer; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#hz-poly-top.hz-pt-collapsed { right: auto; padding: 6px; background: rgba(255,255,255,.95); }
+#hz-poly-top.hz-pt-collapsed > *:not(.hz-pt-pill):not(#hz-poly-bar) { display: none !important; }
+#hz-poly-top.hz-pt-collapsed .hz-pt-pill { display: block; }
+#hz-poly-top.hz-pt-collapsed #hz-poly-bar.hz-in-top { border-top: 0; padding-top: 4px; }
+#hz-poly-top.hz-pt-collapsed #hz-poly-bar.hz-in-top .hz-poly-hint { display: none; }
