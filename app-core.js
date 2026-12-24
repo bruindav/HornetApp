@@ -1,4 +1,4 @@
-// app-core.js — Fix 378
+// app-core.js — Fix 379
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -4976,6 +4976,98 @@ function _openPolyImportPreview(items, bron, own){
 }
 window.__hzPolyIO = () => _openPolyIO();
 
+// ======================= Fix 379: deelgebieden samenvoegen =======================
+// De rekenbibliotheek (polygon-clipping, MIT) staat lokaal in /vendor en wordt pas geladen als je samenvoegt.
+let _pcLoad = null;
+function _loadPolygonClipping(){
+  if (window.polygonClipping) return Promise.resolve(window.polygonClipping);
+  if (!_pcLoad) _pcLoad = new Promise((ok, no) => {
+    const s = document.createElement('script'); s.src = './vendor/polygon-clipping.umd.min.js?v=1'; s.async = true;
+    s.onload = () => window.polygonClipping ? ok(window.polygonClipping) : no(new Error('niet geladen'));
+    s.onerror = () => { _pcLoad = null; no(new Error('niet geladen')); };
+    document.head.appendChild(s);
+  });
+  return _pcLoad;
+}
+function _ringLL(layer){ return layer.getLatLngs().flat(3).map(p => L.latLng(p.lat, p.lng)); }
+// punten van B die binnen 5 m van de rand van A liggen, op die rand leggen (dicht kleine kieren door vereenvoudiging)
+function _snapRingTo(ring, targets, maxM){
+  const Z = 18, mpp = (lat) => 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, Z);
+  const segs = [];
+  targets.forEach(t => { const tp = t.map(p => map.project(p, Z)); for (let i = 0; i < tp.length; i++) segs.push([tp[i], tp[(i + 1) % tp.length]]); });
+  return ring.map(p => {
+    if (targets.some(t => pointInPolygon(p.lat, p.lng, t))) return p; // ligt al binnen een buur: overlapt al
+    const q = map.project(p, Z), lim = maxM / mpp(p.lat);
+    let best = null, bd = lim;
+    for (const [a, b] of segs) { const c = L.LineUtil.closestPointOnSegment(q, a, b), d = q.distanceTo(c); if (d < bd) { bd = d; best = c; } }
+    if (!best) return p;
+    // net over de rand heen (± 0,3 m), zodat de vlakken echt overlappen en tot één vorm samensmelten
+    const v = best.subtract(q), len = Math.hypot(v.x, v.y);
+    const extra = len > 1e-9 ? v.multiplyBy((0.3 / mpp(p.lat)) / len) : L.point(0, 0);
+    return map.unproject(best.add(extra), Z);
+  });
+}
+function _openPolyMerge(layer){
+  if (!canEdit() || !layer?._props) return;
+  const z = normalizeZone(layer._props.zoneId || $('sel-group')?.value || DEFAULT_GROUP);
+  const others = polygonsGroup.getLayers().filter(l => l !== layer && l._props && normalizeZone(l._props.zoneId || z) === z);
+  if (!others.length) { alert('Er is geen ander deelgebied om mee samen te voegen.'); return; }
+  const bA = layer.getBounds().pad(0.02);
+  const c0 = layer.getBounds().getCenter();
+  const list = others.map(l => ({ l, touch: bA.intersects(l.getBounds()), d: c0.distanceTo(l.getBounds().getCenter()) }))
+    .sort((a, b) => (b.touch - a.touch) || (a.d - b.d));
+  const { ov, card, btn } = _actieSheet('Samenvoegen met ' + (layer._props.label || 'dit deelgebied'),
+    'Kies de deelgebieden die erbij moeten. Ze moeten aan elkaar grenzen. Naam, kleur en coördinator komen van dit deelgebied; de vrijwilligers van alle gekozen gebieden worden samengevoegd.', null);
+  const picks = new Set();
+  const box = document.createElement('div'); box.style.cssText = 'display:flex;flex-direction:column;gap:6px;max-height:36dvh;overflow:auto';
+  list.forEach(({ l, touch, d }) => {
+    const row = document.createElement('label');
+    row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:10px;cursor:pointer;background:#fff';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.cssText = 'width:20px;height:20px;accent-color:#0aa879;flex:none';
+    cb.addEventListener('change', () => { if (cb.checked) picks.add(l); else picks.delete(l); });
+    const dot = document.createElement('span'); dot.style.cssText = 'width:14px;height:14px;border-radius:3px;flex:none;background:' + safeColor(l._props.color, '#0aa879');
+    const t = document.createElement('span'); t.style.cssText = 'flex:1;font-size:14px;color:#0f172a';
+    t.textContent = (l._props.label || '(geen naam)') + (touch ? ' · grenst aan' : ' · ' + (d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m') + ' verderop');
+    row.append(cb, dot, t); box.appendChild(row);
+  });
+  card.appendChild(box);
+  const nl = document.createElement('label'); nl.style.cssText = 'display:flex;flex-direction:column;gap:4px;margin-top:10px;font-size:13px;color:#334155'; nl.textContent = 'Naam van het samengevoegde deelgebied';
+  const ni = document.createElement('input'); ni.type = 'text'; ni.maxLength = 100; ni.value = layer._props.label || '';
+  ni.style.cssText = 'height:40px;border:1px solid #cbd5e1;border-radius:10px;padding:0 10px;font:inherit;font-size:15px';
+  nl.appendChild(ni); card.appendChild(nl);
+  const go = btn('🔗 Samenvoegen', true, async () => {
+    if (!picks.size) { alert('Kies minstens één deelgebied.'); return; }
+    go.disabled = true; go.textContent = 'Bezig…';
+    try {
+      const pc = await _loadPolygonClipping();
+      const ringA = _ringLL(layer);
+      const sel = [...picks];
+      const geoms = [ringA, ...sel.map(l => _snapRingTo(_ringLL(l), [ringA, ...sel.filter(x => x !== l).map(_ringLL)], 5))]
+        .map(r => { const c = r.map(p => [p.lng, p.lat]); c.push(c[0]); return [c]; });
+      const res = pc.union(...geoms); // MultiPolygon: [ [outer, holes...], ... ]
+      if (!res.length) throw new Error('leeg');
+      const area = (ring) => { let a = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) a += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]); return Math.abs(a / 2); };
+      const parts = res.map(p => p[0]).sort((a, b) => area(b) - area(a));
+      const big = area(parts[0]);
+      if (parts.slice(1).some(r => area(r) > big * 0.01)) { alert('Deze deelgebieden raken elkaar niet (of maar op één punt). Kies deelgebieden die aan elkaar grenzen.'); go.disabled = false; go.textContent = '🔗 Samenvoegen'; return; }
+      const Z = 17; let pts = parts[0].slice(0, -1).map(c => map.project(L.latLng(c[1], c[0]), Z));
+      let tol = 0.5, out = L.LineUtil.simplify(pts, tol);
+      while (out.length > POLYIO_MAX_POINTS && tol < 200) { tol *= 1.6; out = L.LineUtil.simplify(pts, tol); }
+      const latlngs = out.map(q => map.unproject(q, Z));
+      if (!confirm(`${sel.length + 1} deelgebieden worden één deelgebied "${_cleanLabel(ni.value) || layer._props.label || ''}". De andere ${sel.length} worden verwijderd. Doorgaan?`)) { go.disabled = false; go.textContent = '🔗 Samenvoegen'; return; }
+      layer.setLatLngs(latlngs);
+      layer._props.label = _cleanLabel(ni.value) || layer._props.label || '';
+      layer._props.volunteerUids = [...new Set([layer._props.volunteerUids || [], ...sel.map(l => l._props.volunteerUids || [])].flat())].slice(0, 300);
+      if (!layer._props.coordUid) layer._props.coordUid = sel.map(l => l._props.coordUid).find(Boolean) || null;
+      persistPolygon(layer);
+      for (const l of sel) { const id = l._props?.id; if (id) await deletePolygonFromCloud(id); _removePolygonLayer(l); }
+      refreshPolygonLabel(layer); _onPolygonsChanged(); applyFilters();
+      ov.remove();
+    } catch (e) { alert('Samenvoegen lukte niet (' + (e?.message || 'fout') + ').'); go.disabled = false; go.textContent = '🔗 Samenvoegen'; }
+  });
+  btn('Annuleren', false, () => ov.remove());
+}
+
 // ======================= Unified contextmenu =======================
 function openUnifiedContextMenu(opts){
   if (_inShapeMode()) return; // Fix 322
@@ -4996,6 +5088,7 @@ function openUnifiedContextMenu(opts){
     if(canEdit()){
       html += `<h4>Deelgebied${_mgrTxt}</h4>${_coordTxt}
     <button data-act="poly_edit">✏️ Deelgebied bewerken</button>
+    <button data-act="poly_merge">🔗 Samenvoegen met…</button>
     <button data-act="poly_io">🗂️ Backup en import van deelgebieden…</button>
     <hr/>`; // Fix 322: naam, kleur, koppelen, kopiëren en verwijderen zitten in de bewerk-balk
     } else {
@@ -5032,6 +5125,7 @@ function openUnifiedContextMenu(opts){
       if(act==='poly_label'){ const old=opts.polygonLayer._props?.label||''; const lbl=prompt('Naam deelgebied:', old); if(lbl===null) return; opts.polygonLayer._props.label=lbl; refreshPolygonLabel(opts.polygonLayer); persistPolygon(opts.polygonLayer); _logPoly(opts.polygonLayer, `Naam gewijzigd (was '${old}')`); }
       else if(act==='poly_color'){ openColorModal(opts.polygonLayer._props?.color||'#0aa879', col=>{ opts.polygonLayer._props.color=col; opts.polygonLayer.setStyle({ color: col, fillColor: col }); refreshPolygonLabel(opts.polygonLayer); persistPolygon(opts.polygonLayer); _logPoly(opts.polygonLayer, 'Kleur gewijzigd'); }); }
       else if(act==='poly_io'){ _openPolyIO(); } // Fix 378
+      else if(act==='poly_merge'){ _openPolyMerge(opts.polygonLayer); } // Fix 379
       else if(act==='poly_edit'){
         const layer = opts.polygonLayer;
         if(_editingPoly === layer) _endPolyEdit(true); else _startPolyEdit(layer); // Fix 305
