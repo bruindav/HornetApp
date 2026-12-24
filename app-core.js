@@ -1,4 +1,4 @@
-// app-core.js — Fix 382
+// app-core.js — Fix 383
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -1373,6 +1373,9 @@ function initMap(){
       // (de cloud-snapshot kan de laag intussen vervangen hebben → de actuele laag met dit id pakken)
       const newId = layer._props.id;
       setTimeout(() => _startPolyEdit(polygonsGroup.getLayers().find(x => x._props?.id === newId) || layer), 0);
+    } else if (e.shape === 'Line' && _splitTarget) { // Fix 383: snijlijn
+      const t = _splitTarget; _splitTarget = null;
+      layer.remove(); _doPolySplit(t, layer);
     } else {
       layer.remove();
     }
@@ -1389,7 +1392,7 @@ function initMap(){
     h.textContent='Tik punten aan · 2× tikken = punt weg · sluit op het rode punt';
     document.body.appendChild(h);
   });
-  map.on('pm:drawend', ()=>{ drawing=false; document.getElementById('hz-draw-hint')?.remove();
+  map.on('pm:drawend', ()=>{ drawing=false; document.getElementById('hz-draw-hint')?.remove(); document.getElementById('hz-split-bar')?.remove(); // Fix 383
     setTimeout(() => { if(!_editingPoly){ _setShapeMode(false); _hidePolyTop(); } }, 0); });
   // Desktop: contextmenu (rechtermuisknop)
   map.on('contextmenu', e=>{
@@ -4715,6 +4718,7 @@ function _showPolyTop(layer, workingLayer){
     bar.appendChild(ci); _updatePolyTopCoord(layer, ci);
     mk('🧭', 'Coördinator', () => _linkCoordinator(layer));
     mk('📋', 'Kopie jaar', () => _copyPolygonToYear(layer));
+    mk('✂️', 'Splitsen', () => { _endPolyEdit(true); _startPolySplit(layer); }); // Fix 383
     // Fix 382: samenvoegen vanuit het bewerk-kaartje, met eerst de vraag om een backup
     mk('🔗', 'Samenvoegen', () => {
       if (confirm('Wil je eerst een backup van alle deelgebieden downloaden? (aanbevolen — samenvoegen kun je niet ongedaan maken)')) _polyioExport();
@@ -5087,6 +5091,66 @@ function _openPolyMerge(layer){
     } catch (e) { alert('Samenvoegen lukte niet (' + (e?.message || 'fout') + ').'); go.disabled = false; go.textContent = '🔗 Samenvoegen'; }
   });
   btn('Annuleren', false, () => ov.remove());
+}
+
+// ======================= Fix 383: deelgebied splitsen met een snijlijn =======================
+// Je tekent een lijn dwars over het deelgebied. Het grootste deel houdt naam, kleur, coördinator en
+// vrijwilligers; elk ander deel wordt een nieuw deelgebied met dezelfde kleur en de naam "Kopie van …".
+let _splitTarget = null;
+function _startPolySplit(layer){
+  if (!canEdit() || !layer?._props) return;
+  _splitTarget = layer;
+  try { map.pm.enableDraw('Line', { snappable: true, templineStyle: { color: '#dc2626', dashArray: '6 4' }, hintlineStyle: { color: '#dc2626', dashArray: '6 4' }, pathOptions: { color: '#dc2626' } }); }
+  catch { _splitTarget = null; alert('Tekenen van de snijlijn lukt niet.'); return; }
+  // hulpregel + annuleren
+  setTimeout(() => {
+    const h = document.getElementById('hz-draw-hint');
+    if (h) h.textContent = 'Teken de snijlijn dwars over "' + (layer._props.label || 'het deelgebied') + '" · begin en eindig buiten de vorm · tik op het laatste punt of op ✂️ Splitsen';
+    const c = document.createElement('div'); c.id = 'hz-split-bar'; c.className = 'hz-poly-bar';
+    c.style.cssText = 'position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:8000;display:flex;gap:8px';
+    const fin = document.createElement('button'); fin.type = 'button'; fin.className = 'hz-poly-btn'; fin.textContent = '✂️ Splitsen';
+    fin.addEventListener('click', () => { try { map.pm.Draw.Line._finishShape(); } catch {} });
+    const st = document.createElement('button'); st.type = 'button'; st.className = 'hz-poly-btn'; st.textContent = '✕ Annuleren';
+    st.addEventListener('click', () => { _splitTarget = null; try { map.pm.disableDraw(); } catch {} });
+    c.append(fin, st); document.body.appendChild(c);
+  }, 0);
+}
+async function _doPolySplit(layer, line){
+  try {
+    const pc = await _loadPolygonClipping();
+    const ring = _ringLL(layer).map(p => [p.lng, p.lat]); ring.push(ring[0]);
+    const pts = line.getLatLngs().flat(3);
+    if (pts.length < 2) throw new Error('lijn te kort');
+    // dunne strook (± 10 cm breed) langs elk stukje lijn
+    const Z = 20, mpp = (lat) => 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, Z);
+    const strips = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = map.project(pts[i], Z), b = map.project(pts[i + 1], Z);
+      const v = b.subtract(a), len = Math.hypot(v.x, v.y); if (len < 1e-6) continue;
+      const hw = 0.05 / mpp(pts[i].lat), n = L.point(-v.y / len * hw, v.x / len * hw), ex = L.point(v.x / len * hw, v.y / len * hw);
+      const q = [a.subtract(ex).add(n), b.add(ex).add(n), b.add(ex).subtract(n), a.subtract(ex).subtract(n)].map(p => { const ll = map.unproject(p, Z); return [ll.lng, ll.lat]; });
+      q.push(q[0]); strips.push([q]);
+    }
+    const res = pc.difference([ring], ...strips);
+    const area = (r) => { let s = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return Math.abs(s / 2); };
+    const parts = res.map(p => p[0]).sort((x, y) => area(y) - area(x));
+    const big = parts.length ? area(parts[0]) : 0;
+    const keep = parts.filter(r => area(r) >= big * 0.01);
+    if (keep.length < 2) { alert('De snijlijn moet het deelgebied helemaal doorsnijden: begin en eindig buiten de vorm.'); return; }
+    const name = layer._props.label || 'deelgebied';
+    if (!confirm(`"${name}" wordt gesplitst in ${keep.length} delen. Het grootste deel houdt de naam; ${keep.length === 2 ? 'het andere deel heet' : 'de andere delen heten'} "Kopie van ${name}". Doorgaan?`)) return;
+    const toLL = (r) => r.slice(0, -1).map(c => L.latLng(c[1], c[0]));
+    layer.setLatLngs(toLL(keep[0])); persistPolygon(layer); refreshPolygonLabel(layer);
+    _logPoly?.(layer, 'Gesplitst');
+    const zoneId = layer._props.zoneId || normalizeZone($('sel-group')?.value || DEFAULT_GROUP);
+    for (let k = 1; k < keep.length; k++) {
+      const doc = { id: genId('poly'), label: _cleanLabel('Kopie van ' + name + (keep.length > 2 ? ' ' + k : '')), color: safeColor(layer._props.color, '#0aa879'),
+        latlngs: toLL(keep[k]).map(p => ({ lat: Math.round(p.lat * 1e7) / 1e7, lng: Math.round(p.lng * 1e7) / 1e7 })), zoneId, coordUid: null, volunteerUids: [] };
+      if (_isDemoAccount()) doc.demo = true;
+      await savePolygonToCloud(doc); upsertPolygonFromCloud(doc);
+    }
+    _onPolygonsChanged(); applyFilters();
+  } catch (e) { alert('Splitsen lukte niet (' + (e?.message || 'fout') + ').'); }
 }
 
 // ======================= Unified contextmenu =======================
