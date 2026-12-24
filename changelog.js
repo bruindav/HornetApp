@@ -1,4 +1,4 @@
-// changelog.js — Fix 377 — HoornaarZoeken
+// changelog.js — Fix 378 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 378', date: '2026-12-24',
+    category: 'Gebieden',
+    text: 'Deelgebieden: backup downloaden (GeoJSON), een backup of ander GeoJSON-bestand importeren, of de CBS-wijken of -buurten van de gemeente inladen — toevoegen of de huidige set vervangen. Via Beheer › Overzicht of lang indrukken op een deelgebied'
+  },
   {
     version: 'Fix 377', date: '2026-12-23',
     category: 'Gebieden',

@@ -1,4 +1,4 @@
-// admin.js — Fix 374
+// admin.js — Fix 378
 // Wijziging t.o.v. Fix 26:
 // - Welkomst-email via EmailJS (client-side) i.p.v. Firebase Trigger Email extensie
 // - sendWelcomeEmail() gebruikt emailjs.send() via CDN
@@ -2024,6 +2024,12 @@ function openOverzichtTab() {
       <div id="report-content-modal" style="font-size:12px">
         <span style="color:#94a3b8">Laden...</span>
       </div>
+      ${(isAdmin || _adminRole === 'manager') ? `      <div style="margin-top:14px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc">
+        <div style="font-size:13px;font-weight:600;color:#1e293b;margin-bottom:4px">🗂️ Deelgebieden: backup en import</div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:8px">Backup downloaden, een backup terugzetten of de CBS-wijken/buurten van de gemeente inladen (gebied en jaar van de kaart).</div>
+        <button id="poly-io" style="padding:6px 12px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;cursor:pointer">Openen</button>
+      </div>
+      ` : ''}
       ${isAdmin ? `
       <div style="margin-top:14px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc">
         <div style="font-size:13px;font-weight:600;color:#1e293b;margin-bottom:4px">🧹 Opslag opruimen</div>
@@ -2068,6 +2074,7 @@ function openOverzichtTab() {
   body.querySelector('#sig-scan')?.addEventListener('click', _scanLooseSignals); // Fix 329
   body.querySelector('#nest-scan')?.addEventListener('click', _scanNestPairs); // Fix 353
   body.querySelector('#sender-clean')?.addEventListener('click', _cleanSenderField); // Fix 374
+  body.querySelector('#poly-io')?.addEventListener('click', () => { closeAdminOverlay(); window.__hzPolyIO?.(); }); // Fix 378
   if (_beheerNieuw()) _appendAccountLinks(body); // Fix 313
 
   body.querySelectorAll('.adm-rpt-btn').forEach(btn => {

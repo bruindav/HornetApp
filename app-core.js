@@ -1,4 +1,4 @@
-// app-core.js — Fix 377
+// app-core.js — Fix 378
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -363,7 +363,7 @@ function _refreshActieView(){
   _updatePotFocusBanner();
   _updateSearchCircleGroupVisibility();
 }
-function _actieSheet(title, intro){
+function _actieSheet(title, intro, helpKey){
   document.getElementById('actie-sheet')?.remove();
   const ov = document.createElement('div'); ov.id = 'actie-sheet';
   ov.style.cssText = 'position:fixed;inset:0;z-index:3000;background:rgba(15,23,42,.45);display:flex;align-items:flex-end;justify-content:center';
@@ -371,7 +371,7 @@ function _actieSheet(title, intro){
   card.style.cssText = 'background:#fff;width:100%;max-width:440px;max-height:80dvh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));font-family:inherit';
   const h = document.createElement('div'); h.style.cssText = 'font-weight:700;font-size:16px;margin-bottom:4px;color:#0f172a;display:flex;align-items:center;justify-content:space-between;gap:8px';
   const ht = document.createElement('span'); ht.textContent = title; h.appendChild(ht);
-  h.appendChild(_helpBtn(title === 'Zichtlijn' ? 'help-k-zichtlijn' : 'help-k-opsporing')); // Fix 371
+  if (helpKey !== null) h.appendChild(_helpBtn(helpKey || (title === 'Zichtlijn' ? 'help-k-zichtlijn' : 'help-k-opsporing'))); // Fix 371 (Fix 378: null = geen ?)
   const p = document.createElement('div'); p.style.cssText = 'font-size:13px;color:#64748b;margin-bottom:10px;line-height:1.4'; p.textContent = intro;
   card.append(h, p); ov.appendChild(card);
   ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
@@ -4798,6 +4798,184 @@ function persistPolygon(layer){
   if(_isDemoAccount()) doc.demo = true;
   savePolygonToCloud(doc);
 }
+// ======================= Fix 378: deelgebieden — backup (export), import uit bestand, CBS-wijken/buurten =======================
+// Alleen voor gebiedsbeheerder/admin (de Firestore-regels staan aanmaken/verwijderen ook alleen hen toe).
+// Alles wat binnenkomt (bestand of PDOK) is onbetrouwbaar: we nemen alleen vormen, een opgeschoonde naam en
+// een geldige kleur over, en tonen namen met textContent.
+const POLYIO_MAX_FEATURES = 300, POLYIO_MAX_POINTS = 1500, POLYIO_MAX_FILE = 8 * 1024 * 1024;
+function _polyioZone(){ return normalizeZone($('sel-group')?.value || DEFAULT_GROUP); }
+function _polyioYear(){ return String($('sel-year')?.value || DEFAULT_YEAR); }
+function _polyioLayers(){ const z = _polyioZone(); return polygonsGroup.getLayers().filter(l => l._props && (!l._props.zoneId || normalizeZone(l._props.zoneId) === z)); }
+function _cleanLabel(v){ return String(v ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 100); }
+function _cleanColor(v, i){ return /^#[0-9a-fA-F]{6}$/.test(String(v || '')) ? String(v).toLowerCase() : POLY_COLORS[i % POLY_COLORS.length]; }
+function _polyioDownload(name, obj){
+  const blob = new Blob([JSON.stringify(obj)], { type: 'application/geo+json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+// Backup van de huidige deelgebieden als GeoJSON (met koppelingen, zodat terugzetten alles herstelt)
+function _polyioExport(){
+  const z = _polyioZone(), y = _polyioYear();
+  const feats = _polyioLayers().map(l => {
+    const ring = l.getLatLngs().flat(3).map(p => [Math.round(p.lng * 1e7) / 1e7, Math.round(p.lat * 1e7) / 1e7]);
+    if (ring.length && (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1])) ring.push(ring[0]);
+    const pr = l._props || {};
+    return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] },
+      properties: { label: pr.label || '', color: pr.color || '#0aa879', zoneId: pr.zoneId || z, coordUid: pr.coordUid || null, volunteerUids: pr.volunteerUids || [] } };
+  });
+  const d = new Date(), stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
+  _polyioDownload(`deelgebieden-${z}-${y}-${stamp}.geojson`, { type: 'FeatureCollection', hoornaarzoeken: { versie: 1, gebied: z, jaar: y, gemaakt: d.toISOString() }, features: feats });
+  return feats.length;
+}
+// Ring (lijst [lng,lat]) → vereenvoudigde lijst {lat,lng}; null als te klein
+function _polyioRing(ring){
+  if (!Array.isArray(ring) || ring.length < 4) return null;
+  const Z = 17;
+  let pts = [];
+  for (const c of ring) { if (!Array.isArray(c) || !Number.isFinite(+c[0]) || !Number.isFinite(+c[1])) return null;
+    const lng = +c[0], lat = +c[1]; if (lat < 50 || lat > 54 || lng < 3 || lng > 8) return null; // alleen Nederland
+    pts.push(map.project(L.latLng(lat, lng), Z)); }
+  let tol = 2, out = L.LineUtil.simplify(pts, tol); // ± 2 m
+  while (out.length > POLYIO_MAX_POINTS && tol < 200) { tol *= 1.6; out = L.LineUtil.simplify(pts, tol); }
+  if (out.length < 3) return null;
+  return out.map(q => { const ll = map.unproject(q, Z); return { lat: Math.round(ll.lat * 1e7) / 1e7, lng: Math.round(ll.lng * 1e7) / 1e7 }; });
+}
+// GeoJSON → lijst {label, color, latlngs, coordUid?, volunteerUids?}
+function _polyioParse(fc, nameKeys, keepLinks){
+  if (!fc || fc.type !== 'FeatureCollection' || !Array.isArray(fc.features)) throw new Error('Geen GeoJSON FeatureCollection.');
+  if (fc.features.length > POLYIO_MAX_FEATURES) throw new Error(`Te veel vormen (${fc.features.length}); maximaal ${POLYIO_MAX_FEATURES}.`);
+  const res = [];
+  fc.features.forEach((f, i) => {
+    const g = f?.geometry, pr = (f && typeof f.properties === 'object' && f.properties) || {};
+    const polys = g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : [];
+    const name = _cleanLabel(nameKeys.map(k => pr[k]).find(v => v != null && String(v).trim() !== '') || `Deelgebied ${i + 1}`);
+    const rings = polys.map(p => _polyioRing(Array.isArray(p) ? p[0] : null)).filter(Boolean);
+    if (!rings.length) return;
+    // kleine losse stukjes (< 2 % van het grootste) weglaten
+    const area = (r) => { let a = 0; for (let k = 0, j = r.length - 1; k < r.length; j = k++) a += (r[j].lng + r[k].lng) * (r[j].lat - r[k].lat); return Math.abs(a / 2); };
+    const big = Math.max(...rings.map(area));
+    const keep = rings.filter(r => area(r) >= big * 0.02);
+    keep.forEach((r, n) => {
+      const it = { label: keep.length > 1 ? _cleanLabel(`${name} (${n + 1})`) : name, color: _cleanColor(pr.color, res.length), latlngs: r };
+      if (keepLinks) {
+        if (typeof pr.coordUid === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(pr.coordUid)) it.coordUid = pr.coordUid;
+        if (Array.isArray(pr.volunteerUids)) it.volunteerUids = pr.volunteerUids.filter(u => typeof u === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(u)).slice(0, 300);
+      }
+      res.push(it);
+    });
+  });
+  if (!res.length) throw new Error('Geen bruikbare vlakken gevonden (alleen Polygon/MultiPolygon in Nederland).');
+  return res;
+}
+async function _polyioFetchCbs(level){
+  const zone = _polyioZone();
+  // gemeentecode opzoeken bij het Kadaster op naam van het gebied
+  let naam = zone;
+  let code = null;
+  const look = async (n) => {
+    const u = new URL('https://api.pdok.nl/kadaster/brk-bestuurlijke-gebieden/ogc/v1/collections/gemeentegebied/items');
+    u.searchParams.set('f', 'json'); u.searchParams.set('naam', n); u.searchParams.set('limit', '1');
+    const r = await fetch(u.toString(), { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error('PDOK gaf een fout (' + r.status + ').');
+    const j = await r.json(); const c = j?.features?.[0]?.properties?.code;
+    return /^\d{4}$/.test(String(c || '')) ? 'GM' + c : null;
+  };
+  code = await look(naam);
+  if (!code) {
+    const inp = prompt('Gemeente "' + naam + '" niet gevonden. Welke gemeente bedoel je?', naam);
+    if (!inp) return null;
+    naam = inp.trim(); code = await look(naam);
+    if (!code) throw new Error('Gemeente "' + naam + '" niet gevonden bij het Kadaster.');
+  }
+  const feats = [];
+  let next = `https://api.pdok.nl/cbs/wijken-en-buurten-2025/ogc/v1/collections/${level === 'buurt' ? 'buurten' : 'wijken'}/items?f=json&limit=100&gemeentecode=${code}`;
+  for (let page = 0; next && page < 6; page++) {
+    const r = await fetch(next, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error('PDOK gaf een fout (' + r.status + ').');
+    const j = await r.json();
+    (j.features || []).forEach(f => feats.push({ type: 'Feature', geometry: f.geometry, properties: { naam: f.properties?.[level === 'buurt' ? 'buurtnaam' : 'wijknaam'] } }));
+    const nl = (j.links || []).find(l => l.rel === 'next')?.href;
+    next = (typeof nl === 'string' && nl.startsWith('https://api.pdok.nl/')) ? nl : null;
+  }
+  return { naam, fc: { type: 'FeatureCollection', features: feats } };
+}
+// Hoofdscherm
+function _openPolyIO(){
+  if (!canEdit()) { alert('Alleen een gebiedsbeheerder kan deelgebieden importeren of exporteren.'); return; }
+  const cur = _polyioLayers();
+  const { ov, card, btn } = _actieSheet('Deelgebieden — backup en import',
+    `Gebied ${_polyioZone()} · ${_polyioYear()} · nu ${cur.length} deelgebied${cur.length === 1 ? '' : 'en'}. Maak eerst een backup voordat je een andere set inlaadt.`, null);
+  const eb = btn('⬇️ Backup downloaden (GeoJSON)', true, () => { const n = _polyioExport(); eb.textContent = '✓ Backup gedownload (' + n + ')'; });
+  const fi = document.createElement('input'); fi.type = 'file'; fi.accept = '.geojson,.json,application/geo+json,application/json'; fi.style.display = 'none'; card.appendChild(fi);
+  btn('⬆️ Bestand importeren (GeoJSON)…', false, () => fi.click());
+  fi.addEventListener('change', async () => {
+    const f = fi.files?.[0]; if (!f) return;
+    if (f.size > POLYIO_MAX_FILE) { alert('Bestand is te groot (max 8 MB).'); return; }
+    try {
+      const fc = JSON.parse(await f.text());
+      const own = !!fc?.hoornaarzoeken;
+      const items = _polyioParse(fc, ['label', 'naam', 'name', 'wijknaam', 'buurtnaam'], own);
+      ov.remove(); _openPolyImportPreview(items, own ? 'backup ' + (fc.hoornaarzoeken.gebied || '') + ' ' + (fc.hoornaarzoeken.jaar || '') : 'bestand ' + f.name, own);
+    } catch (e) { alert('Importeren lukt niet: ' + (e?.message || 'ongeldig bestand')); }
+  });
+  const cbs = async (level, b) => {
+    b.disabled = true; const t = b.textContent; b.textContent = 'Ophalen bij CBS…';
+    try {
+      const r = await _polyioFetchCbs(level); if (!r) return;
+      const items = _polyioParse(r.fc, ['naam'], false);
+      ov.remove(); _openPolyImportPreview(items, `CBS ${level === 'buurt' ? 'buurten' : 'wijken'} ${r.naam} (2025)`, false);
+    } catch (e) { alert('Ophalen lukt niet: ' + (e?.message || 'onbekende fout')); }
+    finally { b.disabled = false; b.textContent = t; }
+  };
+  const bw = btn('🏘️ CBS-wijken van de gemeente', false, () => cbs('wijk', bw));
+  const bb = btn('🏠 CBS-buurten van de gemeente', false, () => cbs('buurt', bb));
+  btn('Sluiten', false, () => ov.remove());
+}
+function _openPolyImportPreview(items, bron, own){
+  const cur = _polyioLayers();
+  const { ov, card, btn } = _actieSheet('Importeren: ' + items.length + ' deelgebied' + (items.length === 1 ? '' : 'en'),
+    'Bron: ' + bron + '. Controleer de namen; je kunt ze na het importeren nog aanpassen.', null);
+  const list = document.createElement('div'); list.style.cssText = 'display:flex;flex-direction:column;gap:4px;max-height:34dvh;overflow:auto;border:1px solid #e2e8f0;border-radius:10px;padding:6px 8px';
+  items.forEach(it => { const r = document.createElement('div'); r.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:13px;color:#334155';
+    const d = document.createElement('span'); d.style.cssText = 'width:12px;height:12px;border-radius:3px;flex:none;background:' + it.color;
+    const t = document.createElement('span'); t.textContent = it.label + ' · ' + it.latlngs.length + ' punten'; r.append(d, t); list.appendChild(r); });
+  card.appendChild(list);
+  const opt = document.createElement('div'); opt.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-top:10px;font-size:14px';
+  const mk = (v, txt, on) => { const l = document.createElement('label'); l.style.cssText = 'display:flex;align-items:center;gap:8px';
+    const r = document.createElement('input'); r.type = 'radio'; r.name = 'polyio-mode'; r.value = v; r.checked = on; l.append(r, document.createTextNode(txt)); opt.appendChild(l); return r; };
+  const rAdd = mk('add', 'Toevoegen aan de huidige ' + cur.length + ' deelgebieden', !cur.length);
+  const rRep = mk('replace', 'Vervangen: de huidige ' + cur.length + ' deelgebieden eerst verwijderen', !!cur.length);
+  if (!cur.length) { rRep.disabled = true; rRep.parentElement.style.opacity = '.5'; }
+  const bl = document.createElement('label'); bl.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:4px;font-size:13px;color:#475569';
+  const bk = document.createElement('input'); bk.type = 'checkbox'; bk.checked = cur.length > 0; bl.append(bk, document.createTextNode('Eerst een backup van de huidige set downloaden'));
+  opt.appendChild(bl);
+  let lk = null;
+  if (own) { const ll = document.createElement('label'); ll.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:13px;color:#475569';
+    lk = document.createElement('input'); lk.type = 'checkbox'; lk.checked = true; ll.append(lk, document.createTextNode('Coördinator en vrijwilligers weer koppelen (uit de backup)')); opt.appendChild(ll); }
+  card.appendChild(opt);
+  const go = btn('Importeren', true, async () => {
+    const replace = rRep.checked;
+    if (replace && !bk.checked && !confirm('Je hebt geen backup gekozen. De huidige deelgebieden worden verwijderd. Toch doorgaan?')) return;
+    if (replace && !confirm('De huidige ' + cur.length + ' deelgebieden worden verwijderd en vervangen door ' + items.length + ' nieuwe. Doorgaan?')) return;
+    go.disabled = true; go.textContent = 'Bezig…';
+    if (bk.checked && cur.length) _polyioExport();
+    const zoneId = _polyioZone();
+    let del = 0, add = 0, fail = 0;
+    if (replace) for (const l of cur) { const id = l._props?.id; try { if (id) await deletePolygonFromCloud(id); _removePolygonLayer(l); del++; } catch { fail++; } }
+    for (const it of items) {
+      const doc = { id: genId('poly'), label: it.label, color: it.color, latlngs: it.latlngs, zoneId,
+        coordUid: (lk?.checked && it.coordUid) ? it.coordUid : null, volunteerUids: (lk?.checked && it.volunteerUids) ? it.volunteerUids : [] };
+      if (_isDemoAccount()) doc.demo = true;
+      try { await savePolygonToCloud(doc); upsertPolygonFromCloud(doc); add++; } catch { fail++; }
+    }
+    _onPolygonsChanged(); applyFilters();
+    ov.remove();
+    alert(`Klaar: ${add} toegevoegd${replace ? ', ' + del + ' verwijderd' : ''}${fail ? ', ' + fail + ' mislukt' : ''}.`);
+  });
+  btn('Terug', false, () => { ov.remove(); _openPolyIO(); });
+}
+window.__hzPolyIO = () => _openPolyIO();
+
 // ======================= Unified contextmenu =======================
 function openUnifiedContextMenu(opts){
   if (_inShapeMode()) return; // Fix 322
@@ -4818,6 +4996,7 @@ function openUnifiedContextMenu(opts){
     if(canEdit()){
       html += `<h4>Deelgebied${_mgrTxt}</h4>${_coordTxt}
     <button data-act="poly_edit">✏️ Deelgebied bewerken</button>
+    <button data-act="poly_io">🗂️ Backup en import van deelgebieden…</button>
     <hr/>`; // Fix 322: naam, kleur, koppelen, kopiëren en verwijderen zitten in de bewerk-balk
     } else {
       html += `<h4>Deelgebied${_mgrTxt}</h4>${_coordTxt}<hr/>`; // Fix 352: vrijwilligers koppelen via Beheer › Gebruikers
@@ -4852,6 +5031,7 @@ function openUnifiedContextMenu(opts){
       if(!opts.polygonLayer) return;
       if(act==='poly_label'){ const old=opts.polygonLayer._props?.label||''; const lbl=prompt('Naam deelgebied:', old); if(lbl===null) return; opts.polygonLayer._props.label=lbl; refreshPolygonLabel(opts.polygonLayer); persistPolygon(opts.polygonLayer); _logPoly(opts.polygonLayer, `Naam gewijzigd (was '${old}')`); }
       else if(act==='poly_color'){ openColorModal(opts.polygonLayer._props?.color||'#0aa879', col=>{ opts.polygonLayer._props.color=col; opts.polygonLayer.setStyle({ color: col, fillColor: col }); refreshPolygonLabel(opts.polygonLayer); persistPolygon(opts.polygonLayer); _logPoly(opts.polygonLayer, 'Kleur gewijzigd'); }); }
+      else if(act==='poly_io'){ _openPolyIO(); } // Fix 378
       else if(act==='poly_edit'){
         const layer = opts.polygonLayer;
         if(_editingPoly === layer) _endPolyEdit(true); else _startPolyEdit(layer); // Fix 305
