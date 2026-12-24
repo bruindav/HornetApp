@@ -1,4 +1,4 @@
-// app-core.js — Fix 379
+// app-core.js — Fix 380
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -5003,7 +5003,7 @@ function _snapRingTo(ring, targets, maxM){
     if (!best) return p;
     // net over de rand heen (± 0,3 m), zodat de vlakken echt overlappen en tot één vorm samensmelten
     const v = best.subtract(q), len = Math.hypot(v.x, v.y);
-    const extra = len > 1e-9 ? v.multiplyBy((0.3 / mpp(p.lat)) / len) : L.point(0, 0);
+    const extra = len > 1e-9 ? v.multiplyBy((0.5 / mpp(p.lat)) / len) : L.point(0, 0);
     return map.unproject(best.add(extra), Z);
   });
 }
@@ -5042,7 +5042,11 @@ function _openPolyMerge(layer){
       const pc = await _loadPolygonClipping();
       const ringA = _ringLL(layer);
       const sel = [...picks];
-      const geoms = [ringA, ...sel.map(l => _snapRingTo(_ringLL(l), [ringA, ...sel.filter(x => x !== l).map(_ringLL)], 5))]
+      // Fix 380: naad dichten in beide richtingen. Door het vereenvoudigen bij import kunnen grote wijken tot
+      // ± 25 m van elkaar afwijken; punten van elk deelgebied die zo dicht bij de rand van een buur liggen
+      // worden op (net over) die rand gelegd, zodat er geen spleet tussen blijft.
+      const rings = [ringA, ...sel.map(_ringLL)];
+      const geoms = rings.map((r, i) => _snapRingTo(r, rings.filter((_, j) => j !== i), 25))
         .map(r => { const c = r.map(p => [p.lng, p.lat]); c.push(c[0]); return [c]; });
       const res = pc.union(...geoms); // MultiPolygon: [ [outer, holes...], ... ]
       if (!res.length) throw new Error('leeg');
