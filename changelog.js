@@ -1,4 +1,4 @@
-// changelog.js — Fix 379 — HoornaarZoeken
+// changelog.js — Fix 380 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 380', date: '2026-12-24',
+    category: 'Gebieden',
+    text: 'Samenvoegen: de naad tussen twee ingeladen wijken wordt nu ook gedicht als hun randen tot 25 m van elkaar afwijken, zodat er geen scheidingslijn in het samengevoegde gebied blijft'
+  },
   {
     version: 'Fix 379', date: '2026-12-24',
     category: 'Gebieden',
