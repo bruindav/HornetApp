@@ -1,4 +1,4 @@
-// changelog.js — Fix 382 — HoornaarZoeken
+// changelog.js — Fix 383 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 383', date: '2026-12-24',
+    category: 'Gebieden',
+    text: 'Deelgebied splitsen: in het bewerk-kaartje ✂️ Splitsen, teken een snijlijn dwars over het gebied. Het grootste deel houdt naam en koppelingen, het andere deel krijgt dezelfde kleur en de naam Kopie van …'
+  },
   {
     version: 'Fix 382', date: '2026-12-24',
     category: 'Gebieden',
