@@ -1,4 +1,4 @@
-// changelog.js — Fix 380 — HoornaarZoeken
+// changelog.js — Fix 381 — HoornaarZoeken
 // ============================================================
 // Voeg nieuwe fixes BOVENAAN toe (nieuwste eerst).
 //
@@ -12,6 +12,11 @@
 // ============================================================
 
 const CHANGELOG = [
+  {
+    version: 'Fix 381', date: '2026-12-24',
+    category: 'Gebieden',
+    text: 'Het menu van een deelgebied toont nu ook de naam van het deelgebied'
+  },
   {
     version: 'Fix 380', date: '2026-12-24',
     category: 'Gebieden',

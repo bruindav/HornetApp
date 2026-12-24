@@ -1,4 +1,4 @@
-// app-core.js — Fix 380
+// app-core.js — Fix 381
 // app.js — Hornet Mapper NL v6.1.0 (hybride realtime + veilige UI binding)
 // ----------------------------------------------------------------------------
 // Vereist (door index.html alléén app.js te laden):
@@ -5081,6 +5081,9 @@ function openUnifiedContextMenu(opts){
   if(opts.polygonLayer){
     const _mgr = getZoneManagerName(opts.polygonLayer._props?.zoneId);
     const _mgrTxt = _mgr ? ` <span style="font-size:11px;color:#64748b;font-weight:normal">(beheerder: ${escHtml(_mgr)})</span>` : ''; // Fix 302: naam escapen
+    // Fix 381: naam van het deelgebied in de kop (ge-escaped)
+    const _pLbl = String(opts.polygonLayer._props?.label || '').trim();
+    const _pName = _pLbl ? ` · ${escHtml(_pLbl)}` : ' <span style="font-weight:normal;color:#94a3b8">(geen naam)</span>';
     // Fix 303: gekoppelde deelgebied-coördinator tonen
     const _cu = opts.polygonLayer._props?.coordUid;
     const _cName = _cu ? (_coordinators[_cu]?.name || 'geen coördinator meer') : null;
@@ -5090,13 +5093,13 @@ function openUnifiedContextMenu(opts){
       ? `<div style="font-size:12px;color:#475569;padding:0 8px 6px">👥 Vrijwilligers: ${_vu.length ? escHtml(_vu.map(u => _volunteers[u]?.name || '?').join(', ')) : '<em>geen</em>'}</div>` : '';
     const _coordTxt = `<div style="font-size:12px;color:#475569;padding:0 8px 6px">🧭 Coördinator: ${_cName ? escHtml(_cName) : '<em>niet gekoppeld</em>'}</div>${_volTxt}`;
     if(canEdit()){
-      html += `<h4>Deelgebied${_mgrTxt}</h4>${_coordTxt}
+      html += `<h4>Deelgebied${_pName}${_mgrTxt}</h4>${_coordTxt}
     <button data-act="poly_edit">✏️ Deelgebied bewerken</button>
     <button data-act="poly_merge">🔗 Samenvoegen met…</button>
     <button data-act="poly_io">🗂️ Backup en import van deelgebieden…</button>
     <hr/>`; // Fix 322: naam, kleur, koppelen, kopiëren en verwijderen zitten in de bewerk-balk
     } else {
-      html += `<h4>Deelgebied${_mgrTxt}</h4>${_coordTxt}<hr/>`; // Fix 352: vrijwilligers koppelen via Beheer › Gebruikers
+      html += `<h4>Deelgebied${_pName}${_mgrTxt}</h4>${_coordTxt}<hr/>`; // Fix 352: vrijwilligers koppelen via Beheer › Gebruikers
     }
   }
   if(canWrite()){
